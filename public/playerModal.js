@@ -139,10 +139,12 @@ function populateModalPerformancePanels(player) {
   const avgRaidPtsPerWknd = sched.elapsedRaidWeekends > 0
     ? player.raidPts / sched.elapsedRaidWeekends
     : 0;
-  const estRemRaidPts = sched.remainingRaidWeekends > 0 && player.raidPts > 0
+  const raidCap = (sched.totalRaidWeekends || 4) * 40;
+  const estRemRaidPtsRaw = sched.remainingRaidWeekends > 0 && player.raidPts > 0
     ? avgRaidPtsPerWknd * sched.remainingRaidWeekends
     : 0;
-  const projRaidTotal = player.raidPts + estRemRaidPts;
+  const projRaidTotal = Math.min(raidCap, player.raidPts + estRemRaidPtsRaw);
+  const estRemRaidPts = Math.max(0, projRaidTotal - player.raidPts);
 
   const raidSchedEl = document.getElementById('modalRaidScheduleText');
   const raidPaceEl = document.getElementById('modalRaidPaceText');

@@ -25,22 +25,21 @@ function getEstimateMap(players) {
   const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
   if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : {
-    status: 'current', totalRegularWars: 11, elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
+    status: 'current', totalRegularWars: 11, totalRaidWeekends: 4, elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
   };
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const ew = Math.max(1, sc.elapsedRegularWars), warCap = (sc.totalRegularWars || 11) * 12;
-  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21);
-  const cgCap = players.some(x => x.cgPts > 40) ? 100 : 40, map = new Map();
+  const ew = Math.max(1, sc.elapsedRegularWars), warCap = (sc.totalRegularWars || 11) * 12, raidCap = (sc.totalRaidWeekends || 4) * 40;
+  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
   players.forEach(p => {
     const pk = `${p.tag}|${p.name}`;
     const remW = (sc.remainingRegularWars > 0 && p.warPts > 0) ? (p.warPts / ew) * sc.remainingRegularWars * 0.5 : 0;
     const remR = (sc.remainingRaidWeekends > 0 && sc.elapsedRaidWeekends > 0 && p.raidPts > 0) ? (p.raidPts / sc.elapsedRaidWeekends) * sc.remainingRaidWeekends : 0;
-    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(100, cgCap, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
+    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(100, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
     const wTot = Number(Math.min(warCap, p.warPts + remW).toFixed(2));
     const cgTot = Math.min(100, p.cgPts + remC);
     const wcTot = Number((wTot + cgTot).toFixed(2));
-    const allTot = Number((wTot + cgTot + p.raidPts + remR).toFixed(2));
-    map.set(pk, [0, wTot, wcTot, allTot]);
+    const rTot = Math.min(raidCap, p.raidPts + remR);
+    map.set(pk, [0, wTot, wcTot, Number((wcTot + rTot).toFixed(2))]);
   });
   chartEstCache = { key, map }; return map;
 }
@@ -50,18 +49,18 @@ function getPinnedPotential(p, players, estMap) {
   if (sc?.status === 'past') return null;
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
   const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
-  const warCap = (sc?.totalRegularWars || 11) * 12, cgCap = players.some(x => x.cgPts > 40) ? 100 : 40;
-  const curRate = p.warPts / ew;
-  const potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.8, curRate * 0.5 + 2.5)) : 0;
+  const warCap = (sc?.totalRegularWars || 11) * 12, raidCap = (sc?.totalRaidWeekends || 4) * 40;
+  const curRate = p.warPts / ew, potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.8, curRate * 0.5 + 2.5)) : 0;
   const wTot = Number(Math.min(warCap, p.warPts + potRate * rw).toFixed(2));
-  const cgTot = day <= 28 ? Math.max(p.cgPts, Math.min(100, cgCap)) : Math.min(100, p.cgPts);
+  const cgTot = day <= 28 ? 100 : Math.min(100, p.cgPts);
   const wcTot = Number((wTot + cgTot).toFixed(2));
   const er = sc?.elapsedRaidWeekends || 0, rr = sc?.remainingRaidWeekends || 0;
   const rRate = er > 0 ? p.raidPts / er : 0;
   const potRemR = (rr > 0 && er > 0) ? Math.max(rRate * 1.2, rRate + 3) * rr : 0;
-  const allTot = Number((wcTot + p.raidPts + potRemR).toFixed(2));
-  const betterCount = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
-  return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : betterCount + 1 };
+  const rTot = Math.min(raidCap, p.raidPts + potRemR);
+  const allTot = Number((wcTot + rTot).toFixed(2));
+  const better = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
+  return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : better + 1 };
 }
 const pinnedYouPlugin = {
   id: 'pinnedYouLabel',
@@ -89,8 +88,7 @@ const pinnedYouPlugin = {
     const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential && !ds.isExiting);
     const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF');
     if (potIdx !== -1) {
-      const ds = chart.data.datasets[potIdx];
-      const pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
+      const ds = chart.data.datasets[potIdx], pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
       const dy = (youY !== null && pt && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
       drawPill(potIdx, ds.potBadgeText || 'Pot.', dark ? '#A855F7' : '#7C3AED', '#FFFFFF', dy);
     }
@@ -192,6 +190,8 @@ function updateChartTheme() {
     let color;
     if (ds.isMatch) {
       color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
+    } else if (ds.isPotential) {
+      color = dark ? '#A855F7' : '#7C3AED';
     } else if (ds.isPotential) {
       color = dark ? '#A855F7' : '#7C3AED';
     } else if (ds.isPinned) {
@@ -361,12 +361,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
     const potColor = dark ? '#A855F7' : '#7C3AED';
     const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
     datasets.push({
-      label: `${potText} — ${pinnedObj.name}`,
-      data: potInfo.points,
-      borderColor: potColor, backgroundColor: potColor,
-      borderWidth: 2.25, borderDash: [3, 4],
-      pointRadius: [0, 3, 3, 4], pointHoverRadius: 5.5,
-      tension: 0, order: 2,
+      label: `${potText} — ${pinnedObj.name}`, data: potInfo.points,
+      borderColor: potColor, backgroundColor: potColor, borderWidth: 2.25, borderDash: [3, 4],
+      pointRadius: [0, 3, 3, 4], pointHoverRadius: 5.5, tension: 0, order: 2,
       isLeader: false, isMatch: false, isPinned: false, isPotential: true,
       potBadgeText: pinnedObj.isAlt ? 'Pot.' : `Pot. #${potInfo.rank}`,
       isAvg: false, dsKey: '__POTENTIAL__', totalVal: potInfo.points[3]
@@ -428,12 +425,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const potBadge = document.getElementById('chartPotentialBadge');
   if (potBadge) {
     if (potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt) {
-      const verb = potInfo.rank < pinnedEstRank ? 'Potential to be' : 'Potential';
-      potBadge.textContent = `${verb} #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+      potBadge.textContent = `${potInfo.rank < pinnedEstRank ? 'Potential to be' : 'Potential'} #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
       potBadge.classList.remove('hidden');
-    } else {
-      potBadge.classList.add('hidden');
-    }
+    } else { potBadge.classList.add('hidden'); }
   }
   const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
