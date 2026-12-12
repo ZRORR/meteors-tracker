@@ -6,17 +6,25 @@ let chartEstCache = { key: '', map: new Map() };
 function getChartMode() { try { return localStorage.getItem(CHART_MODE_STORAGE_KEY) === 'estimate' ? 'estimate' : 'actual'; } catch (e) { return 'actual'; } }
 function isPotentialEnabled() { try { return localStorage.getItem(CHART_POTENTIAL_STORAGE_KEY) !== 'false'; } catch (e) { return true; } }
 function updatePotentialToggleUi(show) {
-  const wrap = document.getElementById('chartPotentialToggleWrap'), btn = document.getElementById('chartPotentialToggleBtn');
+  const wrap = document.getElementById('chartPotentialToggleWrap');
+  const btn = document.getElementById('chartPotentialToggleBtn');
+  const knob = document.getElementById('chartPotentialKnob');
   if (wrap) {
     wrap.style.gridTemplateColumns = show ? '1fr' : '0fr';
     wrap.style.opacity = show ? '1' : '0';
     wrap.style.pointerEvents = show ? 'auto' : 'none';
   }
+  const on = isPotentialEnabled();
   if (btn) {
-    const on = isPotentialEnabled();
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
     btn.className = on
-      ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-violet-500/15 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 shadow-xs transition-colors duration-150 active:scale-95'
-      : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
+      ? 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-blue-500 dark:bg-zinc-100 transition-colors duration-200 ease-out active:scale-95 shrink-0'
+      : 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-zinc-300 dark:bg-zinc-700 transition-colors duration-200 ease-out active:scale-95 shrink-0';
+  }
+  if (knob) {
+    knob.className = on
+      ? 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-900 shadow-xs transition-transform duration-200 ease-out translate-x-[16px]'
+      : 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-200 shadow-xs transition-transform duration-200 ease-out translate-x-[2px]';
   }
 }
 function toggleShowPotential() {
@@ -142,9 +150,32 @@ const pinnedYouPlugin = {
     const youAlpha = youIdx !== -1 ? (chart.data.datasets[youIdx]._youOpacity ?? 1) : 1;
     const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF', 0, youAlpha);
     if (potIdx !== -1) {
-      const ds = chart.data.datasets[potIdx], pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
-      const dy = (youY !== null && pt && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
-      drawPill(potIdx, ds.potBadgeText || 'Pot.', dark ? '#A855F7' : '#7C3AED', '#FFFFFF', dy, 1);
+      const ds = chart.data.datasets[potIdx];
+      if (ds._retractP === undefined || ds._retractP === null || ds._retractP >= 0.92) {
+        const pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
+        if (pt && !isNaN(pt.x) && !isNaN(pt.y)) {
+          const dy = (youY !== null && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
+          const pw = 22, ph = 17;
+          const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6));
+          const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
+          const cx = px + pw / 2, cy = py + ph / 2, ctx = chart.ctx;
+          ctx.save();
+          ctx.fillStyle = dark ? '#A855F7' : '#7C3AED';
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF'; ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(cx - 3.5, cy + 4.5); ctx.lineTo(cx - 3.5, cy - 4.5); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx - 3.5, cy - 4.5);
+          ctx.lineTo(cx + 4.2, cy - 3.2);
+          ctx.lineTo(cx + 2.4, cy - 1.2);
+          ctx.lineTo(cx + 4.2, cy + 0.8);
+          ctx.lineTo(cx - 3.5, cy + 0.8);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
     }
   }
 };
@@ -480,10 +511,30 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
   const potBadge = document.getElementById('chartPotentialBadge');
   if (potBadge) {
-    if (potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt) {
+    const showBadge = Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt);
+    if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; }
+    if (showBadge) {
+      const wasHidden = potBadge.classList.contains('hidden');
       potBadge.textContent = `${potInfo.rank < pinnedEstRank ? 'Potential to be' : 'Potential'} #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
       potBadge.classList.remove('hidden');
-    } else { potBadge.classList.add('hidden'); }
+      if (wasHidden) {
+        potBadge.style.overflow = 'hidden';
+        const anim = potBadge.animate([
+          { opacity: 0, transform: 'scale(0.9)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' },
+          { opacity: 1, transform: 'scale(1)', maxHeight: '32px', paddingTop: '', paddingBottom: '' }
+        ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        potBadge._badgeAnim = anim;
+        anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.style.overflow = ''; } };
+      }
+    } else if (!potBadge.classList.contains('hidden')) {
+      potBadge.style.overflow = 'hidden';
+      const anim = potBadge.animate([
+        { opacity: 1, transform: 'scale(1)', maxHeight: potBadge.offsetHeight + 'px', paddingTop: '', paddingBottom: '' },
+        { opacity: 0, transform: 'scale(0.9)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' }
+      ], { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+      potBadge._badgeAnim = anim;
+      anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.classList.add('hidden'); potBadge.style.overflow = ''; anim.cancel(); } };
+    }
   }
   const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
@@ -610,6 +661,14 @@ function renderActivityChart(players, searchQuery, options = {}) {
       maxDur = Math.max(maxDur, delay + enterDur);
     });
 
+    const prevYMax = activityChartInstance.scales?.y?.max || null;
+    activityChartInstance.data.datasets = [...persisting, ...freshEntering];
+    activityChartInstance.options.scales.y.max = undefined;
+    activityChartInstance.update('none');
+    const nextYMax = activityChartInstance.scales?.y?.max || prevYMax;
+    const animateY = Boolean(prevYMax && nextYMax && Math.abs(prevYMax - nextYMax) > 1);
+    const yDelay = (animateY && nextYMax < prevYMax) ? 140 : 0, yDur = 380;
+    if (animateY) { maxDur = Math.max(maxDur, yDelay + yDur); activityChartInstance.options.scales.y.max = prevYMax; }
     activityChartInstance.data.datasets = [...persisting, ...exiting, ...freshEntering];
     activityChartInstance.update('none');
 
@@ -619,6 +678,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
         if (!activityChartInstance) return;
         const elapsed = now - startTime;
 
+        if (animateY) {
+          const yp = Math.min(1, Math.max(0, (elapsed - yDelay) / yDur));
+          const ye = 1 - Math.pow(1 - yp, 3);
+          activityChartInstance.options.scales.y.max = prevYMax + (nextYMax - prevYMax) * ye;
+        }
         if (avgDs) {
           const ap = Math.min(1, elapsed / 460);
           const ae = 1 - Math.pow(1 - ap, 4);
@@ -695,6 +759,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
             }
             ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp'].forEach(k => delete ds[k]);
           });
+          activityChartInstance.options.scales.y.max = undefined;
           updateChartTheme();
         }
       };

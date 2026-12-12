@@ -206,16 +206,19 @@ function animateHidePinnedCard() {
   if (card._pinAnim) { try { card._pinAnim.cancel(); } catch (e) {} }
   const h = card.offsetHeight;
   card.style.overflow = 'hidden';
+  card.style.transformOrigin = 'top center';
   const anim = card.animate([
-    { opacity: 1, transform: 'translateY(0) scale(1)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '', marginTop: '', marginBottom: '', borderTopWidth: '', borderBottomWidth: '' },
-    { opacity: 0, transform: 'translateY(-6px) scale(0.98)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
-  ], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+    { opacity: 1, transform: 'translateY(0) scale(1)', filter: 'blur(0px)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '', marginTop: '', marginBottom: '', borderTopWidth: '', borderBottomWidth: '' },
+    { opacity: 0, transform: 'translateY(-8px) scale(0.95)', filter: 'blur(1.5px)', maxHeight: Math.round(h * 0.45) + 'px', offset: 0.6 },
+    { opacity: 0, transform: 'translateY(-12px) scale(0.93)', filter: 'blur(2px)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
+  ], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
   card._pinAnim = anim;
   anim.onfinish = () => {
     if (card._pinAnim !== anim) return;
     card._pinAnim = null;
     if (!getPinnedPlayer()) card.classList.add('hidden');
     card.style.overflow = '';
+    card.style.transformOrigin = '';
     anim.cancel();
   };
 }
@@ -368,10 +371,12 @@ function updatePinnedPlayerCard(animateIn = false) {
   if (animateIn && wasHidden) {
     const h = card.offsetHeight;
     card.style.overflow = 'hidden';
+    card.style.transformOrigin = 'top center';
     const anim = card.animate([
-      { opacity: 0, transform: 'translateY(-6px) scale(0.98)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' },
+      { opacity: 0, transform: 'translateY(-10px) scale(0.94)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' },
+      { opacity: 1, transform: 'translateY(1px) scale(1.012)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '', offset: 0.72 },
       { opacity: 1, transform: 'translateY(0) scale(1)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '' }
-    ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    ], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     card._pinAnim = anim;
     anim.onfinish = () => { if (card._pinAnim === anim) { card._pinAnim = null; card.style.overflow = ''; } };
   }
