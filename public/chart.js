@@ -228,6 +228,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
   }
 
   chartCard.classList.remove('hidden');
+  if (canvas.parentElement) canvas.parentElement.style.height = isEst ? (window.innerWidth < 640 ? '220px' : '252px') : '';
   const ctx = canvas.getContext('2d');
   const dark = isDarkMode();
   const hasSearch = searchQuery.length > 0;
@@ -273,11 +274,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
       borderWidth = 2.75;
     } else if (isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
-      order = 0;
-      borderWidth = 3;
+      order = 2;
+      borderWidth = 2.75;
     } else if (isLeader) {
       color = dark ? '#F59E0B' : '#D97706';
-      order = 1;
+      order = 0;
       borderWidth = 3;
     } else {
       color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
@@ -637,7 +638,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
         scales: {
           x: {
             grid: { display: false },
-            ticks: { font: { size: 11 }, color: dark ? '#A1A1AA' : '#71717A' }
+            ticks: { autoSkip: false, minRotation: isEst ? 25 : 0, maxRotation: isEst ? 38 : 0, font: { size: isEst ? 9 : 11 }, color: dark ? '#A1A1AA' : '#71717A' }
           },
           y: {
             beginAtZero: true,
