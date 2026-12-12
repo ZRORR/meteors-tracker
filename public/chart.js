@@ -25,18 +25,21 @@ function getEstimateMap(players) {
   const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
   if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : {
-    status: 'current', elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
+    status: 'current', totalRegularWars: 11, elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
   };
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const ew = Math.max(1, sc.elapsedRegularWars), cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
+  const ew = Math.max(1, sc.elapsedRegularWars), warCap = (sc.totalRegularWars || 11) * 12;
+  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21);
+  const cgCap = players.some(x => x.cgPts > 40) ? 100 : 40, map = new Map();
   players.forEach(p => {
     const pk = `${p.tag}|${p.name}`;
     const remW = (sc.remainingRegularWars > 0 && p.warPts > 0) ? (p.warPts / ew) * sc.remainingRegularWars * 0.5 : 0;
     const remR = (sc.remainingRaidWeekends > 0 && sc.elapsedRaidWeekends > 0 && p.raidPts > 0) ? (p.raidPts / sc.elapsedRaidWeekends) * sc.remainingRaidWeekends : 0;
-    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(40, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
-    const wTot = Number((p.warPts + remW).toFixed(2));
-    const wcTot = Number((wTot + p.cgPts + remC).toFixed(2));
-    const allTot = Number((p.totalPts + remW + remC + remR).toFixed(2));
+    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(100, cgCap, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
+    const wTot = Number(Math.min(warCap, p.warPts + remW).toFixed(2));
+    const cgTot = Math.min(100, p.cgPts + remC);
+    const wcTot = Number((wTot + cgTot).toFixed(2));
+    const allTot = Number((wTot + cgTot + p.raidPts + remR).toFixed(2));
     map.set(pk, [0, wTot, wcTot, allTot]);
   });
   chartEstCache = { key, map }; return map;
