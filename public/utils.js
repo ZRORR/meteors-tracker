@@ -368,7 +368,7 @@ function getMonthScheduleInfo(monthStr, players = currentRows) {
 
   const totalRaidWeekends = fridays.length;
   // Regular wars run after CWL (Days 1-8); each war takes ~2 days (prep + battle) from Day 9 onward
-  const totalRegularWars = Math.max(1, Math.floor((daysInMonth - 9) / 2));
+  const totalRegularWars = Math.max(1, Math.floor((daysInMonth - 10) / 2));
 
   const now = getClanNowParts();
   const targetVal = year * 12 + monthIndex;
