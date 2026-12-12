@@ -1,0 +1,10 @@
+*
+!.gitignore
+!firebase.json
+!.github/
+!.github/workflows/
+!.github/workflows/**
+!scripts/
+!scripts/**
+!public/
+!public/**

@@ -1,0 +1,943 @@
+/* --- START OF FILE app.js --- */
+
+let isPinnedExpanded = false;
+let pendingUrlPlayer = '';
+let jumpHighlightTimer = null;
+let activeFetchSeq = 0;
+let lastSyncedAtMs = 0;
+let lastHiddenAtMs = 0;
+let hasConnectionError = false;
+let connBannerDismissed = false;
+let connHideTimer = null;
+
+function renderTabBar(summaries) {
+  const tabBar = document.getElementById('tabBar');
+  const archiveBadge = document.getElementById('archiveBadge');
+  if (!tabBar) return;
+
+  const { visible, archived } = getMonthWindow(summaries);
+  const visibleMonths = visible.map(v => v.month);
+
+  const monthButtons = visibleMonths.map(month => `
+    <button type="button" onclick="switchTab('${escapeHtml(month)}')" data-tab="${escapeHtml(month)}"
+      class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-transform duration-150 active:scale-[0.97]">
+      <span class="sm:hidden">${escapeHtml(formatShortMonth(month))}</span>
+      <span class="hidden sm:inline">${escapeHtml(month)}</span>
+    </button>
+  `).join('');
+
+  tabBar.innerHTML = `
+    <button type="button" onclick="switchTab('Overview')" data-tab="Overview"
+      class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-transform duration-150 active:scale-[0.97]">
+      Overview
+    </button>
+    ${monthButtons}
+  `;
+
+  if (archiveBadge) {
+    if (archived.length > 0) {
+      archiveBadge.textContent = archived.length;
+      archiveBadge.classList.remove('hidden');
+    } else {
+      archiveBadge.classList.add('hidden');
+    }
+  }
+
+  updateActiveTabStyles();
+}
+
+function updateActiveTabStyles() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    const isActive = btn.dataset.tab === currentTab;
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.className = isActive
+      ? 'tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs whitespace-nowrap transition-transform duration-150 active:scale-[0.97]'
+      : 'tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-100 whitespace-nowrap transition-transform duration-150 active:scale-[0.97]';
+  });
+}
+
+function getDefaultMonth() {
+  if (trackedMonths.length === 0) return 'Overview';
+  const now = new Date();
+  const nowVal = now.getFullYear() * 12 + now.getMonth();
+  const upcoming = trackedMonths.find(m => {
+    const val = parseMonthValue(m);
+    return val !== null && val >= nowVal;
+  });
+  return upcoming || trackedMonths[trackedMonths.length - 1];
+}
+
+function openDefaultMonth() {
+  switchTab(getDefaultMonth());
+}
+
+function openArchiveModal() {
+  const list = document.getElementById('archiveModalList');
+  const { visible } = getMonthWindow(overviewSummaries);
+  const visibleSet = new Set(visible.map(v => v.month.toLowerCase()));
+
+  const now = new Date();
+  const nowVal = now.getFullYear() * 12 + now.getMonth();
+
+  if (overviewSummaries.length === 0) {
+    list.innerHTML = `<p class="text-xs text-muted dark:text-zinc-400">No months recorded yet.</p>`;
+  } else {
+    const ordered = [...overviewSummaries].reverse();
+
+    list.innerHTML = ordered.map(item => {
+      const hasLeader = item.topSpot && item.topSpot !== '—' && item.points > 0;
+      const monthVal = parseMonthValue(item.month);
+      const isFutureEmpty = !hasLeader && monthVal !== null && monthVal > nowVal;
+      const isVisibleTab = visibleSet.has(item.month.toLowerCase());
+
+      let badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Archived</span>`;
+      if (isFutureEmpty) {
+        badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">Upcoming</span>`;
+      } else if (isVisibleTab) {
+        badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">Active</span>`;
+      }
+
+      return `
+        <button type="button" onclick="closeModal('archiveModal'); switchTab('${escapeHtml(item.month)}')"
+          class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-3.5 flex items-center justify-between gap-3 active:scale-[0.985] transition-transform duration-150">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-ink dark:text-zinc-100">${escapeHtml(item.month)}</span>
+              ${badge}
+            </div>
+            <div class="text-xs ${hasLeader ? 'text-zinc-700 dark:text-zinc-200 font-semibold' : 'text-zinc-400 dark:text-zinc-500'} truncate mt-1">
+              ${escapeHtml(hasLeader ? `Winner / #1: ${item.topSpot}` : 'Awaiting Points')}
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-mono font-bold ${hasLeader ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500'}">
+              ${item.points.toFixed(2)} pts
+            </div>
+            <div class="text-[10px] text-zinc-400 dark:text-zinc-500 mt-0.5">Open →</div>
+          </div>
+        </button>
+      `;
+    }).join('');
+  }
+
+  openModalEl('archiveModal');
+}
+
+function showLeaderboardSkeleton() {
+  const tbody = document.getElementById('leaderboardBody');
+  const tableWrap = document.getElementById('leaderboardTableWrap');
+  const gridEl = document.getElementById('leaderboardGrid');
+  const emptyState = document.getElementById('emptyState');
+  if (emptyState) emptyState.classList.add('hidden');
+
+  if (typeof isBoardGridActive === 'function' && isBoardGridActive() && gridEl && tableWrap) {
+    tableWrap.classList.add('hidden');
+    gridEl.classList.remove('hidden');
+    gridEl.innerHTML = Array.from({ length: 9 }).map(() => `
+      <div class="rounded-2xl border border-line dark:border-zinc-800 p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="w-7 h-7 rounded-full skeleton-shimmer"></div>
+          <div class="h-6 w-14 rounded-xl skeleton-shimmer"></div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="h-4 w-24 rounded-lg skeleton-shimmer"></div>
+          <div class="h-3 w-16 rounded-md skeleton-shimmer"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <div class="h-9 rounded-lg skeleton-shimmer"></div>
+          <div class="h-9 rounded-lg skeleton-shimmer"></div>
+          <div class="h-9 rounded-lg skeleton-shimmer"></div>
+        </div>
+      </div>
+    `).join('');
+    return;
+  }
+
+  if (tableWrap) tableWrap.classList.remove('hidden');
+  if (gridEl) gridEl.classList.add('hidden');
+  if (!tbody) return;
+
+  tbody.innerHTML = Array.from({ length: 6 }).map(() => `
+    <tr>
+      <td class="py-2.5 sm:py-3.5 pl-2.5 sm:pl-6 pr-1 sm:pr-2"><div class="w-6 h-6 sm:w-7 sm:h-7 rounded-full skeleton-shimmer"></div></td>
+      <td class="py-2.5 sm:py-3.5 px-1.5 sm:px-3"><div class="h-4 w-20 sm:w-28 rounded-lg skeleton-shimmer"></div><div class="h-3 w-14 sm:w-20 rounded-md skeleton-shimmer mt-1.5"></div></td>
+      <td class="py-3.5 px-3 hidden sm:table-cell"><div class="h-5 w-14 rounded-full skeleton-shimmer"></div></td>
+      <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right"><div class="h-4 w-9 sm:w-12 rounded-md skeleton-shimmer ml-auto"></div></td>
+      <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right"><div class="h-4 w-9 sm:w-12 rounded-md skeleton-shimmer ml-auto"></div></td>
+      <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right"><div class="h-4 w-9 sm:w-12 rounded-md skeleton-shimmer ml-auto"></div></td>
+      <td class="py-2.5 sm:py-3.5 pl-1 sm:pl-3 pr-2.5 sm:pr-6 text-right"><div class="h-6 sm:h-7 w-11 sm:w-16 rounded-lg sm:rounded-xl skeleton-shimmer ml-auto"></div></td>
+    </tr>
+  `).join('');
+}
+
+function setPinnedExpanded(open) {
+  isPinnedExpanded = open;
+  const panel = document.getElementById('pinnedAccordion');
+  const chevron = document.getElementById('pinnedExpandChevron');
+  const label = document.getElementById('pinnedExpandLabel');
+  const btn = document.getElementById('pinnedExpandBtn');
+  if (panel) panel.classList.toggle('is-open', open);
+  if (chevron) chevron.classList.toggle('rotate-180', open);
+  if (label) label.textContent = open ? 'Hide' : 'Breakdown';
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function togglePinnedExpand() {
+  setPinnedExpanded(!isPinnedExpanded);
+}
+
+function openPinnedPerformance(section) {
+  const pinned = getPinnedPlayer();
+  if (!pinned || currentRows.length === 0) return;
+  const found = currentRows.find(p => isSamePlayer(p, pinned));
+  if (!found) return;
+
+  const eligibleRanking = [...currentRows]
+    .filter(p => !p.isAlt)
+    .sort((a, b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name));
+  const rankIdx = eligibleRanking.findIndex(p => isSamePlayer(p, found));
+  const eligibleRank = rankIdx >= 0 ? rankIdx + 1 : 0;
+  openPlayerModal(found, eligibleRank, section);
+}
+
+function refreshPinnedUiOnly() {
+  if (typeof syncPinnedStatesInDom === 'function' && syncPinnedStatesInDom()) {
+    const si = document.getElementById('searchInput');
+    const ha = document.getElementById('hideAltsToggle');
+    const q = si ? si.value.trim().toLowerCase() : '';
+    const src = (ha && ha.checked) ? currentRows.filter(p => !p.isAlt) : currentRows;
+    if (typeof renderActivityChart === 'function') renderActivityChart(src, q, { animate: false });
+  } else {
+    renderLeaderboard({ animateRows: false, animateChart: false });
+  }
+}
+
+function togglePinPlayer(player) {
+  if (!player) return;
+  const prev = getPinnedPlayer();
+  if (prev && isSamePlayer(prev, player)) {
+    localStorage.removeItem(PIN_STORAGE_KEY);
+    setPinnedExpanded(false);
+    showToast(`Unpinned ${player.name}`);
+  } else {
+    localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: player.tag, name: player.name }));
+    showToast(`Pinned ${player.name}`);
+  }
+  updatePinnedPlayerCard();
+  updateModalPinButton();
+  refreshPinnedUiOnly();
+  if (typeof syncPushSubscription === 'function') syncPushSubscription(false);
+}
+
+function unpinPlayer() {
+  const cur = getPinnedPlayer();
+  localStorage.removeItem(PIN_STORAGE_KEY);
+  setPinnedExpanded(false);
+  showToast(cur ? `Unpinned ${cur.name}` : 'Unpinned account');
+  updatePinnedPlayerCard();
+  updateModalPinButton();
+  refreshPinnedUiOnly();
+  if (typeof syncPushSubscription === 'function') syncPushSubscription(false);
+}
+
+function jumpToPinnedPlayer() {
+  const pinned = getPinnedPlayer();
+  if (!pinned || currentRows.length === 0) return;
+
+  const found = currentRows.find(p => isSamePlayer(p, pinned));
+  if (!found) return;
+
+  const searchInput = document.getElementById('searchInput');
+  const hideAltsToggle = document.getElementById('hideAltsToggle');
+  const activitySelect = document.getElementById('activityFilterSelect');
+  let needsRerender = false;
+
+  if (searchInput && searchInput.value.trim().length > 0) {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!found.name.toLowerCase().includes(q) && !found.tag.toLowerCase().includes(q)) {
+      searchInput.value = '';
+      needsRerender = true;
+    }
+  }
+  if (found.isAlt && hideAltsToggle && hideAltsToggle.checked) {
+    hideAltsToggle.checked = false;
+    needsRerender = true;
+  }
+  if (activitySelect) {
+    if ((activitySelect.value === 'active' && found.totalPts <= 0) ||
+        (activitySelect.value === 'inactive' && found.totalPts > 0)) {
+      activitySelect.value = 'all';
+      needsRerender = true;
+    }
+  }
+
+  if (needsRerender) {
+    renderLeaderboard({ animateRows: false, animateChart: false });
+  }
+
+  const targetKey = `${found.tag}|${found.name}`;
+  const container = (typeof isBoardGridActive === 'function' && isBoardGridActive())
+    ? document.getElementById('leaderboardGrid')
+    : document.getElementById('leaderboardBody');
+
+  if (!container) return;
+
+  const targetEl = Array.from(container.querySelectorAll('[data-player-key]'))
+    .find(el => el.dataset.playerKey === targetKey);
+
+  if (!targetEl) return;
+
+  container.querySelectorAll('.jump-highlight').forEach(el => el.classList.remove('jump-highlight'));
+  clearTimeout(jumpHighlightTimer);
+
+  const scrollBox = document.getElementById('leaderboardTableScroll');
+  const hasInnerScroll = scrollBox &&
+    scrollBox.scrollHeight > scrollBox.clientHeight + 4 &&
+    getComputedStyle(scrollBox).overflowY !== 'visible';
+
+  if (hasInnerScroll) {
+    const boxRect = scrollBox.getBoundingClientRect();
+    const elRect = targetEl.getBoundingClientRect();
+    const offsetTop = elRect.top - boxRect.top + scrollBox.scrollTop;
+    const centerTop = Math.max(0, offsetTop - (scrollBox.clientHeight / 2) + (targetEl.offsetHeight / 2));
+    scrollBox.scrollTo({ top: centerTop, behavior: 'smooth' });
+  } else {
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      targetEl.classList.add('jump-highlight');
+    });
+  });
+
+  jumpHighlightTimer = setTimeout(() => {
+    targetEl.classList.remove('jump-highlight');
+  }, 1800);
+}
+
+function updatePinnedPlayerCard() {
+  const card = document.getElementById('pinnedPlayerCard');
+  if (!card) return;
+
+  const pinned = getPinnedPlayer();
+  if (!pinned || currentRows.length === 0) {
+    card.classList.add('hidden');
+    setPinnedExpanded(false);
+    return;
+  }
+
+  const found = currentRows.find(p => isSamePlayer(p, pinned));
+  if (!found) {
+    card.classList.add('hidden');
+    setPinnedExpanded(false);
+    return;
+  }
+
+  const eligibleRanking = [...currentRows]
+    .filter(p => !p.isAlt)
+    .sort((a, b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name));
+  const rankIdx = eligibleRanking.findIndex(p => isSamePlayer(p, found));
+  const eligibleRank = rankIdx >= 0 ? rankIdx + 1 : 0;
+
+  card.classList.remove('hidden');
+  document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
+  document.getElementById('pinnedNameText').textContent = found.name;
+  document.getElementById('pinnedTagText').textContent = found.tag;
+  document.getElementById('pinnedTotalPts').textContent = `${found.totalPts.toFixed(2)} pts`;
+
+  const gapEl = document.getElementById('pinnedGapText');
+  const gapTasksEl = document.getElementById('pinnedGapTasks');
+
+  if (currentLeader && currentLeader.totalPts > 0) {
+    if (!found.isAlt && eligibleRank === 1) {
+      const leadMargin = currentRunnerUp ? Number((found.totalPts - currentRunnerUp.totalPts).toFixed(2)) : 0;
+      gapEl.textContent = currentRunnerUp
+        ? `Leading #1 (+${leadMargin.toFixed(2)} pts over ${currentRunnerUp.name})`
+        : 'Currently in #1 Gold Pass spot!';
+      if (gapTasksEl) {
+        gapTasksEl.innerHTML = currentRunnerUp
+          ? `<div>Current #1 Gold Pass spot — leading <strong>${escapeHtml(currentRunnerUp.name)}</strong> by +${leadMargin.toFixed(2)} pts.</div>`
+          : '<div>Currently holding the #1 Gold Pass spot.</div>';
+      }
+    } else {
+      const gap = Number((currentLeader.totalPts - found.totalPts).toFixed(2));
+      let primaryLine = '';
+      if (gap > 0) {
+        const starsNeeded = Math.ceil(gap / 2);
+        const cgNeeded = Math.ceil(gap * 100);
+        const raidGoldNeeded = Math.ceil(gap * 1250);
+        gapEl.textContent = `${gap.toFixed(2)} pts behind #1 (${currentLeader.name})`;
+        primaryLine = `<div>To catch #1: ≈ ${starsNeeded} War ★ / ${cgNeeded.toLocaleString()} CG pts / ${raidGoldNeeded.toLocaleString()} Capital Gold</div>`;
+      } else if (gap === 0) {
+        gapEl.textContent = `Tied with #1 (${currentLeader.name})!`;
+        primaryLine = '<div>Tied on points with #1 — tiebreaker favors War Pts, then name.</div>';
+      } else {
+        gapEl.textContent = `${Math.abs(gap).toFixed(2)} pts ahead of #1 (Excluded Alt)`;
+        primaryLine = '<div>Marked as Excluded Alt (not eligible for Gold Pass).</div>';
+      }
+
+      let secondaryLine = '';
+      if (!found.isAlt && eligibleRank === 2) {
+        secondaryLine = `<div class="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">Currently holding the Rollover #2 backup spot.</div>`;
+      } else if (currentRunnerUp && currentRunnerUp.totalPts > 0) {
+        const gapTo2 = Number((currentRunnerUp.totalPts - found.totalPts).toFixed(2));
+        if (gapTo2 > 0) {
+          const stars2 = Math.ceil(gapTo2 / 2);
+          const cg2 = Math.ceil(gapTo2 * 100);
+          const gold2 = Math.ceil(gapTo2 * 1250);
+          secondaryLine = `<div class="text-[11px] text-zinc-500 dark:text-zinc-400">Rollover #2 (${escapeHtml(currentRunnerUp.name)}): <strong>${gapTo2.toFixed(2)} pts</strong> behind (≈ ${stars2} ★ / ${cg2.toLocaleString()} CG / ${gold2.toLocaleString()} Gold)</div>`;
+        } else if (gapTo2 === 0) {
+          secondaryLine = `<div class="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">Tied with Rollover #2 (${escapeHtml(currentRunnerUp.name)})!</div>`;
+        } else {
+          secondaryLine = `<div class="text-[11px] text-zinc-500 dark:text-zinc-400">${Math.abs(gapTo2).toFixed(2)} pts ahead of #2 (${escapeHtml(currentRunnerUp.name)})</div>`;
+        }
+      }
+
+      if (gapTasksEl) {
+        gapTasksEl.innerHTML = primaryLine + secondaryLine;
+      }
+    }
+  } else {
+    gapEl.textContent = 'Awaiting monthly points';
+    if (gapTasksEl) gapTasksEl.innerHTML = '<div>Awaiting points for this month.</div>';
+  }
+
+  const barWrap = document.getElementById('pinnedBarWrap');
+  if (barWrap) {
+    if (found.totalPts > 0) {
+      barWrap.classList.remove('hidden');
+      document.getElementById('pinnedBarWar').style.width = `${((found.warPts / found.totalPts) * 100).toFixed(1)}%`;
+      document.getElementById('pinnedBarCg').style.width = `${((found.cgPts / found.totalPts) * 100).toFixed(1)}%`;
+      document.getElementById('pinnedBarRaid').style.width = `${((found.raidPts / found.totalPts) * 100).toFixed(1)}%`;
+    } else {
+      barWrap.classList.add('hidden');
+    }
+  }
+
+  document.getElementById('pinnedWarFormula').textContent =
+    found.warPts === Number((found.warStars * 2).toFixed(2))
+      ? `${found.warStars} stars × 2`
+      : `${found.warStars} ★ (2x / 1x rules)`;
+  document.getElementById('pinnedWarPts').textContent = `${found.warPts.toFixed(2)} pts`;
+  document.getElementById('pinnedCgFormula').textContent = `${found.cgRaw.toLocaleString()} ÷ 100`;
+  document.getElementById('pinnedCgPts').textContent = `${found.cgPts.toFixed(2)} pts`;
+  document.getElementById('pinnedRaidFormula').textContent = `${found.raidRaw.toLocaleString()} ÷ 1,250`;
+  document.getElementById('pinnedRaidPts').textContent = `${found.raidPts.toFixed(2)} pts`;
+
+  const notesWrap = document.getElementById('pinnedNotesWrap');
+  if (notesWrap) {
+    if (found.notes) {
+      document.getElementById('pinnedNotesText').textContent = found.notes;
+      notesWrap.classList.remove('hidden');
+    } else {
+      notesWrap.classList.add('hidden');
+    }
+  }
+}
+
+function setSyncStatus(state, text) {
+  const dot = document.getElementById('syncStatusDot');
+  const label = document.getElementById('syncStatusText');
+  const mobileLabel = document.getElementById('mobileSyncText');
+  const badge = document.getElementById('syncStatusBadge');
+  const dDot = document.getElementById('drawerSyncDot');
+
+  label.textContent = text;
+  mobileLabel.textContent = text;
+
+  if (state === 'live') {
+    dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+  } else if (state === 'loading') {
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300';
+  } else {
+    dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-300';
+  }
+  if (dDot) dDot.className = dot.className;
+}
+
+const ICON_WARN = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>';
+const ICON_OFFLINE = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18" /></svg>';
+const ICON_CHECK = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>';
+
+function setConnectionBanner(show, message, variant = 'error') {
+  const pill = document.getElementById('connStatusPill');
+  const icon = document.getElementById('connStatusIcon');
+  const glow = document.getElementById('connGlowBg');
+  if (!pill || !icon) return;
+
+  const roseGlow = 'pointer-events-none absolute inset-0 bg-gradient-to-r from-rose-500/25 via-rose-500/12 via-45% to-transparent to-75% dark:from-rose-500/30 dark:via-rose-500/15 dark:via-45% dark:to-transparent dark:to-75% transition-all duration-300 ease-out';
+  const greenGlow = 'pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/25 via-emerald-500/12 via-45% to-transparent to-75% dark:from-emerald-500/30 dark:via-emerald-500/15 dark:via-45% dark:to-transparent dark:to-75% transition-all duration-300 ease-out';
+  const expandedBase = 'relative z-10 inline-flex items-center justify-center py-2 max-w-[36px] opacity-100 translate-x-0 overflow-hidden px-2.5 transition-all duration-300 ease-out cursor-pointer';
+  const collapsedBase = 'relative z-10 inline-flex items-center justify-center py-2 max-w-0 opacity-0 translate-x-2 overflow-hidden px-0 transition-all duration-300 ease-out pointer-events-none';
+
+  clearTimeout(connHideTimer);
+  if (message) {
+    pill.dataset.msg = message;
+    pill.title = message;
+    pill.setAttribute('aria-label', message);
+  }
+
+  if (show && variant === 'online') {
+    pill.dataset.active = 'false';
+    pill.dataset.tone = 'online';
+    pill.dataset.kind = 'check';
+    icon.innerHTML = ICON_CHECK;
+    if (icon.animate) {
+      icon.animate(
+        [
+          { transform: 'scale(0.45) rotate(-16deg)', opacity: 0 },
+          { transform: 'scale(1.15) rotate(0deg)', opacity: 1, offset: 0.65 },
+          { transform: 'scale(1) rotate(0deg)', opacity: 1 }
+        ],
+        { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+      const path = icon.querySelector('path');
+      if (path && path.animate) {
+        path.style.strokeDasharray = '28';
+        path.animate(
+          [{ strokeDashoffset: 28 }, { strokeDashoffset: 0 }],
+          { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+    }
+    pill.className = `${expandedBase} text-emerald-600 dark:text-emerald-400`;
+    if (glow) glow.className = `${greenGlow} opacity-100`;
+    connHideTimer = setTimeout(() => {
+      setConnectionBanner(false);
+    }, 1600);
+    return;
+  }
+
+  if (show) {
+    const wasActive = pill.dataset.active === 'true';
+    const nextKind = !navigator.onLine ? 'offline' : 'warn';
+    pill.dataset.active = 'true';
+    pill.dataset.tone = 'error';
+    if (!wasActive || pill.dataset.kind !== nextKind) {
+      pill.dataset.kind = nextKind;
+      icon.innerHTML = nextKind === 'offline' ? ICON_OFFLINE : ICON_WARN;
+      if (icon.animate) {
+        icon.animate(
+          [{ transform: 'scale(0.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+    }
+    pill.className = `${expandedBase} text-rose-600 dark:text-rose-400`;
+    if (glow) glow.className = `${roseGlow} opacity-100`;
+    return;
+  }
+
+  pill.dataset.active = 'false';
+  pill.dataset.kind = '';
+  const isOnlineTone = pill.dataset.tone === 'online';
+  pill.className = `${collapsedBase} ${isOnlineTone ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+  if (glow) glow.className = `${isOnlineTone ? greenGlow : roseGlow} opacity-0`;
+}
+
+function syncOfflineBanner() {
+  setSyncStatus('template', !navigator.onLine ? 'Offline' : 'Connection Error');
+  const mSync = document.getElementById('mobileSyncText');
+  if (mSync) {
+    mSync.textContent = !navigator.onLine ? 'Offline' : 'Connection Error';
+  }
+  setConnectionBanner(true, !navigator.onLine ? 'No internet connection' : 'Connection error', 'error');
+}
+
+function replaySectionAnimation(el) {
+  if (!el) return;
+  el.classList.remove('animate-fade-up');
+  void el.offsetWidth;
+  el.classList.add('animate-fade-up');
+}
+
+function openPendingUrlPlayer() {
+  if (!pendingUrlPlayer || currentRows.length === 0) return;
+
+  const query = pendingUrlPlayer.trim().toLowerCase();
+  const normalizedTag = query.startsWith('#') ? query : `#${query}`;
+
+  const matched = currentRows.find(p =>
+    p.tag.toLowerCase() === normalizedTag ||
+    p.tag.toLowerCase() === query ||
+    p.name.toLowerCase() === query
+  );
+
+  pendingUrlPlayer = '';
+  if (!matched) return;
+
+  const eligibleRanking = [...currentRows]
+    .filter(p => !p.isAlt)
+    .sort((a, b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name));
+  const rankIdx = eligibleRanking.findIndex(p => isSamePlayer(p, matched));
+  const eligibleRank = rankIdx >= 0 ? rankIdx + 1 : 0;
+
+  openPlayerModal(matched, eligibleRank);
+}
+
+async function switchTab(tabName) {
+  currentTab = tabName;
+  updateActiveTabStyles();
+  if (!pendingUrlPlayer && typeof updateUrlMonth === 'function') {
+    updateUrlMonth(tabName);
+  }
+
+  const overviewSection = document.getElementById('overviewSection');
+  const leaderboardSection = document.getElementById('leaderboardSection');
+
+  if (tabName === 'Overview') {
+    overviewSection.classList.remove('hidden');
+    leaderboardSection.classList.add('hidden');
+    replaySectionAnimation(overviewSection);
+  } else {
+    overviewSection.classList.add('hidden');
+    leaderboardSection.classList.remove('hidden');
+    replaySectionAnimation(leaderboardSection);
+    document.getElementById('spotlightMonthPill').textContent = tabName;
+    updateCountdownPill(tabName);
+  }
+
+  applySplitView(isSplitViewEnabled());
+  if (typeof updateMobileBackToTop === 'function') {
+    updateMobileBackToTop();
+  }
+  await refreshCurrentSheet({ forceRefresh: false, expectedTab: tabName });
+}
+
+async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = currentTab) {
+  const opts = typeof forceOrOptions === 'object' && forceOrOptions !== null
+    ? forceOrOptions
+    : { forceRefresh: Boolean(forceOrOptions), expectedTab: expectedTabArg, silent: false };
+
+  const forceRefresh = Boolean(opts.forceRefresh);
+  const silent = Boolean(opts.silent);
+  const targetTab = opts.expectedTab || currentTab;
+  const needsFetch = (targetTab === 'Overview') || forceRefresh || !sheetCache[targetTab] || (hasConnectionError && navigator.onLine);
+  if (forceRefresh) connBannerDismissed = false;
+  const reqId = ++activeFetchSeq;
+
+  const refreshIcon = document.getElementById('refreshIcon');
+  if (refreshIcon) refreshIcon.classList.add('animate-spin');
+  setSyncStatus('loading', 'Syncing Google Sheet...');
+
+  if (targetTab !== 'Overview' && !silent && (!sheetCache[targetTab] || forceRefresh)) {
+    showLeaderboardSkeleton();
+  }
+
+  try {
+    if (needsFetch && !navigator.onLine) throw new Error('Offline');
+    if (targetTab === 'Overview' || forceRefresh) {
+      const overviewTable = await fetchGoogleSheetTab('Overview');
+      if (reqId !== activeFetchSeq || targetTab !== currentTab) return;
+
+      const summaries = parseOverviewStandings(overviewTable);
+      overviewSummaries = summaries;
+      sheetCache['Overview'] = {
+        type: 'overview',
+        table: overviewTable,
+        summaries,
+        isLive: true
+      };
+
+      if (summaries.length > 0) {
+        trackedMonths = summaries.map(s => s.month);
+        renderTabBar(summaries);
+      }
+    }
+
+    if (targetTab !== 'Overview' && (!sheetCache[targetTab] || forceRefresh)) {
+      const table = await fetchGoogleSheetTab(targetTab);
+      if (reqId !== activeFetchSeq || targetTab !== currentTab) return;
+
+      const parsedPlayers = parseLeaderboardTable(table);
+      sheetCache[targetTab] = {
+        type: 'leaderboard',
+        players: parsedPlayers,
+        isLive: true,
+        emptySheet: parsedPlayers.length === 0
+      };
+    }
+
+    const result = sheetCache[targetTab];
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    let sheetEditedStr = null;
+    if (needsFetch) {
+      sheetEditedStr = await fetchSheetLastModified();
+      if (reqId !== activeFetchSeq || targetTab !== currentTab) return;
+
+      const wasErrored = hasConnectionError;
+      hasConnectionError = false;
+      connBannerDismissed = false;
+      lastSyncedAtMs = Date.now();
+      const pillEl = document.getElementById('connStatusPill');
+      if (wasErrored && pillEl && pillEl.dataset.active === 'true') {
+        setConnectionBanner(true, 'Back online', 'online');
+      } else {
+        setConnectionBanner(false);
+      }
+      document.getElementById('lastUpdatedLabel').textContent = sheetEditedStr
+        ? `Synced ${nowStr} (Sheet edited ${sheetEditedStr})`
+        : `Synced ${nowStr}`;
+    } else if (hasConnectionError || !navigator.onLine) {
+      hasConnectionError = true;
+      syncOfflineBanner();
+    } else {
+      setConnectionBanner(false);
+    }
+
+    if (hasConnectionError || !navigator.onLine) {
+      syncOfflineBanner();
+      document.getElementById('demoNoticeBanner').classList.add('hidden');
+    } else if (result.isLive && !result.emptySheet) {
+      setSyncStatus('live', 'Live Sheet Synced');
+      document.getElementById('mobileSyncText').textContent = sheetEditedStr
+        ? `Synced ${nowStr} (Sheet ${sheetEditedStr})`
+        : `Live Sheet Synced ${nowStr}`;
+      document.getElementById('demoNoticeBanner').classList.add('hidden');
+    } else if (result.isLive && result.emptySheet) {
+      setSyncStatus('live', 'Live Sheet (Empty Tab)');
+      document.getElementById('mobileSyncText').textContent = `Empty Tab ${nowStr}`;
+      const banner = document.getElementById('demoNoticeBanner');
+      banner.classList.remove('hidden');
+      document.getElementById('demoNoticeText').innerHTML =
+        `Connected to <strong>${escapeHtml(targetTab)}</strong> in your Google Sheet — no players have been added to this month's tab yet.`;
+    }
+
+    if (targetTab === 'Overview') {
+      renderOverviewStandingsGrid(result.summaries || []);
+    } else {
+      currentRows = result.players;
+      const deltaResult = typeof syncSharedDailyDeltas === 'function'
+        ? await syncSharedDailyDeltas(targetTab, currentRows, forceRefresh)
+        : (typeof computeDailyDeltas === 'function'
+          ? computeDailyDeltas(targetTab, currentRows)
+          : { dailyDiffs: {}, raidWeekendDeltas: {} });
+      if (reqId !== activeFetchSeq || targetTab !== currentTab) return;
+
+      currentDiffs = deltaResult?.dailyDiffs || {};
+      currentRaidWeekendDeltas = deltaResult?.raidWeekendDeltas || {};
+      updateKPIsAndSpotlight(currentRows);
+      updatePinnedPlayerCard();
+      renderLeaderboard({ animateRows: !silent, animateChart: !silent });
+      openPendingUrlPlayer();
+    }
+
+    if (forceRefresh && !silent) {
+      showToast(`Synced "${targetTab}" from Google Sheets`);
+    }
+  } catch (err) {
+    if (reqId !== activeFetchSeq || targetTab !== currentTab) return;
+
+    console.warn('Google Sheet fetch error:', err);
+    hasConnectionError = true;
+    if (targetTab !== 'Overview') {
+      const cached = sheetCache[targetTab];
+      if (cached && cached.type === 'leaderboard' && cached.players.length > 0) {
+        currentRows = cached.players;
+        updateKPIsAndSpotlight(currentRows);
+        updatePinnedPlayerCard();
+        renderLeaderboard({ animateRows: false, animateChart: false });
+      } else {
+        currentRows = [];
+        currentDiffs = {};
+        currentRaidWeekendDeltas = {};
+        updateKPIsAndSpotlight(currentRows);
+        updatePinnedPlayerCard();
+        renderLeaderboard({ animateRows: false, animateChart: false });
+      }
+
+      document.getElementById('demoNoticeBanner')?.classList.add('hidden');
+    }
+    syncOfflineBanner();
+  } finally {
+    if (reqId === activeFetchSeq && refreshIcon) {
+      refreshIcon.classList.remove('animate-spin');
+    }
+  }
+}
+
+function renderOverviewStandingsGrid(summaries) {
+  const grid = document.getElementById('overviewStandingsGrid');
+  const { visible } = getMonthWindow(summaries);
+
+  if (!visible || visible.length === 0) {
+    grid.innerHTML = `<div class="col-span-full text-xs text-muted dark:text-zinc-400">No tracked months found in the Overview tab yet.</div>`;
+    return;
+  }
+
+  grid.innerHTML = visible.map(item => {
+    const hasLeader = item.topSpot && item.topSpot !== '—' && item.points > 0;
+    return `
+      <button type="button" onclick="switchTab('${escapeHtml(item.month)}')"
+        class="text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-4 active:scale-[0.98] transition-transform duration-150">
+        <div class="text-xs font-semibold text-muted dark:text-zinc-400">${escapeHtml(item.month)}</div>
+        <div class="mt-1.5 text-sm font-bold ${hasLeader ? 'text-ink dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'} truncate">
+          ${escapeHtml(hasLeader ? item.topSpot : 'Awaiting Points')}
+        </div>
+        <div class="mt-1 text-xs font-mono font-semibold ${hasLeader ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500'}">
+          ${item.points.toFixed(2)} pts
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
+function updateKPIsAndSpotlight(players) {
+  const eligibleSorted = [...players]
+    .filter(p => !p.isAlt)
+    .sort((a, b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name));
+
+  const leader = eligibleSorted[0] || null;
+  const runnerUp = eligibleSorted[1] || null;
+  currentLeader = leader;
+  currentRunnerUp = runnerUp;
+
+  const spotlightCard = document.getElementById('leaderSpotlightCard');
+  const runnerUpPill = document.getElementById('runnerUpPill');
+  const hasAnyPoints = players.some(p => p.totalPts > 0);
+
+  if (leader && hasAnyPoints && leader.totalPts > 0) {
+    spotlightCard.classList.remove('hidden');
+    document.getElementById('leaderName').textContent = leader.name;
+    document.getElementById('leaderTag').textContent = leader.tag;
+    animateNumber(document.getElementById('leaderWarPts'), leader.warPts, 2);
+    animateNumber(document.getElementById('leaderCgPts'), leader.cgPts, 2);
+    animateNumber(document.getElementById('leaderRaidPts'), leader.raidPts, 2);
+    animateNumber(document.getElementById('leaderTotalPts'), leader.totalPts, 2);
+
+    if (runnerUp && runnerUp.totalPts > 0) {
+      runnerUpPill.textContent = `#2: ${runnerUp.name} (${runnerUp.totalPts.toFixed(2)} pts)`;
+      runnerUpPill.classList.remove('hidden');
+    } else {
+      runnerUpPill.classList.add('hidden');
+    }
+  } else {
+    spotlightCard.classList.add('hidden');
+  }
+
+  animateNumber(document.getElementById('kpiTotalMembers'), players.length, 0);
+  animateNumber(document.getElementById('kpiEligibleCount'), eligibleSorted.length, 0);
+
+  const topWar = [...players].sort(compareByWar)[0];
+  if (topWar && topWar.warStars > 0) {
+    document.getElementById('kpiTopWarPlayer').textContent = topWar.name;
+    document.getElementById('kpiTopWarVal').textContent = `${topWar.warStars} ★ (${Number(topWar.warPts.toFixed(2))} pts)`;
+  } else {
+    document.getElementById('kpiTopWarPlayer').textContent = 'Awaiting War';
+    document.getElementById('kpiTopWarVal').textContent = '0 ★';
+  }
+
+  const topRaid = [...players].sort(compareByRaid)[0];
+  if (topRaid && topRaid.raidRaw > 0) {
+    document.getElementById('kpiTopRaidPlayer').textContent = topRaid.name;
+    document.getElementById('kpiTopRaidVal').textContent = `${topRaid.raidRaw.toLocaleString()} Gold`;
+  } else {
+    document.getElementById('kpiTopRaidPlayer').textContent = 'Awaiting Raids';
+    document.getElementById('kpiTopRaidVal').textContent = '0 Gold';
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    lastHiddenAtMs = Date.now();
+    return;
+  }
+
+  if (document.visibilityState === 'visible') {
+    if (!navigator.onLine) {
+      if (!hasConnectionError) connBannerDismissed = false;
+      hasConnectionError = true;
+      syncOfflineBanner();
+      return;
+    }
+    if (hasConnectionError && typeof refreshCurrentSheet === 'function') {
+      refreshCurrentSheet({ forceRefresh: true, silent: true, expectedTab: currentTab });
+      return;
+    }
+    if (currentTab && currentTab !== 'Overview') {
+      updateCountdownPill(currentTab);
+    }
+
+    const now = Date.now();
+    const awayLongEnough = lastHiddenAtMs > 0 && (now - lastHiddenAtMs >= 180000);
+    const staleEnough = lastSyncedAtMs > 0 && (now - lastSyncedAtMs >= 180000);
+    if ((awayLongEnough || staleEnough) && typeof refreshCurrentSheet === 'function') {
+      refreshCurrentSheet({ forceRefresh: true, silent: true, expectedTab: currentTab });
+    }
+  }
+});
+
+// live-network-listeners
+window.addEventListener('offline', () => {
+  if (!hasConnectionError) connBannerDismissed = false;
+  hasConnectionError = true;
+  syncOfflineBanner();
+});
+
+window.addEventListener('online', () => {
+  if (hasConnectionError && typeof refreshCurrentSheet === 'function') {
+    refreshCurrentSheet({ forceRefresh: true, silent: true, expectedTab: currentTab });
+  }
+});
+
+window.addEventListener('DOMContentLoaded', async () => {
+  restoreFilterPrefsToUI();
+
+  const urlState = typeof getUrlParamsState === 'function' ? getUrlParamsState() : { month: '', player: '' };
+  pendingUrlPlayer = urlState.player || '';
+  if (!navigator.onLine) {
+    hasConnectionError = true;
+    syncOfflineBanner();
+  }
+
+  try {
+    const overviewTable = await fetchGoogleSheetTab('Overview');
+    const summaries = parseOverviewStandings(overviewTable);
+    overviewSummaries = summaries;
+    sheetCache['Overview'] = {
+      type: 'overview',
+      table: overviewTable,
+      summaries,
+      isLive: true
+    };
+    if (summaries.length > 0) {
+      trackedMonths = summaries.map(s => s.month);
+      renderTabBar(summaries);
+    }
+  } catch (e) {
+    console.warn('Could not preload Overview months:', e);
+  }
+
+  let initialTab = getDefaultMonth();
+  if (urlState.month) {
+    if (urlState.month.toLowerCase() === 'overview') {
+      initialTab = 'Overview';
+    } else {
+      const matchedMonth = trackedMonths.find(m => m.toLowerCase() === urlState.month.toLowerCase());
+      if (matchedMonth) {
+        initialTab = matchedMonth;
+      }
+    }
+  }
+
+  switchTab(initialTab);
+
+  setInterval(() => {
+    if (currentTab && currentTab !== 'Overview') {
+      updateCountdownPill(currentTab);
+    }
+    if (!navigator.onLine) {
+      if (!hasConnectionError) {
+        connBannerDismissed = false;
+        hasConnectionError = true;
+        syncOfflineBanner();
+      }
+    } else if (hasConnectionError && typeof refreshCurrentSheet === 'function') {
+      refreshCurrentSheet({ forceRefresh: true, silent: true, expectedTab: currentTab });
+    }
+  }, 10000);
+});
