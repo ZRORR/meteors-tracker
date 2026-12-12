@@ -26,6 +26,12 @@ function updatePotentialToggleUi(show) {
       ? 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-900 shadow-xs transition-transform duration-200 ease-out translate-x-[16px]'
       : 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-200 shadow-xs transition-transform duration-200 ease-out translate-x-[2px]';
   }
+  const flag = document.getElementById('chartPotentialFlag');
+  if (flag) {
+    flag.className = on
+      ? 'w-3 h-3 shrink-0 text-blue-600 dark:text-zinc-100 transition-colors duration-200'
+      : 'w-3 h-3 shrink-0 text-zinc-400 dark:text-zinc-500 transition-colors duration-200';
+  }
 }
 function toggleShowPotential() {
   try { localStorage.setItem(CHART_POTENTIAL_STORAGE_KEY, String(!isPotentialEnabled())); } catch (e) {}
@@ -856,8 +862,14 @@ function renderActivityChart(players, searchQuery, options = {}) {
           },
           y: {
             beginAtZero: true,
+            afterFit: (scale) => { scale.width = Math.max(scale.width, 36); },
             grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
-            ticks: { font: { size: 11 }, color: dark ? '#A1A1AA' : '#71717A' }
+            ticks: {
+              precision: 0,
+              callback: (v) => Number.isInteger(v) ? v : null,
+              font: { size: 11 },
+              color: dark ? '#A1A1AA' : '#71717A'
+            }
           }
         }
       }
