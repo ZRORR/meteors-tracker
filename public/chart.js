@@ -44,24 +44,56 @@ function getEstimateMap(players) {
   });
   chartEstCache = { key, map }; return map;
 }
+function getPinnedPotential(p, players, estMap) {
+  if (!p) return null;
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  if (sc?.status === 'past') return null;
+  const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
+  const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
+  const warCap = (sc?.totalRegularWars || 11) * 12, cgCap = players.some(x => x.cgPts > 40) ? 100 : 40;
+  const curRate = p.warPts / ew;
+  const potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.8, curRate * 0.5 + 2.5)) : 0;
+  const wTot = Number(Math.min(warCap, p.warPts + potRate * rw).toFixed(2));
+  const cgTot = day <= 28 ? Math.max(p.cgPts, Math.min(100, cgCap)) : Math.min(100, p.cgPts);
+  const wcTot = Number((wTot + cgTot).toFixed(2));
+  const er = sc?.elapsedRaidWeekends || 0, rr = sc?.remainingRaidWeekends || 0;
+  const rRate = er > 0 ? p.raidPts / er : 0;
+  const potRemR = (rr > 0 && er > 0) ? Math.max(rRate * 1.2, rRate + 3) * rr : 0;
+  const allTot = Number((wcTot + p.raidPts + potRemR).toFixed(2));
+  const betterCount = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
+  return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : betterCount + 1 };
+}
 const pinnedYouPlugin = {
   id: 'pinnedYouLabel',
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
-    const idx = chart.data.datasets.findIndex(ds => ds.isPinned && ds.showYouBadge && !ds.isExiting);
-    if (idx === -1) return;
-    const ds = chart.data.datasets[idx];
-    if (ds._retractP !== undefined && ds._retractP !== null && ds._retractP < 0.92) return;
-    const pt = chart.getDatasetMeta(idx)?.data?.[ds.data.length - 1];
-    if (!pt || isNaN(pt.x) || isNaN(pt.y)) return;
-    const dark = isDarkMode(), ctx = chart.ctx;
-    ctx.save(); ctx.font = '700 11px Inter, sans-serif';
-    const pw = ctx.measureText('You!').width + 12, ph = 18;
-    const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6)), py = Math.max(ca.top + 4, Math.min(ca.bottom - ph - 4, pt.y - ph / 2));
-    ctx.fillStyle = dark ? '#38BDF8' : '#2563EB';
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph); ctx.fill();
-    ctx.fillStyle = dark ? '#09090B' : '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('You!', px + pw / 2, py + ph / 2 + 0.5); ctx.restore();
+    const drawPill = (idx, text, bg, fg, dy = 0) => {
+      if (idx === -1) return null;
+      const ds = chart.data.datasets[idx];
+      if (ds._retractP !== undefined && ds._retractP !== null && ds._retractP < 0.92) return null;
+      const pt = chart.getDatasetMeta(idx)?.data?.[ds.data.length - 1];
+      if (!pt || isNaN(pt.x) || isNaN(pt.y)) return null;
+      const ctx = chart.ctx;
+      ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
+      const pw = ctx.measureText(text).width + 11, ph = 17;
+      const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6));
+      const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
+      ctx.fillStyle = bg; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
+      ctx.fill(); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, px + pw / 2, py + ph / 2 + 0.5); ctx.restore();
+      return py;
+    };
+    const dark = isDarkMode();
+    const youIdx = chart.data.datasets.findIndex(ds => ds.isPinned && ds.showYouBadge && !ds.isExiting);
+    const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential && !ds.isExiting);
+    const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF');
+    if (potIdx !== -1) {
+      const ds = chart.data.datasets[potIdx];
+      const pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
+      const dy = (youY !== null && pt && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
+      drawPill(potIdx, ds.potBadgeText || 'Pot.', dark ? '#A855F7' : '#7C3AED', '#FFFFFF', dy);
+    }
   }
 };
 let chartRenderRaf = null;
@@ -160,6 +192,8 @@ function updateChartTheme() {
     let color;
     if (ds.isMatch) {
       color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
+    } else if (ds.isPotential) {
+      color = dark ? '#A855F7' : '#7C3AED';
     } else if (ds.isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
     } else if (ds.isLeader) {
@@ -180,7 +214,6 @@ function updateChartTheme() {
   opts.scales.x.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)';
-  opts.scales.x.grid.color = dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)';
 
   activityChartInstance.update('none');
 }
@@ -229,7 +262,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
   }
 
   chartCard.classList.remove('hidden');
-  if (canvas.parentElement) canvas.parentElement.style.height = isEst ? (window.innerWidth < 640 ? '220px' : '252px') : '';
+  if (canvas.parentElement) canvas.parentElement.style.height = '';
   const ctx = canvas.getContext('2d');
   const dark = isDarkMode();
   const hasSearch = searchQuery.length > 0;
@@ -323,6 +356,22 @@ function renderActivityChart(players, searchQuery, options = {}) {
   });
 
   // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
+  const potInfo = (isEst && pinnedObj && !hasSearch) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
+  if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
+    const potColor = dark ? '#A855F7' : '#7C3AED';
+    const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
+    datasets.push({
+      label: `${potText} — ${pinnedObj.name}`,
+      data: potInfo.points,
+      borderColor: potColor, backgroundColor: potColor,
+      borderWidth: 2.25, borderDash: [3, 4],
+      pointRadius: [0, 3, 3, 4], pointHoverRadius: 5.5,
+      tension: 0, order: 2,
+      isLeader: false, isMatch: false, isPinned: false, isPotential: true,
+      potBadgeText: pinnedObj.isAlt ? 'Pot.' : `Pot. #${potInfo.rank}`,
+      isAvg: false, dsKey: '__POTENTIAL__', totalVal: potInfo.points[3]
+    });
+  }
   const avgSource = isTop10Scope ? top10List : activePlayers;
   const avgCount = avgSource.length;
   const avgTotal = Number((avgSource.reduce((sum, p) => sum + getScore(p), 0) / avgCount).toFixed(2));
@@ -376,7 +425,17 @@ function renderActivityChart(players, searchQuery, options = {}) {
     badge.classList.add('hidden');
   }
 
-  const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total (+ Raids)'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
+  const potBadge = document.getElementById('chartPotentialBadge');
+  if (potBadge) {
+    if (potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt) {
+      const verb = potInfo.rank < pinnedEstRank ? 'Potential to be' : 'Potential';
+      potBadge.textContent = `${verb} #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+      potBadge.classList.remove('hidden');
+    } else {
+      potBadge.classList.add('hidden');
+    }
+  }
+  const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
 
   if (!shouldAnimate && activityChartInstance && activityChartInstance.canvas === canvas && activityChartInstance.width > 0) {
@@ -638,8 +697,8 @@ function renderActivityChart(players, searchQuery, options = {}) {
         },
         scales: {
           x: {
-            grid: { display: isEst, drawTicks: false, color: dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)' },
-            ticks: { autoSkip: false, minRotation: isEst ? 25 : 0, maxRotation: isEst ? 38 : 0, font: { size: isEst ? 9 : 11 }, color: dark ? '#A1A1AA' : '#71717A' }
+            grid: { display: false },
+            ticks: { maxRotation: 0, minRotation: 0, font: { size: 11 }, color: dark ? '#A1A1AA' : '#71717A' }
           },
           y: {
             beginAtZero: true,
