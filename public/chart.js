@@ -210,7 +210,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
   if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
-  const canEst = Boolean(sc?.status !== 'past' && players.some(p => p.warPts > 0) && players.some(p => p.cgPts > 0) && players.some(p => p.raidPts > 0));
+  const canEst = Boolean(sc?.status !== 'past' && players.some(p => p.totalPts > 0));
   updateChartModeButtons(canEst);
   const isEst = canEst && getChartMode() === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
   const activePlayers = isEst ? players.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0) : players.filter(p => p.totalPts > 0);
