@@ -482,7 +482,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     const e = estMap.get(`${p.tag}|${p.name}`);
     return sum + (e ? Math.max(0, e[3] - e[2]) : p.raidPts);
   }, 0) / avgCount).toFixed(2));
-  const avgPoints = [avgTotal, avgWar, avgCg, avgTotal];
+  const avgPoints = [avgTotal, avgWar, avgCg, avgRaid];
   const avgColor = dark ? '#84CC16' : '#65A30D';
   const avgScopeName = isTop10Scope ? 'Top 10' : 'Clan';
   const avgSeriesLabel = isTop10Scope
@@ -874,8 +874,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
               label: (context) => {
                 const ds = context.dataset;
                 if (ds.isAvg) {
-                  if (context.dataIndex === 3) return `${ds.avgScopeName || 'Clan'} Total Avg: ${context.parsed.y.toFixed(2)} pts (Raid Avg: ${(ds.avgRaid ?? 0).toFixed(2)})`;
-                  const parts = ['Overall Avg', 'War Avg', 'CG Avg'];
+                  const parts = ['Overall Avg', 'War Avg', 'CG Avg', 'Raid Avg'];
                   return `${ds.avgScopeName || 'Clan'} ${parts[context.dataIndex] || 'Avg'}: ${context.parsed.y.toFixed(2)} pts`;
                 }
                 if (context.dataIndex === 0) {
