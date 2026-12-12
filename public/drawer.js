@@ -31,7 +31,7 @@ function getFcm() {
   if (!firebase.apps.length) firebase.initializeApp(FB_CFG);
   return firebase.messaging();
 }
-function tokenKey(tok) { return encodeURIComponent(tok).replace(/\./g, '%2E'); }
+function tokenKey(tok) { return String(tok).replace(/\./g, '_dot_').replace(/[^A-Za-z0-9_-]/g, '_'); }
 
 async function syncPushSubscription(showFeedback = false) {
   const prefs = getNotifPrefs(), base = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
@@ -47,14 +47,15 @@ async function syncPushSubscription(showFeedback = false) {
     const tok = await msg.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
     if (!tok) return;
     if (savedTok && savedTok !== tok && base) fetch(`${base}/pushTokens/${tokenKey(savedTok)}.json`, { method: 'DELETE' }).catch(() => {});
-    localStorage.setItem(FCM_TOKEN_KEY, tok);
     const pinned = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
     if (base) {
-      await fetch(`${base}/pushTokens/${tokenKey(tok)}.json`, {
+      const res = await fetch(`${base}/pushTokens/${tokenKey(tok)}.json`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: tok, pinnedTag: pinned?.tag || '', pinnedName: pinned?.name || '', types: prefs.types, updatedAt: Date.now() })
       });
+      if (!res.ok) throw new Error('RTDB ' + res.status);
     }
+    localStorage.setItem(FCM_TOKEN_KEY, tok);
     if (showFeedback && typeof showToast === 'function') showToast('Push alerts active!');
   } catch (err) {
     if (showFeedback && typeof showToast === 'function') showToast('Could not enable alerts on this browser');
@@ -95,19 +96,6 @@ function onNotifSubChange(key, checked) {
   const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncPushSubscription(false);
 }
 
-async function sendTestNotification() {
-  if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) { showToast('Notifications not supported here'); return; }
-  if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
-  if (Notification.permission !== 'granted') { showToast('Allow notifications first'); return; }
-  showToast('Test popup in 3s — minimize app to see it');
-  const reg = await navigator.serviceWorker.ready;
-  setTimeout(() => {
-    reg.showNotification('1st Place Reached', {
-      body: 'Your pinned account now holds #1 on the leaderboard. (Test)',
-      icon: './icon-192.png?v=2', badge: './icon-192.png?v=2', tag: 'meteors-test', data: { url: './' }
-    });
-  }, 3000);
-}
 
 function syncDrawerControls() {
   const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');
