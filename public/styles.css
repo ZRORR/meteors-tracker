@@ -119,13 +119,6 @@ html.modal-open {
   z-index: 9999;
 }
 
-/* Prevent mid-transition snapshots & backdrop blur lag during mobile theme reveal */
-html.theme-transitioning header,
-html.theme-transitioning .modal-backdrop,
-html.theme-transitioning .drawer-backdrop {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
 
 html.theme-transitioning *,
 html.theme-transitioning *::before,
