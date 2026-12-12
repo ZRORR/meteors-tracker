@@ -1,5 +1,81 @@
 /* --- START OF FILE chart.js --- */
 
+const CHART_MODE_STORAGE_KEY = 'meteors_chart_mode';
+let chartEstCache = { key: '', map: new Map() };
+function getChartMode() { try { return localStorage.getItem(CHART_MODE_STORAGE_KEY) === 'estimate' ? 'estimate' : 'actual'; } catch (e) { return 'actual'; } }
+function updateChartModeButtons() {
+  const mode = getChartMode(), a = document.getElementById('chartModeActualBtn'), e = document.getElementById('chartModeEstBtn'), r = document.getElementById('chartRerollBtn'), sub = document.getElementById('chartSubtitle');
+  if (!a || !e) return;
+  const on = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs transition-colors duration-150 active:scale-95';
+  const off = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
+  a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
+  if (r) r.classList.toggle('hidden', mode !== 'estimate');
+  if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end trajectory (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
+}
+function getChartFilteredSrc() {
+  const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
+  return { chartSource: document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows, searchQuery: q };
+}
+function setChartMode(mode) {
+  const prev = getChartMode(), next = mode === 'estimate' ? 'estimate' : 'actual';
+  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
+  if (next === 'estimate' && prev === 'estimate') chartEstCache = { key: '', map: new Map() };
+  updateChartModeButtons();
+  if (currentTab !== 'Overview') { const s = getChartFilteredSrc(); renderActivityChart(s.chartSource, s.searchQuery, { animate: true }); }
+}
+function rerollChartEstimate() {
+  chartEstCache = { key: '', map: new Map() };
+  if (currentTab !== 'Overview') { const s = getChartFilteredSrc(); renderActivityChart(s.chartSource, s.searchQuery, { animate: true }); }
+}
+function getEstimateMap(players) {
+  const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
+  if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
+  const past = sc?.status === 'past', ew = Math.max(0, sc?.elapsedRegularWars || 0), rw = past ? 0 : Math.max(0, sc?.remainingRegularWars ?? 4);
+  const er = Math.max(0, sc?.elapsedRaidWeekends || 0), rr = past ? 0 : Math.max(0, sc?.remainingRaidWeekends ?? 2), cgOk = !past && day <= 28;
+  const maxP = Math.max(1, ...players.map(p => p.totalPts)), map = new Map();
+  players.forEach(p => {
+    const pk = `${p.tag}|${p.name}`, p0 = Number(p.totalPts.toFixed(2));
+    if (past) { map.set(pk, [p0, p0, p0, p0]); return; }
+    const perf = Math.min(1, p.totalPts / maxP), alt = p.isAlt ? 0.78 : 1;
+    let wRate = ew > 0 ? p.warPts / ew : (p.totalPts > 0 ? 4 + perf * 5 : 0);
+    if (p.warPts === 0 && p.totalPts > 0 && Math.random() < 0.45 + perf * 0.35) wRate = 2 + Math.random() * (4 + perf * 3);
+    const remW = rw > 0 ? Math.min(rw * 12, Math.min(12, Math.max(0, wRate)) * rw * (0.68 + Math.random() * 0.56 + perf * 0.08) * alt) : 0;
+    let rRate = er > 0 ? p.raidPts / er : (p.totalPts > 0 ? 10 + perf * 8 : 0);
+    if (p.raidPts === 0 && p.totalPts > 0 && Math.random() < 0.4 + perf * 0.35) rRate = 6 + Math.random() * 10;
+    const remR = rr > 0 ? Math.min(32, Math.max(0, rRate)) * rr * (0.72 + Math.random() * 0.52 + perf * 0.05) * alt : 0;
+    let remC = 0;
+    if (cgOk && p.cgPts === 0) {
+      if (p.totalPts > 0) { const c = (12 + perf * 22 + (Math.random() * 16 - 4)) * alt; remC = c >= 37.5 ? 40 : Math.max(0, Math.min(40, c)); }
+      else if (Math.random() < 0.18) remC = 4 + Math.random() * 18;
+    }
+    const wr = remW + remR, w1 = 0.22 + Math.random() * 0.26, w2 = 0.28 + Math.random() * 0.26;
+    const p1 = Number((p0 + wr * w1).toFixed(2)), p2 = Number(Math.max(p1, p0 + wr * (w1 + w2) + remC * (0.35 + Math.random() * 0.55)).toFixed(2));
+    map.set(pk, [p0, p1, p2, Number(Math.max(p2, p0 + wr + remC).toFixed(2))]);
+  });
+  chartEstCache = { key, map }; return map;
+}
+const pinnedYouPlugin = {
+  id: 'pinnedYouLabel',
+  afterDatasetsDraw(chart) {
+    const ca = chart.chartArea; if (!ca) return;
+    const idx = chart.data.datasets.findIndex(ds => ds.isPinned && ds.showYouBadge && !ds.isExiting);
+    if (idx === -1) return;
+    const ds = chart.data.datasets[idx];
+    if (ds._retractP !== undefined && ds._retractP !== null && ds._retractP < 0.92) return;
+    const pt = chart.getDatasetMeta(idx)?.data?.[ds.data.length - 1];
+    if (!pt || isNaN(pt.x) || isNaN(pt.y)) return;
+    const dark = isDarkMode(), ctx = chart.ctx;
+    ctx.save(); ctx.font = '700 11px Inter, sans-serif';
+    const pw = ctx.measureText('You!').width + 12, ph = 18;
+    const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6)), py = Math.max(ca.top + 4, Math.min(ca.bottom - ph - 4, pt.y - ph / 2));
+    ctx.fillStyle = dark ? '#38BDF8' : '#2563EB';
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph); ctx.fill();
+    ctx.fillStyle = dark ? '#09090B' : '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('You!', px + pw / 2, py + ph / 2 + 0.5); ctx.restore();
+  }
+};
 let chartRenderRaf = null;
 let chartScopeCleanupTimer = null;
 let chartEnterRaf = null;
@@ -96,10 +172,10 @@ function updateChartTheme() {
     let color;
     if (ds.isMatch) {
       color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
-    } else if (ds.isLeader) {
-      color = dark ? '#F59E0B' : '#D97706';
     } else if (ds.isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
+    } else if (ds.isLeader) {
+      color = dark ? '#F59E0B' : '#D97706';
     } else if (ds.isAvg) {
       color = dark ? '#84CC16' : '#65A30D';
     } else {
@@ -148,11 +224,10 @@ function renderActivityChart(players, searchQuery, options = {}) {
     chartScopeCleanupTimer = null;
   }
 
-  if (typeof updateChartScopeButtons === 'function') {
-    updateChartScopeButtons();
-  }
-
-  const activePlayers = players.filter(p => p.totalPts > 0);
+  if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
+  updateChartModeButtons();
+  const isEst = getChartMode() === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
+  const activePlayers = isEst ? players.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0) : players.filter(p => p.totalPts > 0);
   if (activePlayers.length === 0) {
     chartCard.classList.add('hidden');
     if (activityChartInstance) {
@@ -166,15 +241,14 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const ctx = canvas.getContext('2d');
   const dark = isDarkMode();
   const hasSearch = searchQuery.length > 0;
-  const leaderKey = currentLeader ? `${currentLeader.tag}|${currentLeader.name}` : '';
-  const pinned = getPinnedPlayer();
-  const matchedNames = [];
-  const matchColorMap = getSearchMatchColorMap(activePlayers, searchQuery, dark);
-  const scope = typeof getChartScope === 'function' ? getChartScope() : 'all';
-
-  const top10List = [...activePlayers]
-    .sort((a, b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name))
-    .slice(0, 10);
+  const getScore = p => isEst ? (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) : p.totalPts;
+  const sortedByScore = [...activePlayers].sort((a, b) => getScore(b) - getScore(a) || b.warPts - a.warPts || a.name.localeCompare(b.name));
+  const leaderObj = isEst ? (sortedByScore.find(p => !p.isAlt) || sortedByScore[0] || null) : currentLeader;
+  const leaderKey = leaderObj ? `${leaderObj.tag}|${leaderObj.name}` : '';
+  const pinned = getPinnedPlayer(), matchedNames = [], matchColorMap = getSearchMatchColorMap(activePlayers, searchQuery, dark);
+  const scope = typeof getChartScope === 'function' ? getChartScope() : 'all', top10List = sortedByScore.slice(0, 10);
+  const pinnedObj = pinned ? activePlayers.find(p => isSamePlayer(p, pinned)) : null;
+  const pinnedEstRank = pinnedObj ? (sortedByScore.filter(p => !p.isAlt).findIndex(p => isSamePlayer(p, pinnedObj)) + 1) : 0;
 
   const isTop10Scope = scope === 'top10' && activePlayers.length > 10;
   const top10Keys = isTop10Scope ? new Set(top10List.map(p => `${p.tag}|${p.name}`)) : null;
@@ -192,8 +266,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
     const key = `${p.tag}|${p.name}`;
     const matchInfo = matchColorMap.get(key);
     const isMatch = Boolean(matchInfo);
-    const isLeader = !hasSearch && key === leaderKey;
-    const isPinned = !hasSearch && pinned && isSamePlayer(p, pinned) && !isLeader;
+    const isPinnedRaw = Boolean(pinned && isSamePlayer(p, pinned));
+    const isLeader = !hasSearch && key === leaderKey && !(isEst && isPinnedRaw);
+    const isPinned = !hasSearch && isPinnedRaw && (isEst || !isLeader);
 
     let color;
     let order = 10;
@@ -206,20 +281,20 @@ function renderActivityChart(players, searchQuery, options = {}) {
       dsMatchIndex = matchInfo.index;
       order = 1;
       borderWidth = 2.75;
-    } else if (isLeader) {
-      color = dark ? '#F59E0B' : '#D97706';
-      order = 0;
-      borderWidth = 3;
     } else if (isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
-      order = 2;
-      borderWidth = 2.75;
+      order = 0;
+      borderWidth = 3;
+    } else if (isLeader) {
+      color = dark ? '#F59E0B' : '#D97706';
+      order = 1;
+      borderWidth = 3;
     } else {
       color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
     }
 
-    const points = [0, p.warPts, Number((p.warPts + p.cgPts).toFixed(2)), p.totalPts];
-    const altSuffix = p.isAlt ? ' [Alt]' : '';
+    const points = isEst ? estMap.get(key) : [0, p.warPts, Number((p.warPts + p.cgPts).toFixed(2)), p.totalPts];
+    const altSuffix = p.isAlt ? ' [Alt]' : '', dispName = (isEst && isPinnedRaw) ? `You! — ${p.name}` : p.name;
 
     const pointRadius = points.map(v => {
       if (isLeader) return 4.5;
@@ -234,11 +309,12 @@ function renderActivityChart(players, searchQuery, options = {}) {
     });
 
     return {
-      label: `${p.name} (${p.tag})${altSuffix}`,
+      label: `${dispName} (${p.tag})${altSuffix}`,
       data: points,
       borderColor: color,
       backgroundColor: color,
       borderWidth,
+      borderDash: isEst ? [6, 4] : [],
       pointRadius,
       pointHoverRadius,
       tension: 0,
@@ -247,16 +323,17 @@ function renderActivityChart(players, searchQuery, options = {}) {
       isMatch,
       matchIndex: dsMatchIndex,
       isPinned,
+      showYouBadge: isEst && isPinnedRaw,
       isAvg: false,
       dsKey: key,
-      totalVal: p.totalPts
+      totalVal: getScore(p)
     };
   });
 
   // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
   const avgSource = isTop10Scope ? top10List : activePlayers;
   const avgCount = avgSource.length;
-  const avgTotal = Number((avgSource.reduce((sum, p) => sum + p.totalPts, 0) / avgCount).toFixed(2));
+  const avgTotal = Number((avgSource.reduce((sum, p) => sum + getScore(p), 0) / avgCount).toFixed(2));
   const avgColor = dark ? '#84CC16' : '#65A30D';
   const avgSeriesLabel = isTop10Scope
     ? `Top 10 Avg (${avgTotal.toFixed(2)} pts)`
@@ -295,17 +372,23 @@ function renderActivityChart(players, searchQuery, options = {}) {
     badge.textContent = `Highlighted: ${orderedMatchedNames.slice(0, 2).join(', ')}${extra}`;
     badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
     badge.classList.remove('hidden');
-  } else if (!hasSearch && currentLeader && currentLeader.totalPts > 0) {
-    badge.textContent = `Leading: ${currentLeader.name}`;
+  } else if (isEst && pinnedObj) {
+    badge.textContent = `You! Est. ${pinnedObj.isAlt ? 'Alt' : '#' + pinnedEstRank} (${getScore(pinnedObj).toFixed(2)} pts)`;
+    badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
+    badge.classList.remove('hidden');
+  } else if (!hasSearch && leaderObj && getScore(leaderObj) > 0) {
+    badge.textContent = isEst ? `Est. #1: ${leaderObj.name}` : `Leading: ${leaderObj.name}`;
     badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300';
     badge.classList.remove('hidden');
   } else {
     badge.classList.add('hidden');
   }
 
+  const xLabels = isEst ? ['Now', 'Mid-Pace', '+ CG / Late', 'Month-End Est.'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
 
   if (!shouldAnimate && activityChartInstance && activityChartInstance.canvas === canvas && activityChartInstance.width > 0) {
+    activityChartInstance.data.labels = xLabels;
     if (!options.animateScope) {
       activityChartInstance.data.datasets = datasets;
       updateChartTheme();
@@ -491,9 +574,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
     activityChartInstance = new Chart(ctx, {
       type: 'line',
-      plugins: [segmentRetractPlugin],
+      plugins: [segmentRetractPlugin, pinnedYouPlugin],
       data: {
-        labels: ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'],
+        labels: xLabels,
         datasets
       },
       options: {
@@ -546,11 +629,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
             callbacks: {
               title: (tooltipItems) => {
                 if (!tooltipItems.length) return '';
-                return tooltipItems[0].dataIndex === 0 ? 'Overall' : tooltipItems[0].label;
+                return (!isEst && tooltipItems[0].dataIndex === 0) ? 'Overall' : tooltipItems[0].label;
               },
               label: (context) => {
                 const ds = context.dataset;
-                if (context.dataIndex === 0) {
+                if (!isEst && context.dataIndex === 0) {
                   return `${ds.label}: ${(ds.totalVal ?? 0).toFixed(2)} pts`;
                 }
                 if (context.parsed.y === 0) {
