@@ -103,7 +103,8 @@ def main():
     eligible = sorted([p for p in players if not p["isAlt"]], key=lambda p: (-p["totalPts"], -p["warPts"], p["name"]))
     rank_map = {p["tag"]: i + 1 for i, p in enumerate(eligible)}
     leader = eligible[0] if eligible and eligible[0]["totalPts"] > 0 else None
-    curr_scores = {p["tag"]: {"pts": p["totalPts"], "rank": None if p["isAlt"] else rank_map.get(p["tag"]), "name": p["name"]} for p in players if p["tag"] != "#—"}
+    fb_k = lambda t: re.sub(r"[^0-9A-Za-z_-]", "_", str(t).lstrip("#").upper())
+    curr_scores = {fb_k(p["tag"]): {"pts": p["totalPts"], "rank": None if p["isAlt"] else rank_map.get(p["tag"]), "name": p["name"]} for p in players if p["tag"] != "#—"}
 
     prev_state = rtdb("GET", f"pushState/{month_node}", tok)
     tokens_map = rtdb("GET", "pushTokens", tok) or {}
@@ -142,8 +143,9 @@ def main():
         ptag = (sub.get("pinnedTag") or "").upper()
         alerts = []
 
-        if ptag and ptag in curr_scores:
-            cs, ps = curr_scores[ptag], prev_scores.get(ptag)
+        pk = fb_k(ptag)
+        if ptag and pk in curr_scores:
+            cs, ps = curr_scores[pk], prev_scores.get(pk)
             if ps:
                 pr, cr = ps.get("rank"), cs.get("rank")
                 purl = f"./?month={urllib.parse.quote(month_name)}&player={urllib.parse.quote(ptag)}"
