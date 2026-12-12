@@ -405,11 +405,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
       borderWidth = 2.75;
     } else if (isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
-      order = 2;
+      order = isEst ? 0 : 2;
       borderWidth = 2.75;
     } else if (isLeader) {
       color = dark ? '#F59E0B' : '#D97706';
-      order = 0;
+      order = (isEst && pinnedObj) ? 1 : 0;
       borderWidth = 3;
     } else {
       color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
@@ -419,14 +419,14 @@ function renderActivityChart(players, searchQuery, options = {}) {
     const altSuffix = p.isAlt ? ' [Alt]' : '', dispName = (isEst && isPinnedRaw) ? `You! — ${p.name}` : p.name;
 
     const pointRadius = points.map(v => {
-      if (isLeader) return 4.5;
-      if (isMatch || isPinned) return v > 0 ? 4.5 : 0;
+      if (isLeader || isPinned) return 4.5;
+      if (isMatch) return v > 0 ? 4.5 : 0;
       return v > 0 ? 2.5 : 0;
     });
 
     const pointHoverRadius = points.map(v => {
-      if (isLeader) return 6;
-      if (isMatch || isPinned) return v > 0 ? 6 : 0;
+      if (isLeader || isPinned) return 6;
+      if (isMatch) return v > 0 ? 6 : 0;
       return v > 0 ? 6 : 0;
     });
 
