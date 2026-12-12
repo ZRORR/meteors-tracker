@@ -39,7 +39,7 @@ function updateProjectedFooterVisibility() {
     modalScheduleInfo &&
     (modalScheduleInfo.remainingRegularWars > 0 || modalScheduleInfo.remainingRaidWeekends > 0)
   );
-  row.classList.toggle('hidden', !(hasRemaining && (modalWarOpen || modalRaidOpen)));
+  row.classList.toggle('is-open', Boolean(hasRemaining && (modalWarOpen || modalRaidOpen)));
 }
 
 function setModalPerfSectionState(section, open) {

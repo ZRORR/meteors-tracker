@@ -132,7 +132,7 @@
             </div>
 
             <!-- Regular Clan Wars (Clickable for Automatic Pace & Projection) -->
-            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 overflow-hidden border border-transparent hover:border-rose-300/60 dark:hover:border-rose-500/30 transition-colors">
+            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 overflow-hidden">
               <button id="modalWarCardBtn" type="button" onclick="toggleModalPerfSection('war')" aria-expanded="false"
                 class="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-zinc-100/70 dark:hover:bg-zinc-800 active:scale-[0.99] transition-transform duration-150">
                 <div class="min-w-0">
@@ -173,7 +173,7 @@
             <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between"><div><div class="text-xs font-bold text-ink dark:text-zinc-100">Clan Games</div><div id="modalCgFormula" class="text-[11px] font-mono text-muted dark:text-zinc-400 mt-0.5">0 CG points ÷ 100</div></div><div id="modalCgPts" class="text-base font-bold font-mono text-ink dark:text-zinc-100">0.00 pts</div></div>
 
             <!-- Capital Raids (Clickable for Automatic Pace, Weekend Gain & Projection) -->
-            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 overflow-hidden border border-transparent hover:border-amber-300/60 dark:hover:border-amber-500/30 transition-colors">
+            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 overflow-hidden">
               <button id="modalRaidCardBtn" type="button" onclick="toggleModalPerfSection('raid')" aria-expanded="false"
                 class="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-zinc-100/70 dark:hover:bg-zinc-800 active:scale-[0.99] transition-transform duration-150">
                 <div class="min-w-0">
@@ -217,14 +217,18 @@
 
             <div id="modalNotesWrap" class="hidden rounded-2xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200"><span class="font-semibold">Sheet Note:</span> <span id="modalNotesText"></span></div>
           </div>
-          <div class="px-6 py-4 border-t border-line dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900 space-y-1.5">
+          <div class="px-6 py-4 border-t border-line dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold uppercase tracking-wider text-muted dark:text-zinc-400">Total Monthly Score</span>
               <span id="modalTotalPts" class="text-2xl font-extrabold font-mono text-ink dark:text-zinc-100">0.00 pts</span>
             </div>
-            <div id="modalProjectedTotalRow" class="hidden flex items-center justify-between pt-1.5 border-t border-zinc-100 dark:border-zinc-800 text-xs">
-              <span class="font-semibold text-zinc-600 dark:text-zinc-400">Est. Finish <span class="text-[10px] font-normal">(at current pace)</span></span>
-              <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-sky-400">0.00 pts</span>
+            <div id="modalProjectedTotalRow" class="accordion-panel">
+              <div class="accordion-inner">
+                <div class="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold text-zinc-600 dark:text-zinc-400">Est. Finish <span class="text-[10px] font-normal">(at current pace)</span></span>
+                  <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-sky-400 text-right">0.00 pts</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
