@@ -21,25 +21,33 @@ function setChartMode(mode) {
     renderActivityChart(src, q, { animate: true });
   }
 }
+function _cgClock() {
+  const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : new Date().getDate();
+  let hr = new Date().getHours();
+  try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
+  return { day, hr, cgLive: ((day === 22 && hr >= 16) || day > 22) && !(day > 28 || (day === 28 && hr >= 16)), cgEnded: day > 28 || (day === 28 && hr >= 16) };
+}
 function getEstimateMap(players) {
-  const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
+  const wk = Object.keys(currentRaidWeekendDeltas || {}).length;
+  const key = `${currentTab}|${players.length}|${wk}|${players.reduce((a, b) => a + b.totalPts, 0).toFixed(2)}`;
   if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
-  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : {
-    status: 'current', totalRegularWars: 11, totalRaidWeekends: 4, elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
-  };
-  const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const ew = Math.max(1, sc.elapsedRegularWars), warCap = (sc.totalRegularWars || 11) * 12, raidCap = (sc.totalRaidWeekends || 4) * 40;
-  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  const { day, hr, cgLive } = _cgClock(), map = new Map();
+  const tw = Math.max(1, sc?.totalRegularWars || 10), ew = Math.max(0, sc?.elapsedRegularWars || 0), rw = Math.max(0, sc?.remainingRegularWars || 0);
+  const twk = Math.max(1, sc?.totalRaidWeekends || 4), er = Math.max(0, sc?.elapsedRaidWeekends || 0), rr = Math.max(0, sc?.remainingRaidWeekends || 0);
   players.forEach(p => {
-    const pk = `${p.tag}|${p.name}`;
-    const remW = (sc.remainingRegularWars > 0 && p.warPts > 0) ? (p.warPts / ew) * sc.remainingRegularWars * 0.5 : 0;
-    const remR = (sc.remainingRaidWeekends > 0 && sc.elapsedRaidWeekends > 0 && p.raidPts > 0) ? (p.raidPts / sc.elapsedRaidWeekends) * sc.remainingRaidWeekends : 0;
-    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(100, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
-    const wTot = Number(Math.min(warCap, p.warPts + remW).toFixed(2));
-    const cgTot = Math.min(100, p.cgPts + remC);
+    const warA = Math.round(p.warPts || 0), cgA = Number((p.cgPts || 0).toFixed(2)), raidA = Number((p.raidPts || 0).toFixed(2));
+    if (sc?.status === 'past') { const wc = Number((warA + cgA).toFixed(2)); map.set(`${p.tag}|${p.name}`, [0, warA, wc, Number((wc + raidA).toFixed(2))]); return; }
+    const warCap = Math.max(warA, tw * 12), rel = Math.min(0.95, 0.55 + 0.40 * (ew / tw));
+    const wTot = (rw > 0 && warA > 0) ? Math.min(warCap, warA + Math.max(0, Math.round(Math.min(12, warA / Math.max(1, ew)) * rw * rel))) : warA;
+    const cgCap = Math.max(100, cgA), cgDays = Math.min(6, Math.max(0.25, (day - 22) + ((hr - 16) / 24)));
+    const cgTot = (sc?.status === 'current' && cgLive && cgA > 0 && cgA < cgCap) ? Number(Math.min(cgCap, Math.max(cgA, cgA * (6 / cgDays))).toFixed(2)) : cgA;
+    const gain = (currentRaidWeekendDeltas && currentRaidWeekendDeltas[`${p.tag}|${p.name}`]) || 0;
+    const doneLive = !sc?.isRaidWeekendLive || gain > 0 || raidA > 38 * Math.max(0, er - 1);
+    const effEr = doneLive ? er : Math.max(0, er - 1), effRr = doneLive ? rr : (rr + (er > 0 ? 1 : 0));
+    const rTot = (effRr > 0 && effEr > 0 && raidA > 0) ? Number(Math.min(Math.max(raidA, twk * 40), raidA + Math.min(40, raidA / effEr) * (effEr === 1 ? 0.95 : 1) * effRr).toFixed(2)) : raidA;
     const wcTot = Number((wTot + cgTot).toFixed(2));
-    const rTot = Math.min(raidCap, p.raidPts + remR);
-    map.set(pk, [0, wTot, wcTot, Number((wcTot + rTot).toFixed(2))]);
+    map.set(`${p.tag}|${p.name}`, [0, wTot, wcTot, Number((wcTot + rTot).toFixed(2))]);
   });
   chartEstCache = { key, map }; return map;
 }
@@ -47,18 +55,26 @@ function getPinnedPotential(p, players, estMap) {
   if (!p) return null;
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
   if (sc?.status === 'past') return null;
-  const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
-  const warCap = (sc?.totalRegularWars || 11) * 12, raidCap = (sc?.totalRaidWeekends || 4) * 40;
-  const curRate = p.warPts / ew, potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.8, curRate * 0.5 + 2.5)) : 0;
-  const wTot = Number(Math.min(warCap, p.warPts + potRate * rw).toFixed(2));
-  const cgTot = day <= 28 ? 100 : Math.min(100, p.cgPts);
-  const wcTot = Number((wTot + cgTot).toFixed(2));
-  const er = sc?.elapsedRaidWeekends || 0, rr = sc?.remainingRaidWeekends || 0;
-  const rRate = er > 0 ? p.raidPts / er : 0;
-  const potRemR = (rr > 0 && er > 0) ? Math.max(rRate * 1.2, rRate + 3) * rr : 0;
-  const rTot = Math.min(raidCap, p.raidPts + potRemR);
-  const allTot = Number((wcTot + rTot).toFixed(2));
+  const est = estMap.get(`${p.tag}|${p.name}`) || [0, Math.round(p.warPts || 0), 0, p.totalPts || 0];
+  const warA = Math.round(p.warPts || 0), cgA = Number((p.cgPts || 0).toFixed(2)), raidA = Number((p.raidPts || 0).toFixed(2));
+  const tw = Math.max(1, sc?.totalRegularWars || 10), ew = Math.max(1, sc?.elapsedRegularWars || 0), rw = Math.max(0, sc?.remainingRegularWars || 0);
+  const warRates = players.filter(x => x.warPts > 0).map(x => Math.min(12, x.warPts / Math.max(1, ew))).sort((a, b) => b - a);
+  const topWar = warRates.length ? warRates.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, warRates.length) : 8;
+  const curW = ew > 0 ? Math.min(12, warA / ew) : 0;
+  const tgtW = warA > 0 ? Math.min(12, Math.max(Math.ceil(curW), Math.round(curW + (12 - curW) * 0.65))) : Math.min(10, Math.max(6, Math.round(topWar)));
+  const wTot = rw > 0 ? Math.min(Math.max(warA, tw * 12), Math.max(est[1], warA + tgtW * rw)) : Math.max(est[1], warA);
+  const { cgEnded } = _cgClock(), cgTot = Number(Math.max(est[2] - est[1], cgEnded ? cgA : Math.max(100, cgA)).toFixed(2));
+  const twk = Math.max(1, sc?.totalRaidWeekends || 4), er = Math.max(0, sc?.elapsedRaidWeekends || 0), rr = Math.max(0, sc?.remainingRaidWeekends || 0);
+  const gain = (currentRaidWeekendDeltas && currentRaidWeekendDeltas[`${p.tag}|${p.name}`]) || 0;
+  const doneLive = !sc?.isRaidWeekendLive || gain > 0 || raidA > 38 * Math.max(0, er - 1);
+  const effEr = doneLive ? er : Math.max(0, er - 1), effRr = doneLive ? rr : (rr + (er > 0 ? 1 : 0));
+  const raidRates = er > 0 ? players.filter(x => x.raidPts > 0).map(x => Math.min(40, x.raidPts / er)).sort((a, b) => b - a) : [];
+  const topRaid = raidRates.length ? Math.min(34, Math.max(18, raidRates.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, raidRates.length))) : 22;
+  const rRate = (raidA > 0 && effEr > 0) ? Math.min(40, raidA / effEr) : 0;
+  const potRRate = rRate > 0 ? Math.min(Math.max(36, rRate), Math.max(rRate * 1.18, rRate + Math.max(0, topRaid - rRate) * 0.65, Math.min(topRaid, rRate + 3.5))) : Math.min(32, Math.max(18, topRaid * 0.9));
+  const estR = Number((est[3] - est[2]).toFixed(2));
+  const rTot = effRr > 0 ? Number(Math.min(Math.max(raidA, twk * 40), Math.max(estR, raidA + potRRate * effRr)).toFixed(2)) : Math.max(estR, raidA);
+  const wcTot = Number((wTot + cgTot).toFixed(2)), allTot = Number((wcTot + rTot).toFixed(2));
   const better = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
   return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : better + 1 };
 }
@@ -683,6 +699,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
                 }
                 if (context.parsed.y === 0) {
                   return `${ds.label}`;
+                }
+                if (context.dataIndex === 1 && !ds.isAvg && Number.isInteger(context.parsed.y)) {
+                  return `${ds.label}: ${context.parsed.y} pts`;
                 }
                 return `${ds.label}: ${context.parsed.y.toFixed(2)} pts`;
               }
