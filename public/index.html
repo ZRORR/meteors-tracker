@@ -293,8 +293,10 @@
                     </div>
                   </div>
                 </div>
-                <span id="chartHighlightBadge" class="hidden px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">Leading</span>
-                <span id="chartPotentialBadge" class="hidden px-2.5 py-1 rounded-full text-xs font-semibold bg-violet-500/10 text-violet-700 dark:text-violet-300">Potential</span>
+                <div class="flex items-center gap-1.5 flex-nowrap max-w-full overflow-x-auto no-scrollbar">
+                  <span id="chartHighlightBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-500/10 text-amber-700 dark:text-amber-300">Leading</span>
+                  <span id="chartPotentialBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">Potential</span>
+                </div>
               </div>
             </div>
             <div class="relative h-48 sm:h-56 w-full"><canvas id="activityLineChart" class="w-full h-full block"></canvas></div>
@@ -438,7 +440,7 @@
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
   <script src="drawer.js?v=6"></script>
   <script src="sheets.js?v=12"></script>
-  <script src="chart.js?v=50"></script>
+  <script src="chart.js?v=51"></script>
   <script src="leaderboard.js?v=4"></script>
   <script src="playerModal.js?v=7"></script>
   <script src="standingsCard.js?v=1"></script>

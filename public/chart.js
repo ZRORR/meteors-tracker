@@ -168,7 +168,7 @@ const pinnedYouPlugin = {
           const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
           const cx = px + pw / 2, cy = py + ph / 2, ctx = chart.ctx;
           ctx.save();
-          ctx.fillStyle = dark ? '#A855F7' : '#7C3AED';
+          ctx.fillStyle = dark ? '#10B981' : '#059669';
           ctx.beginPath();
           if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
           ctx.fill();
@@ -284,15 +284,15 @@ function updateChartTheme() {
     if (ds.isMatch) {
       color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
     } else if (ds.isPotential) {
-      color = dark ? '#A855F7' : '#7C3AED';
+      color = dark ? '#10B981' : '#059669';
     } else if (ds.isPotential) {
-      color = dark ? '#A855F7' : '#7C3AED';
+      color = dark ? '#10B981' : '#059669';
     } else if (ds.isPinned) {
       color = dark ? '#38BDF8' : '#2563EB';
     } else if (ds.isLeader) {
       color = dark ? '#F59E0B' : '#D97706';
     } else if (ds.isAvg) {
-      color = dark ? '#84CC16' : '#65A30D';
+      color = dark ? 'rgba(132, 204, 22, 0.42)' : 'rgba(101, 163, 13, 0.42)';
     } else {
       color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
     }
@@ -453,7 +453,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
   updatePotentialToggleUi(showPotToggle);
   const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
   if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
-    const potColor = dark ? '#A855F7' : '#7C3AED';
+    const potColor = dark ? '#10B981' : '#059669';
     const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
     datasets.push({
       label: `${potText} — ${pinnedObj.name}`, data: potInfo.points,
@@ -467,7 +467,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const avgSource = isTop10Scope ? top10List : activePlayers;
   const avgCount = avgSource.length;
   const avgTotal = Number((avgSource.reduce((sum, p) => sum + getScore(p), 0) / avgCount).toFixed(2));
-  const avgColor = dark ? '#84CC16' : '#65A30D';
+  const avgColor = dark ? 'rgba(132, 204, 22, 0.42)' : 'rgba(101, 163, 13, 0.42)';
   const avgSeriesLabel = isTop10Scope
     ? `Top 10 Avg (${avgTotal.toFixed(2)} pts)`
     : `Clan Avg (${avgCount} active)`;
@@ -481,7 +481,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     data: [avgTotal, avgTotal, avgTotal, avgTotal],
     borderColor: avgColor,
     backgroundColor: avgColor,
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderDash: [6, 4],
     pointRadius: [0, 0, 0, 3.5],
     pointHoverRadius: 5,
@@ -503,15 +503,15 @@ function renderActivityChart(players, searchQuery, options = {}) {
       .map(p => p.name);
     const extra = orderedMatchedNames.length > 2 ? ` +${orderedMatchedNames.length - 2}` : '';
     badge.textContent = `Highlighted: ${orderedMatchedNames.slice(0, 2).join(', ')}${extra}`;
-    badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
+    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
     badge.classList.remove('hidden');
   } else if (isEst && pinnedObj) {
-    badge.textContent = `You! Est. ${pinnedObj.isAlt ? 'Alt' : '#' + pinnedEstRank} (${getScore(pinnedObj).toFixed(2)} pts)`;
-    badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
+    badge.textContent = `You! Est. ${pinnedObj.isAlt ? 'Alt' : '#' + pinnedEstRank} (${getScore(pinnedObj).toFixed(2)})`;
+    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
     badge.classList.remove('hidden');
   } else if (!hasSearch && leaderObj && getScore(leaderObj) > 0) {
     badge.textContent = isEst ? `Est. #1: ${leaderObj.name}` : `Leading: ${leaderObj.name}`;
-    badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300';
+    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-500/10 text-amber-700 dark:text-amber-300';
     badge.classList.remove('hidden');
   } else {
     badge.classList.add('hidden');
@@ -523,7 +523,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; }
     if (showBadge) {
       const wasHidden = potBadge.classList.contains('hidden');
-      potBadge.textContent = `${potInfo.rank < pinnedEstRank ? 'Potential to be' : 'Potential'} #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+      potBadge.textContent = `Pot. #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
       potBadge.classList.remove('hidden');
       if (wasHidden) {
         potBadge.style.overflow = 'hidden';
