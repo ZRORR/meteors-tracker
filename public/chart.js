@@ -50,13 +50,14 @@ function getPinnedPotential(p, players, estMap) {
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
   const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
   const warCap = (sc?.totalRegularWars || 11) * 12, raidCap = (sc?.totalRaidWeekends || 4) * 40;
-  const curRate = p.warPts / ew, potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.8, curRate * 0.5 + 2.5)) : 0;
+  const curRate = p.warPts / ew, potRate = rw > 0 ? Math.min(12, Math.max(curRate * 0.65, curRate * 0.5 + 1.5)) : 0;
   const wTot = Number(Math.min(warCap, p.warPts + potRate * rw).toFixed(2));
-  const cgTot = day <= 28 ? 100 : Math.min(100, p.cgPts);
+  const hasCg = day >= 22 || players.some(x => x.cgPts > 0);
+  const cgTot = (hasCg && day <= 28) ? Math.min(100, Math.max(p.cgPts, p.cgPts > 0 ? p.cgPts * 1.25 + 10 : 40)) : Math.min(100, p.cgPts);
   const wcTot = Number((wTot + cgTot).toFixed(2));
   const er = sc?.elapsedRaidWeekends || 0, rr = sc?.remainingRaidWeekends || 0;
   const rRate = er > 0 ? p.raidPts / er : 0;
-  const potRemR = (rr > 0 && er > 0) ? Math.max(rRate * 1.2, rRate + 3) * rr : 0;
+  const potRemR = (rr > 0 && er > 0) ? Math.max(rRate * 1.15, rRate + 2) * rr : 0;
   const rTot = Math.min(raidCap, p.raidPts + potRemR);
   const allTot = Number((wcTot + rTot).toFixed(2));
   const better = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
