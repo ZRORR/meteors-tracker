@@ -180,6 +180,7 @@ function updateChartTheme() {
   opts.scales.x.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)';
+  opts.scales.x.grid.color = dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)';
 
   activityChartInstance.update('none');
 }
@@ -637,7 +638,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
         },
         scales: {
           x: {
-            grid: { display: false },
+            grid: { display: isEst, drawTicks: false, color: dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)' },
             ticks: { autoSkip: false, minRotation: isEst ? 25 : 0, maxRotation: isEst ? 38 : 0, font: { size: isEst ? 9 : 11 }, color: dark ? '#A1A1AA' : '#71717A' }
           },
           y: {
