@@ -158,10 +158,12 @@ async function runCircularThemeTransition(nextDark, originEl = null, options = {
   const hasR = rect && rect.width > 0 && rect.height > 0;
   const x = hasR ? rect.left + rect.width / 2 : window.innerWidth - 36;
   const y = hasR ? rect.top + rect.height / 2 : 32;
-  const endRadius = Math.hypot(
-    Math.max(x, window.innerWidth - x),
-    Math.max(y, window.innerHeight - y)
-  );
+  const vw = Math.max(window.innerWidth, document.documentElement.clientWidth);
+  const vh = Math.max(window.innerHeight, document.documentElement.clientHeight);
+  const endRadius = Math.ceil(Math.hypot(
+    Math.max(x, vw - x),
+    Math.max(y, vh - y)
+  ) * 1.2) + 80;
 
   document.documentElement.classList.add('theme-transitioning');
 
@@ -180,8 +182,8 @@ async function runCircularThemeTransition(nextDark, originEl = null, options = {
         ]
       },
       {
-        duration: 540,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        duration: 450,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
         fill: 'both',
         pseudoElement: '::view-transition-new(root)'
       }
