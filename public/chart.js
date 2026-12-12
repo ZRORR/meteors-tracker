@@ -154,12 +154,15 @@ const pinnedYouPlugin = {
     };
     const dark = isDarkMode();
     const youIdx = chart.data.datasets.findIndex(ds => !ds.isExiting && ((ds.isPinned && ds.showYouBadge) || (ds._youOpacity > 0.02)));
-    const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential && !ds.isExiting);
+    const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential);
     const youAlpha = youIdx !== -1 ? (chart.data.datasets[youIdx]._youOpacity ?? 1) : 1;
     const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF', 0, youAlpha);
     if (potIdx !== -1) {
       const ds = chart.data.datasets[potIdx];
-      if (ds._retractP === undefined || ds._retractP === null || ds._retractP >= 0.92) {
+      const potAlpha = ds.isExiting
+        ? (ds._potAlpha ?? 0)
+        : (ds.isEntering ? Math.max(0, Math.min(1, ((ds._retractP ?? 1) - 0.72) / 0.28)) : 1);
+      if (potAlpha > 0.02) {
         const pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
         if (pt && !isNaN(pt.x) && !isNaN(pt.y)) {
           const dy = (youY !== null && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
@@ -168,6 +171,7 @@ const pinnedYouPlugin = {
           const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
           const cx = px + pw / 2, cy = py + ph / 2, ctx = chart.ctx;
           ctx.save();
+          ctx.globalAlpha = potAlpha;
           ctx.fillStyle = dark ? '#10B981' : '#059669';
           ctx.beginPath();
           if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
@@ -536,26 +540,28 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const potBadge = document.getElementById('chartPotentialBadge');
   if (potBadge) {
     const showBadge = Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt);
-    if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; }
+    if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; potBadge.style.overflow = ''; }
     if (showBadge) {
       const wasHidden = potBadge.classList.contains('hidden');
-      potBadge.textContent = `Pot. #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+      potBadge.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
       potBadge.classList.remove('hidden');
       if (wasHidden) {
         potBadge.style.overflow = 'hidden';
+        const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
         const anim = potBadge.animate([
-          { opacity: 0, transform: 'scale(0.9)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' },
-          { opacity: 1, transform: 'scale(1)', maxHeight: '32px', paddingTop: '', paddingBottom: '' }
-        ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' },
+          { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }
+        ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
         potBadge._badgeAnim = anim;
         anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.style.overflow = ''; } };
       }
     } else if (!potBadge.classList.contains('hidden')) {
       potBadge.style.overflow = 'hidden';
+      const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
       const anim = potBadge.animate([
-        { opacity: 1, transform: 'scale(1)', maxHeight: potBadge.offsetHeight + 'px', paddingTop: '', paddingBottom: '' },
-        { opacity: 0, transform: 'scale(0.9)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' }
-      ], { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+        { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr },
+        { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }
+      ], { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
       potBadge._badgeAnim = anim;
       anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.classList.add('hidden'); potBadge.style.overflow = ''; anim.cancel(); } };
     }
@@ -682,6 +688,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     freshEntering.forEach((ds, idx) => {
       const delay = ds.isPotential ? 0 : Math.min(idx * 8, 220);
       ds._delay = delay;
+      ds._origRgba = parseRgba(ds.borderColor);
       maxDur = Math.max(maxDur, delay + enterDur);
     });
 
@@ -729,6 +736,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
         exiting.forEach(ds => {
           const local = elapsed - (ds._delay || 0);
+          ds._potAlpha = Math.max(0, 1 - Math.max(0, local) / 220);
           if (local <= 0) {
             ds._retractP = ds._startP ?? 1.0;
             ds.borderColor = ds._origColor;
@@ -744,8 +752,10 @@ function renderActivityChart(players, searchQuery, options = {}) {
           } else {
             const p = Math.min(1, (local - ds._flashDur) / ds._retractDur);
             const eased = 1 - Math.pow(1 - p, 3);
-            ds.borderColor = redSolid;
-            ds.backgroundColor = redSolid;
+            const ra = (0.92 * (1 - 0.85 * eased)).toFixed(3);
+            const rFade = `rgba(244, 63, 94, ${ra})`;
+            ds.borderColor = rFade;
+            ds.backgroundColor = rFade;
             ds.borderWidth = ds._origWidth + 0.6;
             ds._retractP = (ds._startP ?? 1.0) * (1 - eased);
           }
@@ -757,6 +767,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
           const eased = 1 - Math.pow(1 - local, 3);
           const startP = ds._startP ?? 0.0;
           ds._retractP = startP + (1.0 - startP) * eased;
+          if (ds._origRgba) {
+            const g = ds._origRgba, ea = Math.min(1, local / 0.55);
+            const fc = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * ea).toFixed(3)})`;
+            ds.borderColor = fc; ds.backgroundColor = fc;
+          }
           applyRetractRadii(ds, ds._retractP);
         });
 
@@ -780,7 +795,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
               ds.borderWidth = ds._toWidth;
               ds._youOpacity = ds._toYouOp;
             }
-            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp'].forEach(k => delete ds[k]);
+            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha'].forEach(k => delete ds[k]);
           });
           activityChartInstance.options.scales.y.max = undefined;
           updateChartTheme();
