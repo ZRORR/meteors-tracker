@@ -97,7 +97,7 @@ function populateModalPerformancePanels(player) {
     ? player.warPts / activeElapsedWars
     : 0;
   const estRemWarPts = sched.remainingRegularWars > 0 && player.warPts > 0
-    ? avgWarPtsPerWar * sched.remainingRegularWars
+    ? avgWarPtsPerWar * sched.remainingRegularWars * 0.5
     : 0;
   const projWarTotal = player.warPts + estRemWarPts;
 

@@ -24,19 +24,20 @@ function setChartMode(mode) {
 function getEstimateMap(players) {
   const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
   if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
-  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : {
+    status: 'current', elapsedRaidWeekends: 1, remainingRaidWeekends: 3, elapsedRegularWars: 1, remainingRegularWars: 10
+  };
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
-  const er = Math.max(1, sc?.elapsedRaidWeekends || 1), rr = Math.max(0, sc?.remainingRaidWeekends || 0);
-  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
+  const ew = Math.max(1, sc.elapsedRegularWars), cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
   players.forEach(p => {
-    const pk = `${p.tag}|${p.name}`, p0 = Number(p.totalPts.toFixed(2));
-    const remW = Number((Math.min(12, Math.max(0, p.warPts / ew)) * rw).toFixed(2));
-    const remR = Number(((Math.max(0, p.raidRaw / er) * rr) / 1250).toFixed(2));
-    const remC = (cgLive && p.cgPts > 0) ? Number(Math.max(0, Math.min(40, p.cgPts * (6 / cgDays)) - p.cgPts).toFixed(2)) : 0;
-    const p1 = Number((p0 + remW * 0.45 + remR * 0.5).toFixed(2));
-    const p2 = Number((p1 + remW * 0.30 + remC + remR * 0.25).toFixed(2));
-    map.set(pk, [p0, p1, p2, Number((p0 + remW + remC + remR).toFixed(2))]);
+    const pk = `${p.tag}|${p.name}`;
+    const remW = (sc.remainingRegularWars > 0 && p.warPts > 0) ? (p.warPts / ew) * sc.remainingRegularWars * 0.5 : 0;
+    const remR = (sc.remainingRaidWeekends > 0 && sc.elapsedRaidWeekends > 0 && p.raidPts > 0) ? (p.raidPts / sc.elapsedRaidWeekends) * sc.remainingRaidWeekends : 0;
+    const remC = (cgLive && p.cgPts > 0) ? Math.max(0, Math.min(40, p.cgPts * (6 / cgDays)) - p.cgPts) : 0;
+    const wTot = Number((p.warPts + remW).toFixed(2));
+    const wcTot = Number((wTot + p.cgPts + remC).toFixed(2));
+    const allTot = Number((p.totalPts + remW + remC + remR).toFixed(2));
+    map.set(pk, [0, wTot, wcTot, allTot]);
   });
   chartEstCache = { key, map }; return map;
 }
@@ -370,7 +371,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     badge.classList.add('hidden');
   }
 
-  const xLabels = isEst ? ['Now', 'Mid-Pace', '+ CG / Late', 'Month-End Est.'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
+  const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total (+ Raids)'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
 
   if (!shouldAnimate && activityChartInstance && activityChartInstance.canvas === canvas && activityChartInstance.width > 0) {
@@ -615,11 +616,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
             callbacks: {
               title: (tooltipItems) => {
                 if (!tooltipItems.length) return '';
-                return (!isEst && tooltipItems[0].dataIndex === 0) ? 'Overall' : tooltipItems[0].label;
+                return tooltipItems[0].dataIndex === 0 ? (isEst ? 'Est. Overall' : 'Overall') : tooltipItems[0].label;
               },
               label: (context) => {
                 const ds = context.dataset;
-                if (!isEst && context.dataIndex === 0) {
+                if (context.dataIndex === 0) {
                   return `${ds.label}: ${(ds.totalVal ?? 0).toFixed(2)} pts`;
                 }
                 if (context.parsed.y === 0) {
