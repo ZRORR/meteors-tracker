@@ -12,6 +12,8 @@ function updatePotentialToggleUi(show) {
   if (wrap) {
     wrap.style.gridTemplateColumns = show ? '1fr' : '0fr';
     wrap.style.opacity = show ? '1' : '0';
+    wrap.style.marginLeft = show ? '6px' : '0px';
+    wrap.style.marginRight = show ? '4px' : '0px';
     wrap.style.pointerEvents = show ? 'auto' : 'none';
   }
   const on = isPotentialEnabled();
