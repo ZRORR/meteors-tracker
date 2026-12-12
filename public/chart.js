@@ -439,7 +439,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
       borderDash: isEst ? [6, 4] : [],
       pointRadius,
       pointHoverRadius,
-      tension: 0.35,
+      tension: 0,
       order,
       isLeader,
       isMatch,
