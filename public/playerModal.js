@@ -96,12 +96,9 @@ function populateModalPerformancePanels(player) {
   const avgWarPtsPerWar = player.warPts > 0
     ? player.warPts / activeElapsedWars
     : 0;
-  const warCap = (sched.totalRegularWars || 11) * 12;
-  const estRemWarPtsRaw = sched.remainingRegularWars > 0 && player.warPts > 0
-    ? avgWarPtsPerWar * sched.remainingRegularWars * 0.5
-    : 0;
-  const projWarTotal = Math.min(warCap, player.warPts + estRemWarPtsRaw);
-  const estRemWarPts = Math.max(0, projWarTotal - player.warPts);
+  const estPts = typeof getEstimateMap === 'function' ? getEstimateMap(currentRows).get(`${player.tag}|${player.name}`) : null;
+  const projWarTotal = estPts ? Math.round(estPts[1]) : Math.round(player.warPts);
+  const estRemWarPts = Math.max(0, projWarTotal - Math.round(player.warPts));
 
   const warSchedEl = document.getElementById('modalWarScheduleText');
   const warPaceEl = document.getElementById('modalWarPaceText');
@@ -125,10 +122,10 @@ function populateModalPerformancePanels(player) {
   if (warEstLabelEl && warProjEl) {
     if (sched.remainingRegularWars > 0) {
       warEstLabelEl.textContent = `Est. Month-End (+${sched.remainingRegularWars} left)`;
-      warProjEl.textContent = `${projWarTotal.toFixed(2)} pts (+${estRemWarPts.toFixed(1)})`;
+      warProjEl.textContent = `${projWarTotal} pts (+${estRemWarPts})`;
     } else {
       warEstLabelEl.textContent = 'Final War Score';
-      warProjEl.textContent = `${player.warPts.toFixed(2)} pts`;
+      warProjEl.textContent = `${Math.round(player.warPts)} pts`;
     }
   }
 
@@ -136,15 +133,8 @@ function populateModalPerformancePanels(player) {
   const avgGoldPerWknd = sched.elapsedRaidWeekends > 0
     ? Math.round(player.raidRaw / sched.elapsedRaidWeekends)
     : player.raidRaw;
-  const avgRaidPtsPerWknd = sched.elapsedRaidWeekends > 0
-    ? player.raidPts / sched.elapsedRaidWeekends
-    : 0;
-  const raidCap = (sched.totalRaidWeekends || 4) * 40;
-  const estRemRaidPtsRaw = sched.remainingRaidWeekends > 0 && player.raidPts > 0
-    ? avgRaidPtsPerWknd * sched.remainingRaidWeekends
-    : 0;
-  const projRaidTotal = Math.min(raidCap, player.raidPts + estRemRaidPtsRaw);
-  const estRemRaidPts = Math.max(0, projRaidTotal - player.raidPts);
+  const projRaidTotal = estPts ? Number((estPts[3] - estPts[2]).toFixed(2)) : player.raidPts;
+  const estRemRaidPts = Math.max(0, Number((projRaidTotal - player.raidPts).toFixed(2)));
 
   const raidSchedEl = document.getElementById('modalRaidScheduleText');
   const raidPaceEl = document.getElementById('modalRaidPaceText');
@@ -204,8 +194,9 @@ function populateModalPerformancePanels(player) {
   // --- Combined Month-End Projection with clear War + Raid breakdown ---
   const totalProjEl = document.getElementById('modalProjectedTotalVal');
   if (totalProjEl) {
-    const projTotal = projWarTotal + Math.min(100, player.cgPts) + projRaidTotal;
-    totalProjEl.textContent = `${projTotal.toFixed(2)} pts (+${estRemWarPts.toFixed(1)} War • +${estRemRaidPts.toFixed(1)} Raid)`;
+    const projCgTotal = estPts ? Number((estPts[2] - estPts[1]).toFixed(2)) : Math.min(100, player.cgPts);
+    const projTotal = projWarTotal + projCgTotal + projRaidTotal;
+    totalProjEl.textContent = `${projTotal.toFixed(2)} pts (+${estRemWarPts} War • +${estRemRaidPts.toFixed(1)} Raid)`;
   }
 }
 
