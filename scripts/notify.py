@@ -76,9 +76,7 @@ def parse_players(table):
     return players
 
 def rtdb(method, path, token, data=None):
-    url = f"{RTDB_URL}/{path}.json"
-    headers = {"Authorization": f"Bearer {token}"}
-    r = requests.request(method, url, headers=headers, json=data, timeout=15)
+    r = requests.request(method, f"{RTDB_URL}/{path}.json", headers={"Authorization": f"Bearer {token}"}, json=data, timeout=15)
     r.raise_for_status()
     return r.json()
 
@@ -92,10 +90,7 @@ def send_push(access_token, fcm_token, title, body, tag, url="./"):
 
 def main():
     sa_info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
-    creds = service_account.Credentials.from_service_account_info(
-        sa_info,
-        scopes=["https://www.googleapis.com/auth/firebase.messaging", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/firebase.database"],
-    )
+    creds = service_account.Credentials.from_service_account_info(sa_info, scopes=["https://www.googleapis.com/auth/firebase.messaging", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/firebase.database"])
     creds.refresh(Request())
     tok = creds.token
 
@@ -103,8 +98,7 @@ def main():
     month_name = now_ph.strftime("%B %Y")
     month_node = re.sub(r"[^a-zA-Z0-9_-]", "_", month_name)
     players = parse_players(fetch_sheet(month_name))
-    if not players:
-        print(f"No players found in {month_name}"); return
+    if not players: print(f"No players in {month_name}"); return
 
     eligible = sorted([p for p in players if not p["isAlt"]], key=lambda p: (-p["totalPts"], -p["warPts"], p["name"]))
     rank_map = {p["tag"]: i + 1 for i, p in enumerate(eligible)}
@@ -114,13 +108,10 @@ def main():
     prev_state = rtdb("GET", f"pushState/{month_node}", tok)
     tokens_map = rtdb("GET", "pushTokens", tok) or {}
     next_state = {
-        "leaderTag": leader["tag"] if leader else "",
-        "leaderName": leader["name"] if leader else "",
-        "leaderPts": leader["totalPts"] if leader else 0.0,
-        "scores": curr_scores,
-        "lastRaidAlert": (prev_state or {}).get("lastRaidAlert", ""),
-        "last24hAlert": (prev_state or {}).get("last24hAlert", ""),
-        "updatedAt": int(now_ph.timestamp() * 1000),
+        "leaderTag": leader["tag"] if leader else "", "leaderName": leader["name"] if leader else "", "leaderPts": leader["totalPts"] if leader else 0.0,
+        "scores": curr_scores, "lastRaidSoon": (prev_state or {}).get("lastRaidSoon", ""), "lastRaidAlert": (prev_state or {}).get("lastRaidAlert", ""),
+        "lastCgSoon": (prev_state or {}).get("lastCgSoon", ""), "lastCgAlert": (prev_state or {}).get("lastCgAlert", ""),
+        "last24hAlert": (prev_state or {}).get("last24hAlert", ""), "updatedAt": int(now_ph.timestamp() * 1000),
     }
 
     if not prev_state:
@@ -128,55 +119,59 @@ def main():
         print(f"Saved baseline for {month_name} ({len(players)} players)"); return
 
     prev_scores = prev_state.get("scores") or {}
-    prev_ltag, prev_lname = prev_state.get("leaderTag", ""), prev_state.get("leaderName", "")
-    leader_changed = bool(leader and prev_ltag and leader["tag"] != prev_ltag)
+    wknd_id, month_id = now_ph.strftime("%Y-%m-%d"), now_ph.strftime("%Y-%m")
+    raid_soon = (now_ph.weekday() == 4 and 12 <= now_ph.hour < 15 and next_state["lastRaidSoon"] != wknd_id)
+    if raid_soon: next_state["lastRaidSoon"] = wknd_id
+    raid_live = (now_ph.weekday() == 4 and now_ph.hour >= 15 and next_state["lastRaidAlert"] != wknd_id)
+    if raid_live: next_state["lastRaidAlert"] = wknd_id
 
-    wknd_id = now_ph.strftime("%Y-%m-%d")
-    raid_live_now = (now_ph.weekday() == 4 and now_ph.hour >= 15 and next_state["lastRaidAlert"] != wknd_id)
-    if raid_live_now: next_state["lastRaidAlert"] = wknd_id
+    cg_soon = (now_ph.day == 22 and 8 <= now_ph.hour < 16 and next_state["lastCgSoon"] != month_id)
+    if cg_soon: next_state["lastCgSoon"] = month_id
+    cg_live = (now_ph.day == 22 and now_ph.hour >= 16 and next_state["lastCgAlert"] != month_id)
+    if cg_live: next_state["lastCgAlert"] = month_id
 
-    final_day_now = ((now_ph + timedelta(days=1)).month != now_ph.month and now_ph.hour >= 8 and next_state["last24hAlert"] != month_node)
-    if final_day_now: next_state["last24hAlert"] = month_node
+    final_day = ((now_ph + timedelta(days=1)).month != now_ph.month and now_ph.hour >= 8 and next_state["last24hAlert"] != month_node)
+    if final_day: next_state["last24hAlert"] = month_node
 
-    dead_keys = []
-    sent_count = 0
+    dead_keys, sent_count = [], 0
     for tkey, sub in tokens_map.items():
         ftok = (sub or {}).get("token")
         if not ftok: continue
-        ev_on = sub.get("eventAlerts", True)
-        pin_on = sub.get("pinnedAlerts", True)
+        tmap = sub.get("types") or {}
+        on = lambda k: tmap.get(k, True)
         ptag = (sub.get("pinnedTag") or "").upper()
         alerts = []
 
-        if pin_on and ptag and ptag in curr_scores:
+        if ptag and ptag in curr_scores:
             cs, ps = curr_scores[ptag], prev_scores.get(ptag)
             if ps:
-                gain = round(cs["pts"] - ps.get("pts", 0.0), 2)
+                pr, cr = ps.get("rank"), cs.get("rank")
                 purl = f"./?month={urllib.parse.quote(month_name)}&player={urllib.parse.quote(ptag)}"
-                if gain >= 0.01:
-                    rtxt = f"Rank #{cs['rank']}" if cs["rank"] else "Alt"
-                    alerts.append((f"★ {cs['name']}: +{gain:.2f} pts!", f"Now {rtxt} with {cs['pts']:.2f} total pts.", f"pin-{ptag}", purl))
-                elif ps.get("rank") == 1 and cs["rank"] and cs["rank"] > 1 and leader:
-                    gap = round(leader["totalPts"] - cs["pts"], 2)
-                    alerts.append((f"⚠️ You dropped to Rank #{cs['rank']}!", f"{leader['name']} took #1 ({leader['totalPts']:.2f} pts, +{gap:.2f} ahead).", f"drop-{ptag}", purl))
+                if cr == 1 and pr != 1 and cs["pts"] > 0 and on("pinnedFirst"):
+                    alerts.append(("1st Place Reached", f"{cs['name']} now holds #1 with {cs['pts']:.2f} pts.", f"first-{ptag}", purl))
+                elif pr and cr and cr < pr and on("pinnedRise"):
+                    alerts.append((f"Rank Ascended: #{cr}", f"{cs['name']} moved up from #{pr} to #{cr} ({cs['pts']:.2f} pts).", f"rise-{ptag}", purl))
+                elif pr and cr and cr > pr and on("pinnedDrop"):
+                    alerts.append((f"You've dropped down to #{cr}", f"{cs['name']} moved from #{pr} to #{cr} ({cs['pts']:.2f} pts).", f"drop-{ptag}", purl))
 
-        if ev_on:
-            murl = f"./?month={urllib.parse.quote(month_name)}"
-            if leader_changed:
-                alerts.append((f"👑 New #1: {leader['name']}!", f"Passed {prev_lname} with {leader['totalPts']:.2f} pts.", f"leader-{month_node}", murl))
-            if raid_live_now:
-                alerts.append(("⚔️ Raid Weekend is Live!", "Get your 6/6 Capital Raid hits in for mEtEorsClashed5!", f"raid-{wknd_id}", murl))
-            if final_day_now and leader:
-                alerts.append((f"⏳ Final Day of {month_name}!", f"Current #1: {leader['name']} ({leader['totalPts']:.2f} pts). Every point counts!", f"final-{month_node}", murl))
+        murl = f"./?month={urllib.parse.quote(month_name)}"
+        if on("raidSoon") and raid_soon:
+            alerts.append(("Raid Weekend starting soon", "Capital Raids start today at 3:00 PM PHT.", f"raid-soon-{wknd_id}", murl))
+        if on("raidStarted") and raid_live:
+            alerts.append(("Raid Weekend has started", "Get your 6/6 Capital Raid hits in for mEtEorsClashed5.", f"raid-{wknd_id}", murl))
+        if on("cgSoon") and cg_soon:
+            alerts.append(("Clan Games starting soon", "Clan Games start today at 4:00 PM PHT.", f"cg-soon-{month_id}", murl))
+        if on("cgStarted") and cg_live:
+            alerts.append(("Clan Games has started", "Max out 4,000 points for 40.00 leaderboard pts.", f"cg-{month_id}", murl))
+        if on("finalDay") and final_day and leader:
+            alerts.append((f"Final day of {month_name}", f"Current #1: {leader['name']} ({leader['totalPts']:.2f} pts).", f"final-{month_node}", murl))
 
         for title, body, tag, url in alerts:
             res = send_push(tok, ftok, title, body, tag, url)
-            if res == "DEAD":
-                dead_keys.append(tkey); break
+            if res == "DEAD": dead_keys.append(tkey); break
             if res == "OK": sent_count += 1
 
-    for dk in dead_keys:
-        rtdb("DELETE", f"pushTokens/{dk}", tok)
+    for dk in dead_keys: rtdb("DELETE", f"pushTokens/{dk}", tok)
     rtdb("PUT", f"pushState/{month_node}", tok, next_state)
     print(f"Checked {month_name}: sent={sent_count}, pruned={len(dead_keys)}")
 
