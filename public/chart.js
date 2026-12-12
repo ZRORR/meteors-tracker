@@ -3,56 +3,40 @@
 const CHART_MODE_STORAGE_KEY = 'meteors_chart_mode';
 let chartEstCache = { key: '', map: new Map() };
 function getChartMode() { try { return localStorage.getItem(CHART_MODE_STORAGE_KEY) === 'estimate' ? 'estimate' : 'actual'; } catch (e) { return 'actual'; } }
-function updateChartModeButtons() {
-  const mode = getChartMode(), a = document.getElementById('chartModeActualBtn'), e = document.getElementById('chartModeEstBtn'), r = document.getElementById('chartRerollBtn'), sub = document.getElementById('chartSubtitle');
+function updateChartModeButtons(canEst) {
+  const wrap = document.getElementById('chartModeWrap'), a = document.getElementById('chartModeActualBtn'), e = document.getElementById('chartModeEstBtn'), sub = document.getElementById('chartSubtitle');
+  if (wrap) wrap.classList.toggle('hidden', !canEst);
   if (!a || !e) return;
+  const mode = canEst ? getChartMode() : 'actual';
   const on = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs transition-colors duration-150 active:scale-95';
   const off = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
   a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
-  if (r) r.classList.toggle('hidden', mode !== 'estimate');
-  if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end trajectory (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
-}
-function getChartFilteredSrc() {
-  const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
-  return { chartSource: document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows, searchQuery: q };
+  if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end pace (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
 }
 function setChartMode(mode) {
-  const prev = getChartMode(), next = mode === 'estimate' ? 'estimate' : 'actual';
-  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
-  if (next === 'estimate' && prev === 'estimate') chartEstCache = { key: '', map: new Map() };
-  updateChartModeButtons();
-  if (currentTab !== 'Overview') { const s = getChartFilteredSrc(); renderActivityChart(s.chartSource, s.searchQuery, { animate: true }); }
-}
-function rerollChartEstimate() {
-  chartEstCache = { key: '', map: new Map() };
-  if (currentTab !== 'Overview') { const s = getChartFilteredSrc(); renderActivityChart(s.chartSource, s.searchQuery, { animate: true }); }
+  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, mode === 'estimate' ? 'estimate' : 'actual'); } catch (e) {}
+  if (currentTab !== 'Overview') {
+    const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
+    const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
+    renderActivityChart(src, q, { animate: true });
+  }
 }
 function getEstimateMap(players) {
   const key = `${currentTab}|${players.length}|${players.reduce((s, p) => s + p.totalPts, 0).toFixed(2)}`;
   if (chartEstCache.key === key && chartEstCache.map.size > 0) return chartEstCache.map;
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : 15;
-  const past = sc?.status === 'past', ew = Math.max(0, sc?.elapsedRegularWars || 0), rw = past ? 0 : Math.max(0, sc?.remainingRegularWars ?? 4);
-  const er = Math.max(0, sc?.elapsedRaidWeekends || 0), rr = past ? 0 : Math.max(0, sc?.remainingRaidWeekends ?? 2), cgOk = !past && day <= 28;
-  const maxP = Math.max(1, ...players.map(p => p.totalPts)), map = new Map();
+  const ew = Math.max(1, sc?.elapsedRegularWars || 1), rw = Math.max(0, sc?.remainingRegularWars || 0);
+  const er = Math.max(1, sc?.elapsedRaidWeekends || 1), rr = Math.max(0, sc?.remainingRaidWeekends || 0);
+  const cgLive = day >= 22 && day < 28, cgDays = Math.max(1, day - 21), map = new Map();
   players.forEach(p => {
     const pk = `${p.tag}|${p.name}`, p0 = Number(p.totalPts.toFixed(2));
-    if (past) { map.set(pk, [p0, p0, p0, p0]); return; }
-    const perf = Math.min(1, p.totalPts / maxP), alt = p.isAlt ? 0.78 : 1;
-    let wRate = ew > 0 ? p.warPts / ew : (p.totalPts > 0 ? 4 + perf * 5 : 0);
-    if (p.warPts === 0 && p.totalPts > 0 && Math.random() < 0.45 + perf * 0.35) wRate = 2 + Math.random() * (4 + perf * 3);
-    const remW = rw > 0 ? Math.min(rw * 12, Math.min(12, Math.max(0, wRate)) * rw * (0.68 + Math.random() * 0.56 + perf * 0.08) * alt) : 0;
-    let rRate = er > 0 ? p.raidPts / er : (p.totalPts > 0 ? 10 + perf * 8 : 0);
-    if (p.raidPts === 0 && p.totalPts > 0 && Math.random() < 0.4 + perf * 0.35) rRate = 6 + Math.random() * 10;
-    const remR = rr > 0 ? Math.min(32, Math.max(0, rRate)) * rr * (0.72 + Math.random() * 0.52 + perf * 0.05) * alt : 0;
-    let remC = 0;
-    if (cgOk && p.cgPts === 0) {
-      if (p.totalPts > 0) { const c = (12 + perf * 22 + (Math.random() * 16 - 4)) * alt; remC = c >= 37.5 ? 40 : Math.max(0, Math.min(40, c)); }
-      else if (Math.random() < 0.18) remC = 4 + Math.random() * 18;
-    }
-    const wr = remW + remR, w1 = 0.22 + Math.random() * 0.26, w2 = 0.28 + Math.random() * 0.26;
-    const p1 = Number((p0 + wr * w1).toFixed(2)), p2 = Number(Math.max(p1, p0 + wr * (w1 + w2) + remC * (0.35 + Math.random() * 0.55)).toFixed(2));
-    map.set(pk, [p0, p1, p2, Number(Math.max(p2, p0 + wr + remC).toFixed(2))]);
+    const remW = Number((Math.min(12, Math.max(0, p.warPts / ew)) * rw).toFixed(2));
+    const remR = Number(((Math.max(0, p.raidRaw / er) * rr) / 1250).toFixed(2));
+    const remC = (cgLive && p.cgPts > 0) ? Number(Math.max(0, Math.min(40, p.cgPts * (6 / cgDays)) - p.cgPts).toFixed(2)) : 0;
+    const p1 = Number((p0 + remW * 0.45 + remR * 0.5).toFixed(2));
+    const p2 = Number((p1 + remW * 0.30 + remC + remR * 0.25).toFixed(2));
+    map.set(pk, [p0, p1, p2, Number((p0 + remW + remC + remR).toFixed(2))]);
   });
   chartEstCache = { key, map }; return map;
 }
@@ -225,8 +209,10 @@ function renderActivityChart(players, searchQuery, options = {}) {
   }
 
   if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
-  updateChartModeButtons();
-  const isEst = getChartMode() === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  const canEst = Boolean(sc?.status !== 'past' && players.some(p => p.warPts > 0) && players.some(p => p.cgPts > 0) && players.some(p => p.raidPts > 0));
+  updateChartModeButtons(canEst);
+  const isEst = canEst && getChartMode() === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
   const activePlayers = isEst ? players.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0) : players.filter(p => p.totalPts > 0);
   if (activePlayers.length === 0) {
     chartCard.classList.add('hidden');

@@ -270,16 +270,12 @@
                 <p id="chartSubtitle" class="text-xs text-muted dark:text-zinc-400">Cumulative points across Wars, CG &amp; Raids</p>
               </div>
               <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                <div class="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60">
+                <div id="chartModeWrap" class="hidden inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60">
                   <button id="chartModeActualBtn" type="button" onclick="setChartMode('actual')"
                     class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Current</button>
                   <button id="chartModeEstBtn" type="button" onclick="setChartMode('estimate')"
                     class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Month-End Est.</button>
                 </div>
-                <button id="chartRerollBtn" type="button" onclick="rerollChartEstimate()" title="Re-roll estimate" aria-label="Re-roll month-end estimate"
-                  class="hidden inline-flex items-center justify-center w-7 h-7 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60 text-zinc-600 dark:text-zinc-300 hover:text-ink dark:hover:text-white active:scale-90 transition-transform duration-150">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                </button>
                 <div class="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60">
                   <button id="chartScopeTop10Btn" type="button" onclick="setChartScope('top10')"
                     class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Top 10</button>
@@ -430,7 +426,7 @@
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
   <script src="drawer.js?v=6"></script>
   <script src="sheets.js?v=12"></script>
-  <script src="chart.js?v=32"></script>
+  <script src="chart.js?v=34"></script>
   <script src="leaderboard.js?v=4"></script>
   <script src="playerModal.js?v=2"></script>
   <script src="standingsCard.js?v=1"></script>
