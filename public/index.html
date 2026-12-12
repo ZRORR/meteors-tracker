@@ -276,11 +276,18 @@
                   <button id="chartModeEstBtn" type="button" onclick="setChartMode('estimate')"
                     class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Month-End Est.</button>
                 </div>
-                <div class="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60">
+                <div id="chartScopePill" class="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60 sm:ml-auto">
+                  <div id="chartPotentialToggleWrap" style="grid-template-columns: 0fr; opacity: 0; pointer-events: none; transition: grid-template-columns 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;" class="grid overflow-hidden">
+                    <div class="min-w-0 overflow-hidden flex items-center">
+                      <button id="chartPotentialToggleBtn" type="button" onclick="toggleShowPotential()"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95">Potential</button>
+                      <span class="w-px h-3.5 bg-zinc-300/70 dark:bg-zinc-700 mx-0.5 shrink-0"></span>
+                    </div>
+                  </div>
                   <button id="chartScopeTop10Btn" type="button" onclick="setChartScope('top10')"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Top 10</button>
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95">Top 10</button>
                   <button id="chartScopeAllBtn" type="button" onclick="setChartScope('all')"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">All</button>
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95">All</button>
                 </div>
                 <span id="chartHighlightBadge" class="hidden px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">Leading</span>
                 <span id="chartPotentialBadge" class="hidden px-2.5 py-1 rounded-full text-xs font-semibold bg-violet-500/10 text-violet-700 dark:text-violet-300">Potential</span>
@@ -427,11 +434,11 @@
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
   <script src="drawer.js?v=6"></script>
   <script src="sheets.js?v=12"></script>
-  <script src="chart.js?v=45"></script>
+  <script src="chart.js?v=46"></script>
   <script src="leaderboard.js?v=4"></script>
   <script src="playerModal.js?v=7"></script>
   <script src="standingsCard.js?v=1"></script>
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

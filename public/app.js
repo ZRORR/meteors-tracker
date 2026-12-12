@@ -200,13 +200,33 @@ function openPinnedPerformance(section) {
   openPlayerModal(found, eligibleRank, section);
 }
 
+function animateHidePinnedCard() {
+  const card = document.getElementById('pinnedPlayerCard');
+  if (!card || card.classList.contains('hidden')) return;
+  if (card._pinAnim) { try { card._pinAnim.cancel(); } catch (e) {} }
+  const h = card.offsetHeight;
+  card.style.overflow = 'hidden';
+  const anim = card.animate([
+    { opacity: 1, transform: 'translateY(0) scale(1)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '', marginTop: '', marginBottom: '', borderTopWidth: '', borderBottomWidth: '' },
+    { opacity: 0, transform: 'translateY(-6px) scale(0.98)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', marginBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
+  ], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+  card._pinAnim = anim;
+  anim.onfinish = () => {
+    if (card._pinAnim !== anim) return;
+    card._pinAnim = null;
+    if (!getPinnedPlayer()) card.classList.add('hidden');
+    card.style.overflow = '';
+    anim.cancel();
+  };
+}
+
 function refreshPinnedUiOnly() {
   if (typeof syncPinnedStatesInDom === 'function' && syncPinnedStatesInDom()) {
     const si = document.getElementById('searchInput');
     const ha = document.getElementById('hideAltsToggle');
     const q = si ? si.value.trim().toLowerCase() : '';
     const src = (ha && ha.checked) ? currentRows.filter(p => !p.isAlt) : currentRows;
-    if (typeof renderActivityChart === 'function') renderActivityChart(src, q, { animate: false });
+    if (typeof renderActivityChart === 'function') renderActivityChart(src, q, { animate: false, animateScope: true });
   } else {
     renderLeaderboard({ animateRows: false, animateChart: false });
   }
@@ -215,15 +235,17 @@ function refreshPinnedUiOnly() {
 function togglePinPlayer(player) {
   if (!player) return;
   const prev = getPinnedPlayer();
-  if (prev && isSamePlayer(prev, player)) {
+  const isUnpin = prev && isSamePlayer(prev, player);
+  if (isUnpin) {
     localStorage.removeItem(PIN_STORAGE_KEY);
     setPinnedExpanded(false);
     showToast(`Unpinned ${player.name}`);
+    animateHidePinnedCard();
   } else {
     localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: player.tag, name: player.name }));
     showToast(`Pinned ${player.name}`);
+    updatePinnedPlayerCard(true);
   }
-  updatePinnedPlayerCard();
   updateModalPinButton();
   refreshPinnedUiOnly();
   if (typeof syncPushSubscription === 'function') syncPushSubscription(false);
@@ -234,7 +256,7 @@ function unpinPlayer() {
   localStorage.removeItem(PIN_STORAGE_KEY);
   setPinnedExpanded(false);
   showToast(cur ? `Unpinned ${cur.name}` : 'Unpinned account');
-  updatePinnedPlayerCard();
+  animateHidePinnedCard();
   updateModalPinButton();
   refreshPinnedUiOnly();
   if (typeof syncPushSubscription === 'function') syncPushSubscription(false);
@@ -316,9 +338,11 @@ function jumpToPinnedPlayer() {
   }, 1800);
 }
 
-function updatePinnedPlayerCard() {
+function updatePinnedPlayerCard(animateIn = false) {
   const card = document.getElementById('pinnedPlayerCard');
   if (!card) return;
+  const wasHidden = card.classList.contains('hidden');
+  if (card._pinAnim) { try { card._pinAnim.cancel(); } catch (e) {} card._pinAnim = null; card.style.overflow = ''; }
 
   const pinned = getPinnedPlayer();
   if (!pinned || currentRows.length === 0) {
@@ -341,6 +365,16 @@ function updatePinnedPlayerCard() {
   const eligibleRank = rankIdx >= 0 ? rankIdx + 1 : 0;
 
   card.classList.remove('hidden');
+  if (animateIn && wasHidden) {
+    const h = card.offsetHeight;
+    card.style.overflow = 'hidden';
+    const anim = card.animate([
+      { opacity: 0, transform: 'translateY(-6px) scale(0.98)', maxHeight: '0px', paddingTop: '0px', paddingBottom: '0px' },
+      { opacity: 1, transform: 'translateY(0) scale(1)', maxHeight: h + 'px', paddingTop: '', paddingBottom: '' }
+    ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    card._pinAnim = anim;
+    anim.onfinish = () => { if (card._pinAnim === anim) { card._pinAnim = null; card.style.overflow = ''; } };
+  }
   document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
   document.getElementById('pinnedNameText').textContent = found.name;
   document.getElementById('pinnedTagText').textContent = found.tag;

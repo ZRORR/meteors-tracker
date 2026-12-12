@@ -1,8 +1,33 @@
 /* --- START OF FILE chart.js --- */
 
 const CHART_MODE_STORAGE_KEY = 'meteors_chart_mode';
+const CHART_POTENTIAL_STORAGE_KEY = 'meteors_chart_potential';
 let chartEstCache = { key: '', map: new Map() };
 function getChartMode() { try { return localStorage.getItem(CHART_MODE_STORAGE_KEY) === 'estimate' ? 'estimate' : 'actual'; } catch (e) { return 'actual'; } }
+function isPotentialEnabled() { try { return localStorage.getItem(CHART_POTENTIAL_STORAGE_KEY) !== 'false'; } catch (e) { return true; } }
+function updatePotentialToggleUi(show) {
+  const wrap = document.getElementById('chartPotentialToggleWrap'), btn = document.getElementById('chartPotentialToggleBtn');
+  if (wrap) {
+    wrap.style.gridTemplateColumns = show ? '1fr' : '0fr';
+    wrap.style.opacity = show ? '1' : '0';
+    wrap.style.pointerEvents = show ? 'auto' : 'none';
+  }
+  if (btn) {
+    const on = isPotentialEnabled();
+    btn.className = on
+      ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-violet-500/15 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 shadow-xs transition-colors duration-150 active:scale-95'
+      : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
+  }
+}
+function toggleShowPotential() {
+  try { localStorage.setItem(CHART_POTENTIAL_STORAGE_KEY, String(!isPotentialEnabled())); } catch (e) {}
+  updatePotentialToggleUi(true);
+  if (currentTab !== 'Overview') {
+    const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
+    const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
+    renderActivityChart(src, q, { animate: false, animateScope: true });
+  }
+}
 function updateChartModeButtons(canEst) {
   const wrap = document.getElementById('chartModeWrap'), a = document.getElementById('chartModeActualBtn'), e = document.getElementById('chartModeEstBtn'), sub = document.getElementById('chartSubtitle');
   if (wrap) wrap.classList.toggle('hidden', !canEst);
@@ -94,14 +119,14 @@ const pinnedYouPlugin = {
   id: 'pinnedYouLabel',
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
-    const drawPill = (idx, text, bg, fg, dy = 0) => {
-      if (idx === -1) return null;
+    const drawPill = (idx, text, bg, fg, dy = 0, alpha = 1) => {
+      if (idx === -1 || alpha <= 0.02) return null;
       const ds = chart.data.datasets[idx];
       if (ds._retractP !== undefined && ds._retractP !== null && ds._retractP < 0.92) return null;
       const pt = chart.getDatasetMeta(idx)?.data?.[ds.data.length - 1];
       if (!pt || isNaN(pt.x) || isNaN(pt.y)) return null;
       const ctx = chart.ctx;
-      ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
+      ctx.save(); ctx.globalAlpha = alpha; ctx.font = '700 10.5px Inter, sans-serif';
       const pw = ctx.measureText(text).width + 11, ph = 17;
       const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6));
       const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
@@ -112,13 +137,14 @@ const pinnedYouPlugin = {
       return py;
     };
     const dark = isDarkMode();
-    const youIdx = chart.data.datasets.findIndex(ds => ds.isPinned && ds.showYouBadge && !ds.isExiting);
+    const youIdx = chart.data.datasets.findIndex(ds => !ds.isExiting && ((ds.isPinned && ds.showYouBadge) || (ds._youOpacity > 0.02)));
     const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential && !ds.isExiting);
-    const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF');
+    const youAlpha = youIdx !== -1 ? (chart.data.datasets[youIdx]._youOpacity ?? 1) : 1;
+    const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF', 0, youAlpha);
     if (potIdx !== -1) {
       const ds = chart.data.datasets[potIdx], pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
       const dy = (youY !== null && pt && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
-      drawPill(potIdx, ds.potBadgeText || 'Pot.', dark ? '#A855F7' : '#7C3AED', '#FFFFFF', dy);
+      drawPill(potIdx, ds.potBadgeText || 'Pot.', dark ? '#A855F7' : '#7C3AED', '#FFFFFF', dy, 1);
     }
   }
 };
@@ -384,7 +410,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
   });
 
   // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
-  const potInfo = (isEst && pinnedObj && !hasSearch) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
+  const showPotToggle = Boolean(isEst && pinnedObj && !hasSearch);
+  updatePotentialToggleUi(showPotToggle);
+  const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
   if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
     const potColor = dark ? '#A855F7' : '#7C3AED';
     const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
@@ -468,9 +496,15 @@ function renderActivityChart(players, searchQuery, options = {}) {
       return;
     }
 
-    const normalGrey = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
-    const baseAlpha = dark ? 0.28 : 0.40;
-    const gRgb = dark ? [161, 161, 170] : [113, 113, 122];
+    const parseRgba = (c) => {
+      if (!c) return [113, 113, 122, 0.4];
+      if (c.startsWith('#')) {
+        const h = c.slice(1);
+        return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1];
+      }
+      const m = c.match(/[\d.]+/g);
+      return m ? [Number(m[0]), Number(m[1]), Number(m[2]), m[3] !== undefined ? Number(m[3]) : 1] : [113, 113, 122, 0.4];
+    };
     const rRgb = [244, 63, 94];
     const redSolid = 'rgba(244, 63, 94, 0.92)';
 
@@ -485,17 +519,16 @@ function renderActivityChart(players, searchQuery, options = {}) {
       .sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
 
     let maxDur = 460;
-    const flashDur = 150;
-    const retractDur = 380;
-    const enterDur = 400;
+    const flashDur = 150, retractDur = 380, enterDur = 400, morphDur = 380;
 
     exiting.forEach((oldDs, idx) => {
-      const delay = Math.min(idx * 8, 220);
+      const delay = oldDs.isPotential ? 0 : Math.min(idx * 8, 220);
       maxDur = Math.max(maxDur, delay + flashDur + retractDur);
       oldDs.isExiting = true;
       oldDs.isEntering = false;
       oldDs._origRadii = oldDs._origRadii || [...(oldDs.pointRadius || [0, 2.5, 2.5, 2.5])];
-      oldDs._origColor = oldDs.borderColor || normalGrey;
+      oldDs._origColor = oldDs.borderColor || 'rgba(113, 113, 122, 0.40)';
+      oldDs._origRgba = parseRgba(oldDs._origColor);
       oldDs._origWidth = oldDs.borderWidth || 1.75;
       oldDs._startP = (oldDs._retractP !== undefined && oldDs._retractP !== null) ? oldDs._retractP : 1.0;
       oldDs._retractP = oldDs._startP;
@@ -505,36 +538,58 @@ function renderActivityChart(players, searchQuery, options = {}) {
       oldDs.pointHoverRadius = 0;
     });
 
-    let avgDs = null;
-    let prevAvgVal = avgTotal;
-    const persisting = [];
-    const entering = [];
+    let avgDs = null, prevAvgVal = avgTotal;
+    const persisting = [], entering = [], morphing = [];
 
     datasets.forEach(targetDs => {
       const prev = existingMap.get(targetDs.dsKey);
       if (prev) {
-        if (targetDs.dsKey === '__AVG__') {
-          prevAvgVal = prev.data?.[0] ?? avgTotal;
-        }
+        if (targetDs.dsKey === '__AVG__') prevAvgVal = prev.data?.[0] ?? avgTotal;
         const startP = (prev._retractP !== undefined && prev._retractP !== null) ? prev._retractP : 1.0;
+        const oldColor = prev.borderColor, oldWidth = prev.borderWidth || 1.75;
+        const oldRadii = [...(prev.pointRadius || targetDs.pointRadius)];
+        const oldYouOp = (prev.isPinned && prev.showYouBadge) ? 1 : (prev._youOpacity ?? 0);
+        const newYouOp = (targetDs.isPinned && targetDs.showYouBadge) ? 1 : 0;
         const targetRadii = [...targetDs.pointRadius];
+
         prev.isExiting = false;
         prev.isEntering = startP < 0.999;
         Object.assign(prev, targetDs);
         prev._origRadii = targetRadii;
+
         if (targetDs.dsKey === '__AVG__') {
           prev.data = [prevAvgVal, prevAvgVal, prevAvgVal, prevAvgVal];
           prev._retractP = null;
           avgDs = prev;
-        } else if (startP < 0.999) {
-          prev._startP = startP;
-          prev._retractP = startP;
-          prev._delay = 0;
-          maxDur = Math.max(maxDur, enterDur);
-          applyRetractRadii(prev, startP);
-          entering.push(prev);
         } else {
-          prev._retractP = null;
+          if (oldColor !== targetDs.borderColor || oldWidth !== targetDs.borderWidth || oldYouOp !== newYouOp) {
+            prev._fromRgba = parseRgba(oldColor);
+            prev._toRgba = parseRgba(targetDs.borderColor);
+            prev._fromWidth = oldWidth;
+            prev._toWidth = targetDs.borderWidth;
+            prev._fromRadii = oldRadii;
+            prev._toRadii = targetRadii;
+            prev._fromYouOp = oldYouOp;
+            prev._toYouOp = newYouOp;
+            prev._youOpacity = oldYouOp;
+            prev.borderColor = oldColor;
+            prev.backgroundColor = oldColor;
+            prev.borderWidth = oldWidth;
+            morphing.push(prev);
+            maxDur = Math.max(maxDur, morphDur);
+          } else {
+            prev._youOpacity = newYouOp;
+          }
+          if (startP < 0.999) {
+            prev._startP = startP;
+            prev._retractP = startP;
+            prev._delay = 0;
+            maxDur = Math.max(maxDur, enterDur);
+            applyRetractRadii(prev, startP);
+            entering.push(prev);
+          } else {
+            prev._retractP = null;
+          }
         }
         persisting.push(prev);
       } else {
@@ -550,7 +605,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     const freshEntering = entering.filter(ds => !persisting.includes(ds));
     freshEntering.sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
     freshEntering.forEach((ds, idx) => {
-      const delay = Math.min(idx * 8, 220);
+      const delay = ds.isPotential ? 0 : Math.min(idx * 8, 220);
       ds._delay = delay;
       maxDur = Math.max(maxDur, delay + enterDur);
     });
@@ -558,7 +613,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     activityChartInstance.data.datasets = [...persisting, ...exiting, ...freshEntering];
     activityChartInstance.update('none');
 
-    if (exiting.length > 0 || entering.length > 0 || (avgDs && Math.abs(prevAvgVal - avgTotal) > 0.001)) {
+    if (exiting.length > 0 || entering.length > 0 || morphing.length > 0 || (avgDs && Math.abs(prevAvgVal - avgTotal) > 0.001)) {
       const startTime = performance.now();
       const step = (now) => {
         if (!activityChartInstance) return;
@@ -571,6 +626,20 @@ function renderActivityChart(players, searchQuery, options = {}) {
           avgDs.data = [curAvg, curAvg, curAvg, curAvg];
         }
 
+        morphing.forEach(ds => {
+          const p = Math.min(1, elapsed / morphDur);
+          const e = 1 - Math.pow(1 - p, 3);
+          const f = ds._fromRgba, t = ds._toRgba;
+          const col = `rgba(${Math.round(f[0]+(t[0]-f[0])*e)}, ${Math.round(f[1]+(t[1]-f[1])*e)}, ${Math.round(f[2]+(t[2]-f[2])*e)}, ${(f[3]+(t[3]-f[3])*e).toFixed(3)})`;
+          ds.borderColor = col;
+          ds.backgroundColor = col;
+          ds.borderWidth = ds._fromWidth + (ds._toWidth - ds._fromWidth) * e;
+          ds._youOpacity = ds._fromYouOp + (ds._toYouOp - ds._fromYouOp) * e;
+          if (!ds.isEntering) {
+            ds.pointRadius = ds._toRadii.map((tr, i) => Number(((ds._fromRadii[i] ?? 0) + (tr - (ds._fromRadii[i] ?? 0)) * e).toFixed(2)));
+          }
+        });
+
         exiting.forEach(ds => {
           const local = elapsed - (ds._delay || 0);
           if (local <= 0) {
@@ -579,13 +648,8 @@ function renderActivityChart(players, searchQuery, options = {}) {
             ds.backgroundColor = ds._origColor;
             ds.borderWidth = ds._origWidth;
           } else if (local < ds._flashDur) {
-            const f = local / ds._flashDur;
-            const fe = 1 - Math.pow(1 - f, 2);
-            const cr = Math.round(gRgb[0] + (rRgb[0] - gRgb[0]) * fe);
-            const cg = Math.round(gRgb[1] + (rRgb[1] - gRgb[1]) * fe);
-            const cb = Math.round(gRgb[2] + (rRgb[2] - gRgb[2]) * fe);
-            const ca = (baseAlpha + (0.92 - baseAlpha) * fe).toFixed(3);
-            const flashCol = `rgba(${cr}, ${cg}, ${cb}, ${ca})`;
+            const f = local / ds._flashDur, fe = 1 - Math.pow(1 - f, 2), g = ds._origRgba;
+            const flashCol = `rgba(${Math.round(g[0]+(rRgb[0]-g[0])*fe)}, ${Math.round(g[1]+(rRgb[1]-g[1])*fe)}, ${Math.round(g[2]+(rRgb[2]-g[2])*fe)}, ${(g[3]+(0.92-g[3])*fe).toFixed(3)})`;
             ds._retractP = ds._startP ?? 1.0;
             ds.borderColor = flashCol;
             ds.backgroundColor = flashCol;
@@ -618,20 +682,20 @@ function renderActivityChart(players, searchQuery, options = {}) {
           if (avgDs) avgDs.data = [avgTotal, avgTotal, avgTotal, avgTotal];
           activityChartInstance.data.datasets = activityChartInstance.data.datasets.filter(ds => !ds.isExiting);
           activityChartInstance.data.datasets.forEach(ds => {
-            if (ds._origRadii) {
-              ds.pointRadius = [...ds._origRadii];
-            }
+            if (ds._origRadii) ds.pointRadius = [...ds._origRadii];
             ds.isEntering = false;
             ds._retractP = null;
-            delete ds._origRadii;
-            delete ds._origColor;
-            delete ds._origWidth;
-            delete ds._startP;
-            delete ds._delay;
-            delete ds._flashDur;
-            delete ds._retractDur;
+            if (ds._toRgba) {
+              const t = ds._toRgba;
+              const finalCol = `rgba(${t[0]}, ${t[1]}, ${t[2]}, ${t[3]})`;
+              ds.borderColor = finalCol;
+              ds.backgroundColor = finalCol;
+              ds.borderWidth = ds._toWidth;
+              ds._youOpacity = ds._toYouOp;
+            }
+            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp'].forEach(k => delete ds[k]);
           });
-          activityChartInstance.update('none');
+          updateChartTheme();
         }
       };
       chartRetractRaf = requestAnimationFrame(step);
