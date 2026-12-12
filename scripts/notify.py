@@ -164,7 +164,7 @@ def main():
         if on("cgSoon") and cg_soon:
             alerts.append(("Clan Games starting soon", "Clan Games start today at 4:00 PM PHT.", f"cg-soon-{month_id}", murl))
         if on("cgStarted") and cg_live:
-            alerts.append(("Clan Games has started", "Max out 4,000 points for 40.00 leaderboard pts.", f"cg-{month_id}", murl))
+            alerts.append(("Clan Games has started", "Max out 10,000 points for 100.00 leaderboard pts.", f"cg-{month_id}", murl))
         if on("finalDay") and final_day and leader:
             alerts.append((f"Final day of {month_name}", f"Current #1: {leader['name']} ({leader['totalPts']:.2f} pts).", f"final-{month_node}", murl))
 

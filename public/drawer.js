@@ -12,6 +12,61 @@ const FB_CFG = {
   appId: '1:865562172175:web:ec70ba1421c07ea2e07c7a'
 };
 let drawerCloseTimer = null;
+let drawerCdTimer = null;
+function fmtCd(ms) {
+  const m = Math.max(0, Math.floor(ms / 60000));
+  const days = Math.floor(m / 1440), hrs = Math.floor((m % 1440) / 60), mins = m % 60;
+  if (days > 0) return `${days}d ${hrs}h`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  return `${mins}m`;
+}
+function getNotifCountdowns() {
+  const phMs = Date.now() + 8 * 3600000, ph = new Date(phMs);
+  const y = ph.getUTCFullYear(), m = ph.getUTCMonth(), day = ph.getUTCDate(), wd = ph.getUTCDay();
+  const lastFri = Date.UTC(y, m, day - ((wd + 2) % 7), 15, 0, 0);
+  const raidEnd = lastFri + 72 * 3600000, raidLive = phMs >= lastFri && phMs < raidEnd;
+  const nextFri = phMs < lastFri ? lastFri : lastFri + 7 * 86400000;
+  const cgStart = Date.UTC(y, m, 22, 16, 0, 0), cgEnd = Date.UTC(y, m, 28, 16, 0, 0);
+  const cgLive = phMs >= cgStart && phMs < cgEnd;
+  const nextCg = phMs < cgStart ? cgStart : Date.UTC(y, m + 1, 22, 16, 0, 0);
+  const finalAt = Date.UTC(y, m + 1, 0, 8, 0, 0), monthEnd = Date.UTC(y, m + 1, 1, 0, 0, 0);
+  const isFinal = phMs >= finalAt && phMs < monthEnd;
+  return {
+    raidSoon: fmtCd(nextFri - phMs),
+    raidStarted: fmtCd((raidLive ? raidEnd : nextFri) - phMs),
+    cgSoon: fmtCd(nextCg - phMs),
+    cgStarted: fmtCd((cgLive ? cgEnd : nextCg) - phMs),
+    finalDay: fmtCd((isFinal ? monthEnd : finalAt) - phMs)
+  };
+}
+function syncNotifCountdowns() {
+  const prefs = getNotifPrefs(), cds = getNotifCountdowns();
+  Object.keys(cds).forEach(k => {
+    const input = document.querySelector(`[data-notif-key="${k}"]`);
+    if (!input) return;
+    const row = input.closest('label') || input.parentElement?.parentElement;
+    if (!row) return;
+    let pill = row.querySelector(`[data-notif-cd="${k}"]`);
+    if (!pill) {
+      const titleEl = Array.from(row.children).find(c => c !== input && !c.contains(input) && c.textContent.trim().length > 0);
+      if (!titleEl) return;
+      titleEl.classList.add('inline-flex', 'items-center', 'gap-1.5', 'flex-wrap');
+      pill = document.createElement('span');
+      pill.dataset.notifCd = k;
+      pill.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+      titleEl.appendChild(pill);
+    }
+    const on = Boolean(prefs.types[k]);
+    pill.textContent = cds[k];
+    pill.className = 'text-[11px] font-mono font-medium text-zinc-400 dark:text-zinc-500 whitespace-nowrap';
+    pill.style.opacity = on ? '1' : '0';
+    pill.style.transform = on ? 'scale(1)' : 'scale(0.88)';
+    pill.style.pointerEvents = on ? '' : 'none';
+    if (!on) setTimeout(() => { if (!getNotifPrefs().types[k]) pill.classList.add('hidden'); }, 180);
+    else pill.classList.remove('hidden');
+  });
+}
+
 
 function getNotifPrefs() {
   const types = {};
@@ -69,6 +124,7 @@ function syncNotifControls() {
   if (master) master.checked = prefs.enabled && perm !== 'denied';
   document.querySelectorAll('[data-notif-key]').forEach(el => { el.checked = Boolean(prefs.types[el.dataset.notifKey]); });
   if (subGroup) { subGroup.classList.toggle('opacity-45', !(prefs.enabled && perm !== 'denied')); subGroup.classList.toggle('pointer-events-none', !(prefs.enabled && perm !== 'denied')); }
+  syncNotifCountdowns();
   if (badge) {
     badge.textContent = perm === 'denied' ? 'Blocked' : (on && hasTok ? 'Active' : (prefs.enabled ? 'Ready' : 'Off'));
     badge.className = perm === 'denied' ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400'
@@ -93,7 +149,7 @@ async function onNotifMasterToggle(checked) {
 }
 
 function onNotifSubChange(key, checked) {
-  const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncPushSubscription(false);
+  const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncNotifCountdowns(); syncPushSubscription(false);
 }
 
 
@@ -114,12 +170,14 @@ function openSideDrawer() {
   const d = document.getElementById('sideDrawer'); if (!d) return;
   clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
   document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
+  clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
 }
 
 function closeSideDrawer() {
   const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
   d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
+  clearInterval(drawerCdTimer); drawerCdTimer = null;
   clearTimeout(drawerCloseTimer); drawerCloseTimer = setTimeout(() => d.classList.add('hidden'), 260);
 }
 
