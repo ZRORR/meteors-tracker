@@ -292,7 +292,7 @@ function updateChartTheme() {
     } else if (ds.isLeader) {
       color = dark ? '#F59E0B' : '#D97706';
     } else if (ds.isAvg) {
-      color = dark ? 'rgba(132, 204, 22, 0.42)' : 'rgba(101, 163, 13, 0.42)';
+      color = dark ? '#84CC16' : '#65A30D';
     } else {
       color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
     }
@@ -467,7 +467,20 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const avgSource = isTop10Scope ? top10List : activePlayers;
   const avgCount = avgSource.length;
   const avgTotal = Number((avgSource.reduce((sum, p) => sum + getScore(p), 0) / avgCount).toFixed(2));
-  const avgColor = dark ? 'rgba(132, 204, 22, 0.42)' : 'rgba(101, 163, 13, 0.42)';
+  const avgWar = Number((avgSource.reduce((sum, p) => sum + (isEst ? (estMap.get(`${p.tag}|${p.name}`)?.[1] || 0) : p.warPts), 0) / avgCount).toFixed(2));
+  const avgCg = Number((avgSource.reduce((sum, p) => {
+    if (!isEst) return sum + p.cgPts;
+    const e = estMap.get(`${p.tag}|${p.name}`);
+    return sum + (e ? Math.max(0, e[2] - e[1]) : p.cgPts);
+  }, 0) / avgCount).toFixed(2));
+  const avgRaid = Number((avgSource.reduce((sum, p) => {
+    if (!isEst) return sum + p.raidPts;
+    const e = estMap.get(`${p.tag}|${p.name}`);
+    return sum + (e ? Math.max(0, e[3] - e[2]) : p.raidPts);
+  }, 0) / avgCount).toFixed(2));
+  const avgPoints = [avgTotal, avgWar, avgCg, avgRaid];
+  const avgColor = dark ? '#84CC16' : '#65A30D';
+  const avgScopeName = isTop10Scope ? 'Top 10' : 'Clan';
   const avgSeriesLabel = isTop10Scope
     ? `Top 10 Avg (${avgTotal.toFixed(2)} pts)`
     : `Clan Avg (${avgCount} active)`;
@@ -478,15 +491,17 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
   datasets.push({
     label: avgSeriesLabel,
-    data: [avgTotal, avgTotal, avgTotal, avgTotal],
+    avgScopeName,
+    data: avgPoints,
     borderColor: avgColor,
     backgroundColor: avgColor,
-    borderWidth: 2,
+    borderWidth: 2.5,
     borderDash: [6, 4],
-    pointRadius: [0, 0, 0, 3.5],
-    pointHoverRadius: 5,
+    pointRadius: [3.5, 3.5, 3.5, 3.5],
+    pointHoverRadius: 5.5,
     pointHitRadius: 10,
-    tension: 0,
+    tension: 0.35,
+    cubicInterpolationMode: 'monotone',
     order: 3,
     isLeader: false,
     isMatch: false,
@@ -597,13 +612,13 @@ function renderActivityChart(players, searchQuery, options = {}) {
       oldDs.pointHoverRadius = 0;
     });
 
-    let avgDs = null, prevAvgVal = avgTotal;
+    let avgDs = null, prevAvgArr = [...avgPoints];
     const persisting = [], entering = [], morphing = [];
 
     datasets.forEach(targetDs => {
       const prev = existingMap.get(targetDs.dsKey);
       if (prev) {
-        if (targetDs.dsKey === '__AVG__') prevAvgVal = prev.data?.[0] ?? avgTotal;
+        if (targetDs.dsKey === '__AVG__') prevAvgArr = [...(prev.data || avgPoints)];
         const startP = (prev._retractP !== undefined && prev._retractP !== null) ? prev._retractP : 1.0;
         const oldColor = prev.borderColor, oldWidth = prev.borderWidth || 1.75;
         const oldRadii = [...(prev.pointRadius || targetDs.pointRadius)];
@@ -617,7 +632,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
         prev._origRadii = targetRadii;
 
         if (targetDs.dsKey === '__AVG__') {
-          prev.data = [prevAvgVal, prevAvgVal, prevAvgVal, prevAvgVal];
+          prev.data = [...prevAvgArr];
           prev._retractP = null;
           avgDs = prev;
         } else {
@@ -680,7 +695,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     activityChartInstance.data.datasets = [...persisting, ...exiting, ...freshEntering];
     activityChartInstance.update('none');
 
-    if (exiting.length > 0 || entering.length > 0 || morphing.length > 0 || (avgDs && Math.abs(prevAvgVal - avgTotal) > 0.001)) {
+    if (exiting.length > 0 || entering.length > 0 || morphing.length > 0 || (avgDs && prevAvgArr.some((v, i) => Math.abs(v - avgPoints[i]) > 0.001))) {
       const startTime = performance.now();
       const step = (now) => {
         if (!activityChartInstance) return;
@@ -694,8 +709,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
         if (avgDs) {
           const ap = Math.min(1, elapsed / 460);
           const ae = 1 - Math.pow(1 - ap, 4);
-          const curAvg = Number((prevAvgVal + (avgTotal - prevAvgVal) * ae).toFixed(2));
-          avgDs.data = [curAvg, curAvg, curAvg, curAvg];
+          avgDs.data = avgPoints.map((nv, i) => Number((prevAvgArr[i] + (nv - prevAvgArr[i]) * ae).toFixed(2)));
         }
 
         morphing.forEach(ds => {
@@ -751,7 +765,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
           chartRetractRaf = requestAnimationFrame(step);
         } else {
           chartRetractRaf = null;
-          if (avgDs) avgDs.data = [avgTotal, avgTotal, avgTotal, avgTotal];
+          if (avgDs) avgDs.data = [...avgPoints];
           activityChartInstance.data.datasets = activityChartInstance.data.datasets.filter(ds => !ds.isExiting);
           activityChartInstance.data.datasets.forEach(ds => {
             if (ds._origRadii) ds.pointRadius = [...ds._origRadii];
@@ -843,6 +857,10 @@ function renderActivityChart(players, searchQuery, options = {}) {
               },
               label: (context) => {
                 const ds = context.dataset;
+                if (ds.isAvg) {
+                  const parts = ['Overall Avg', 'War Avg', 'CG Avg', 'Raid Avg'];
+                  return `${ds.avgScopeName || 'Clan'} ${parts[context.dataIndex] || 'Avg'}: ${context.parsed.y.toFixed(2)} pts`;
+                }
                 if (context.dataIndex === 0) {
                   return `${ds.label}: ${(ds.totalVal ?? 0).toFixed(2)} pts`;
                 }
