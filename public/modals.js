@@ -388,7 +388,7 @@
               <button type="button" onclick="setDrawerPage('main')" aria-label="Back" class="w-7 h-7 -ml-1 flex items-center justify-center text-ink dark:text-zinc-100 active:scale-90 transition-transform">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
-              <span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Settings</span>
+              <span id="drawerSubTitle" class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Settings</span>
             </div>
             <button type="button" onclick="closeSideDrawer()" aria-label="Close menu" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0 active:scale-90">✕</button>
           </div>
@@ -427,13 +427,13 @@
                         <button type="button" onclick="startNotifCocVerify()" class="w-full py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold active:scale-[0.98]">Open CoC &amp; Verify via Notification</button>
                       </form>
                     </div>
-                    <div id="drawerAcctSignedIn" class="hidden flex items-center justify-between gap-2">
+                    <button id="drawerAcctSignedIn" type="button" onclick="setDrawerPage('account')" class="hidden w-full text-left flex items-center justify-between gap-2 group active:scale-[0.99] transition-transform">
                       <div class="flex items-center gap-2.5 min-w-0">
                         <span id="drawerAcctBadge" class="w-8 h-8 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-extrabold flex items-center justify-center shrink-0">CoC</span>
                         <div class="min-w-0"><div class="flex items-center gap-1 min-w-0"><span id="drawerAcctName" class="font-bold text-ink dark:text-zinc-100 truncate">Player</span><svg id="drawerAcctVerifiedIcon" class="hidden w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div id="drawerAcctTag" class="text-[11px] font-mono text-muted dark:text-zinc-400 truncate">#TAG</div><div id="drawerAcctRoleWrap" class="hidden flex flex-wrap items-center gap-1 mt-0.5"></div></div>
                       </div>
-                      <button type="button" onclick="signOutCocAccount()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 shrink-0 active:scale-95">Sign Out</button>
-                    </div>
+                      <span class="flex items-center gap-1.5 shrink-0"><span id="drawerAcctCountPill" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">+1</span><span class="text-zinc-400 text-sm">›</span></span>
+                    </button>
                   </div>
                 </div>
 
@@ -452,7 +452,7 @@
                       <span class="flex items-center gap-2.5"><svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg><span>Clanboard</span></span>
                       <span id="drawerNavClanboardDot" class="hidden w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100"></span>
                     </button>
-                    <button type="button" onclick="setDrawerPage('settings')" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                    <button id="drawerNavSettings" type="button" onclick="setDrawerPage('settings')" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
                       <span class="flex items-center gap-2.5"><svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" /><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg><span>Settings</span></span>
                       <span class="flex items-center gap-2"><span id="notifStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Off</span><span class="text-zinc-400">›</span></span>
                     </button>
@@ -473,6 +473,7 @@
               </div>
 
               <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
+                <div id="drawerSettingsPane" class="space-y-5">
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
@@ -523,6 +524,8 @@
                     </label>
                   </div>
                 </div>
+                </div>
+                <div id="drawerAccountPane" class="hidden space-y-4"></div>
               </div>
             </div>
           </div>

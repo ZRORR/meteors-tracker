@@ -236,6 +236,8 @@ function syncDrawerAccount() {
     document.getElementById('drawerAcctTag').textContent = pin.tag || '#—';
     const b = document.getElementById('drawerAcctBadge');
     if (b) { b.textContent = xp > 0 ? String(xp) : 'CoC'; b.title = xp > 0 ? `XP Level ${xp}` : ''; }
+    const cp = document.getElementById('drawerAcctCountPill'), acs = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+    if (cp) { cp.textContent = `+${acs.length - 1}`; cp.classList.toggle('hidden', acs.length <= 1); }
     const rw = document.getElementById('drawerAcctRoleWrap');
     if (rw) {
       const list = window.clanInfoCache?.memberList || [];
@@ -327,14 +329,14 @@ function syncDrawerControls() {
   const isBoard = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
   const isTrk = !isHome && !isBoard, isOv = isHome || isBoard || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
   const nh = document.getElementById('drawerNavHome'), nb = document.getElementById('drawerNavClanboard'), nt = document.getElementById('drawerNavTracker');
+  const ns = document.getElementById('drawerNavSettings');
   const setNav = (el, on) => {
     if (!el) return;
-    el.classList.remove('dark:opacity-75', 'opacity-50', 'dark:text-zinc-100');
+    el.classList.remove('bg-blue-50/80', 'dark:bg-zinc-700/60', 'dark:opacity-75', 'opacity-50', 'text-zinc-500', 'dark:text-zinc-500', 'dark:text-zinc-100');
     el.classList.toggle('text-blue-600', on); el.classList.toggle('dark:text-white', on);
-    el.classList.toggle('bg-blue-50/80', on); el.classList.toggle('dark:bg-zinc-700/60', on);
-    el.classList.toggle('text-zinc-500', !on); el.classList.toggle('dark:text-zinc-500', !on);
+    el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
-  setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk);
+  setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
   document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
   document.getElementById('drawerNavClanboardDot')?.classList.toggle('hidden', !isBoard);
   document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', !isTrk);
@@ -347,11 +349,16 @@ function syncDrawerControls() {
 }
 
 function setDrawerPage(page) {
-  const isSet = page === 'settings';
+  const isSub = page === 'settings' || page === 'account';
   const tr = document.getElementById('drawerTrack');
-  if (tr) tr.style.transform = isSet ? 'translateX(-50%)' : 'translateX(0%)';
-  document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSet);
-  document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSet);
+  if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
+  document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSub);
+  document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSub);
+  document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
+  document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
+  const st = document.getElementById('drawerSubTitle');
+  if (st) st.textContent = page === 'account' ? 'CoC Accounts' : 'Settings';
+  if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
 }
 function openSideDrawer() {
   setDrawerPage('main');
@@ -453,4 +460,163 @@ if ('caches' in window) {
     await c.delete('/__coc_verified');
     if (acc?.tag) applyVerifiedCocAccount(acc);
   })).catch(() => {});
+}
+const COC_ACCOUNTS_KEY = 'meteors_coc_accounts_v1';
+function getVerifiedAccountsList() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(COC_ACCOUNTS_KEY) || '[]'); } catch (e) { list = []; }
+  if (!Array.isArray(list)) list = [];
+  const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  if (cur?.tag && !list.some(x => x.tag?.toUpperCase() === cur.tag.toUpperCase())) {
+    list.unshift(cur);
+    try { localStorage.setItem(COC_ACCOUNTS_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  return list;
+}
+function saveVerifiedAccountsList(list) { try { localStorage.setItem(COC_ACCOUNTS_KEY, JSON.stringify(list)); } catch (e) {} }
+function applyVerifiedCocAccount(acc) {
+  if (!acc || !acc.tag) return;
+  const norm = { tag: acc.tag.toUpperCase(), name: acc.name || acc.tag, xp: acc.xp || 0, th: acc.th || 0, verifiedAt: acc.verifiedAt || Date.now() };
+  const list = getVerifiedAccountsList().filter(x => x.tag.toUpperCase() !== norm.tag);
+  list.unshift(norm); saveVerifiedAccountsList(list);
+  localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(norm));
+  localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: norm.tag, name: norm.name }));
+  if (window.verifiedTagsSet) window.verifiedTagsSet.add(norm.tag);
+  const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+  if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(norm.tag)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm.tag, name: norm.name, verifiedAt: norm.verifiedAt }) }).catch(() => {});
+  toggleDrawerSignupForm(false);
+  ['drawerCocInput','drawerCocApiToken','addCocInput','addCocApiToken'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+  syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane();
+  if (typeof showToast === 'function') showToast(`Verified & linked ${norm.name}`);
+}
+function setActiveCocAccount(tag) {
+  const acc = getVerifiedAccountsList().find(x => x.tag.toUpperCase() === String(tag || '').toUpperCase());
+  if (!acc) return;
+  localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(acc));
+  localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: acc.tag, name: acc.name }));
+  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+  syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane();
+  if (typeof showToast === 'function') showToast(`Switched to ${acc.name}`);
+}
+function signOutCocAccount(tag) {
+  const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const t = String(tag || cur?.tag || '').toUpperCase();
+  const next = getVerifiedAccountsList().filter(x => x.tag.toUpperCase() !== t);
+  saveVerifiedAccountsList(next);
+  if (t) {
+    if (window.verifiedTagsSet) window.verifiedTagsSet.delete(t);
+    const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+    if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(t)}.json`, { method: 'DELETE' }).catch(() => {});
+  }
+  if (next.length > 0 && (!cur || cur.tag.toUpperCase() === t)) { setActiveCocAccount(next[0].tag); return; }
+  if (next.length === 0) {
+    try { localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
+    if (typeof setPinnedExpanded === 'function') setPinnedExpanded(false);
+    if (typeof animateHidePinnedCard === 'function') animateHidePinnedCard();
+    if (typeof updateModalPinButton === 'function') updateModalPinButton();
+    if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+    setDrawerPage('main'); syncDrawerControls(); syncPushSubscription(false);
+    if (typeof showToast === 'function') showToast('Signed out');
+  } else { syncDrawerControls(); renderDrawerAccountPane(); }
+}
+async function submitDrawerCocSignup(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('drawerCocError'), btn = document.getElementById('drawerCocSubmitBtn');
+  const raw = document.getElementById('drawerCocInput')?.value.trim() || '', apiTok = document.getElementById('drawerCocApiToken')?.value.trim() || '';
+  const showErr = m => { if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); } };
+  if (errEl) errEl.classList.add('hidden');
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4 || !apiTok) { showErr('Enter your Player Tag and in-game API Token.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await fetch(COC_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm, token: apiTok }) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) { showErr(data.error || 'Invalid Player Tag or API Token'); return; }
+    const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
+    applyVerifiedCocAccount({ tag: found ? found.tag : data.tag, name: found ? found.name : data.name, xp: data.expLevel || data.xp || found?.xp || 0, th: data.townHallLevel || data.th || found?.th || 0 });
+  } catch (err) { showErr('Could not reach verification server'); } finally { if (btn) { btn.disabled = false; btn.textContent = 'Verify & Link Account'; } }
+}
+function onAddCocInput(val) {
+  const box = document.getElementById('addCocSuggestions'), q = String(val || '').trim().toLowerCase();
+  if (!box || !q) { if (box) { box.classList.add('hidden'); box.innerHTML = ''; } return; }
+  const matches = _cocRosterPool().filter(p => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)).slice(0, 4);
+  if (!matches.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = matches.map(p => `<button type="button" onclick="document.getElementById('addCocInput').value='${escapeHtml(p.tag)}'; document.getElementById('addCocSuggestions').classList.add('hidden'); document.getElementById('addCocApiToken').focus();" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between text-left text-[11px]"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}</span><span class="font-mono text-zinc-400 ml-2 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('');
+}
+async function submitAddCocAccount(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('addCocError'), btn = document.getElementById('addCocSubmitBtn');
+  const raw = document.getElementById('addCocInput')?.value.trim() || '', apiTok = document.getElementById('addCocApiToken')?.value.trim() || '';
+  const showErr = m => { if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); } };
+  if (errEl) errEl.classList.add('hidden');
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4 || !apiTok) { showErr('Enter your Player Tag and in-game API Token.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await fetch(COC_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm, token: apiTok }) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) { showErr(data.error || 'Invalid Player Tag or API Token'); return; }
+    const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
+    applyVerifiedCocAccount({ tag: found ? found.tag : data.tag, name: found ? found.name : data.name, xp: data.expLevel || data.xp || found?.xp || 0, th: data.townHallLevel || data.th || found?.th || 0 });
+  } catch (err) { showErr('Could not reach verification server'); } finally { if (btn) { btn.disabled = false; btn.textContent = 'Verify & Link Account'; } }
+}
+function renderDrawerAccountPane() {
+  const pane = document.getElementById('drawerAccountPane');
+  if (!pane) return;
+  const list = getVerifiedAccountsList(), cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : list[0];
+  if (!cur) { setDrawerPage('main'); return; }
+  const ml = window.clanInfoCache?.memberList || [], m = ml.find(x => x.tag.toUpperCase() === cur.tag.toUpperCase());
+  const xp = m?.xp || cur.xp || 0, th = m?.th || cur.th || 0;
+  const rows = typeof currentRows !== 'undefined' ? currentRows : [], row = rows.find(r => r.tag.toUpperCase() === cur.tag.toUpperCase());
+  const elig = row && !row.isAlt ? [...rows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => r.tag.toUpperCase() === cur.tag.toUpperCase()) + 1 : 0;
+  const rankStr = row ? (row.isAlt ? 'Alt' : `#${elig}`) : '—';
+  const wb = (window.clanInfoCache?.warBoard?.members || []).find(x => x.tag.toUpperCase() === cur.tag.toUpperCase());
+  const rb = (window.clanInfoCache?.raidSeasons?.[0]?.members || []).find(x => x.tag.toUpperCase() === cur.tag.toUpperCase());
+  const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
+  const ri = m?.role ? rMap[m.role] : null;
+  const roleBadges = ml.length ? (m ? `<span class="px-1.5 py-[1px] rounded text-[9px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-[1px] rounded text-[9px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-[1px] rounded text-[9px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`) : '';
+  const acctsHtml = list.map(a => {
+    const isAct = a.tag.toUpperCase() === cur.tag.toUpperCase(), am = ml.find(x => x.tag.toUpperCase() === a.tag.toUpperCase()), axp = am?.xp || a.xp || 0;
+    return `<div class="p-3 flex items-center justify-between gap-2"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left"><span class="w-7 h-7 rounded-lg ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[10px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name)}</span>${isAct ? '<span class="px-1.5 py-[1px] rounded text-[9px] font-semibold bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300">Active</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate">${escapeHtml(a.tag)}</div></div></button><button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0">Sign Out</button></div>`;
+  }).join('');
+  pane.innerHTML = `
+    <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-4 space-y-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-10 h-10 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-extrabold flex items-center justify-center shrink-0">${xp > 0 ? xp : 'CoC'}</span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(cur.name)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white">${escapeHtml(cur.tag)} • Copy</button>
+            ${roleBadges ? `<div class="flex flex-wrap gap-1 mt-1">${roleBadges}</div>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-center">
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Town Hall</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'}</div></div>
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Giveaway</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${rankStr}${row ? ` • ${row.totalPts.toFixed(1)}` : ''}</div></div>
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Donations</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `${m.don.toLocaleString()} / ${m.rec.toLocaleString()}` : '—'}</div></div>
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${(wb.attacks||[]).length}/2` : '—'} • ${rb ? `${rb.attacks}/${rb.limit}` : '—'}</div></div>
+      </div>
+    </div>
+    <div class="space-y-2">
+      <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400">+ Add Account</button></div>
+      <form id="addAcctForm" onsubmit="submitAddCocAccount(event)" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2">
+        <input id="addCocInput" type="text" oninput="onAddCocInput(this.value)" placeholder="Player Tag" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+        <div id="addCocSuggestions" class="hidden space-y-1 max-h-24 overflow-y-auto"></div>
+        <input id="addCocApiToken" type="text" placeholder="In-game API Token" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+        <div class="flex items-center justify-between gap-2 px-0.5 text-[10px]"><span class="text-muted dark:text-zinc-400">Settings → More Settings → API Token</span><a href="https://link.clashofclans.com/en?action=OpenMoreSettings" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline shrink-0">Open In-Game ↗</a></div>
+        <div id="addCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
+        <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
+      </form>
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
+    </div>`;
 }
