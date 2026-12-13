@@ -58,35 +58,22 @@ function onClanboardSearch(v) { clanboardSearch = v.trim().toLowerCase(); render
 function cbTweenAttr(key, val, dec = 0, prefix = '', suffix = '', comma = false, fixed = false) {
   return `data-cb-tween="${escapeHtml(key)}" data-cb-val="${val}" data-cb-dec="${dec}" data-cb-prefix="${escapeHtml(prefix)}" data-cb-suffix="${escapeHtml(suffix)}" data-cb-comma="${comma ? '1' : '0'}" data-cb-fixed="${fixed ? '1' : '0'}"`;
 }
-function applyClanboardTweens(root, animateNums) {
-  if (!root || typeof animateNumber !== 'function') return;
-  const jobs = [];
+function applyClanboardTweens(root) {
+  if (!root) return;
   root.querySelectorAll('[data-cb-tween]').forEach(el => {
-    const key = el.dataset.cbTween, target = parseFloat(el.dataset.cbVal || '0') || 0, dec = parseInt(el.dataset.cbDec || '0', 10) || 0;
+    const target = parseFloat(el.dataset.cbVal || '0') || 0, dec = parseInt(el.dataset.cbDec || '0', 10) || 0;
     const prefix = el.dataset.cbPrefix || '', suffix = el.dataset.cbSuffix || '', comma = el.dataset.cbComma === '1', fixed = el.dataset.cbFixed === '1';
-    const fmt = v => `${prefix}${comma ? Math.round(v).toLocaleString() : (dec > 0 ? (fixed ? v.toFixed(dec) : String(Number(v.toFixed(dec)))) : String(Math.round(v)))}${suffix}`;
+    const nStr = comma ? Math.round(target).toLocaleString() : (dec > 0 ? (fixed ? target.toFixed(dec) : String(Number(target.toFixed(dec)))) : String(Math.round(target)));
     el.classList.add('tabular-nums');
-    const prev = cbPrevNums.has(key) ? cbPrevNums.get(key) : 0;
-    el.dataset.animVal = String(animateNums ? prev : target);
-    el.textContent = fmt(animateNums ? prev : target);
-    if (animateNums && Math.abs(target - prev) > 0.001) jobs.push([el, target, dec, fmt]);
-    cbPrevNums.set(key, target);
+    el.textContent = `${prefix}${nStr}${suffix}`;
   });
-  if (jobs.length) requestAnimationFrame(() => requestAnimationFrame(() => jobs.forEach(([el, t, d, f]) => animateNumber(el, t, d, 650, f))));
 }
 function onCgDraftInput(inp, tag, fallbackVal) {
   setCgDraft(tag, inp.value);
   const btn = inp.nextElementSibling; if (!btn) return;
   const n = inp.value !== '' ? Math.min(4000, Math.max(0, parseInt(inp.value, 10) || 0)) : fallbackVal;
   btn.dataset.copyVal = n; btn.classList.toggle('hidden', n <= 0);
-  const key = `cg|${tag}|btn`, prev = cbPrevNums.has(key) ? cbPrevNums.get(key) : fallbackVal; cbPrevNums.set(key, n);
-  const fmt = v => `${Math.round(v)} (${(Math.round(v) / 100).toFixed(2)}) ❐`;
-  if (typeof animateNumber === 'function' && Math.abs(n - prev) > 0.001) { btn.dataset.animVal = String(prev); animateNumber(btn, n, 0, 260, fmt); }
-  else { btn.dataset.animVal = String(n); btn.textContent = fmt(n); }
-}
-function cbVerifiedBadge(tag) {
-  if (typeof isTagVerified !== 'function' || !isTagVerified(tag)) return '';
-  return '<svg class="w-3.5 h-3.5 shrink-0 inline-block ml-1" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  btn.textContent = `${n} (${(n / 100).toFixed(2)}) ❐`;
 }
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);

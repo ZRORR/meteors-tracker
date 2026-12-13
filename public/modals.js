@@ -472,7 +472,7 @@
                 </div>
               </div>
 
-              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 pt-2.5 pb-4 space-y-5 text-xs">
                 <div id="drawerSettingsPane" class="space-y-5">
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</div>

@@ -358,7 +358,7 @@ function setDrawerPage(page) {
   document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
   document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
   const st = document.getElementById('drawerSubTitle');
-  if (st) st.textContent = page === 'account' ? 'CoC Accounts' : 'Settings';
+  if (st) st.textContent = page === 'account' ? 'Your Accounts' : 'Settings';
 }
 function openSideDrawer() {
   setDrawerPage('main');
@@ -580,7 +580,8 @@ function renderDrawerAccountPane() {
     const curTag = String(cur.tag).toUpperCase();
     const ml = window.clanInfoCache?.memberList || [], m = ml.find(x => String(x?.tag || '').toUpperCase() === curTag);
     const xp = m?.xp || cur.xp || 0, th = m?.th || cur.th || 0;
-    const rows = typeof currentRows !== 'undefined' ? currentRows : [], row = rows.find(r => String(r?.tag || '').toUpperCase() === curTag);
+    const rows = (typeof currentRows !== 'undefined' && currentRows.length) ? currentRows : (typeof getSheetMapForBoard === 'function' ? getSheetMapForBoard().rows : []);
+    const row = rows.find(r => String(r?.tag || '').toUpperCase() === curTag);
     const elig = row && !row.isAlt ? [...rows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => String(r?.tag || '').toUpperCase() === curTag) + 1 : 0;
     const rankStr = row ? (row.isAlt ? 'Alt' : `#${elig}`) : '—';
     const wb = (window.clanInfoCache?.warBoard?.members || []).find(x => String(x?.tag || '').toUpperCase() === curTag);
@@ -593,31 +594,31 @@ function renderDrawerAccountPane() {
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
     const acctsHtml = list.map(a => {
       const aTag = String(a.tag).toUpperCase(), isAct = aTag === curTag, am = ml.find(x => String(x?.tag || '').toUpperCase() === aTag), axp = am?.xp || a.xp || 0;
-      return `<div class="p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/50 dark:bg-zinc-800/90' : ''}"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="px-1.5 py-[1px] rounded-md text-[9px] font-semibold bg-blue-500/15 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300">Active</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div></button><button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/15 text-[10px] font-semibold text-rose-600 dark:text-rose-400 shrink-0 active:scale-95 transition-transform">Sign Out</button></div>`;
+      return `<div class="p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/40 dark:bg-zinc-800/80' : ''}"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="text-[10px] font-semibold text-blue-600 dark:text-sky-400">• Active</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div></button><button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2 py-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 active:scale-95 transition-transform">Sign Out</button></div>`;
     }).join('');
     pane.innerHTML = `
-      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-line/60 dark:border-zinc-700/50 p-4 space-y-3.5">
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-4 space-y-3">
         <div class="flex items-start gap-3">
-          <div class="w-11 h-11 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0 shadow-xs"><span class="text-[8px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-xs font-extrabold leading-tight">${xp > 0 ? xp : '—'}</span></div>
+          <div class="w-11 h-11 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0"><span class="text-[8px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-xs font-extrabold leading-tight">${xp > 0 ? xp : '—'}</span></div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-            <div class="flex flex-wrap items-center gap-1.5 mt-1">
-              <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-line/70 dark:border-zinc-700 text-[10px] font-mono font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95 transition-transform">${escapeHtml(cur.tag)} • Copy</button>
-              ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-amber-500/15 text-[10px] font-semibold text-amber-800 dark:text-amber-300 active:scale-95 transition-transform">CoC ↗</a>` : ''}
+            <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
+              <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)} • Copy</button>
+              ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open in CoC ↗</a>` : ''}
             </div>
             ${roleBadges ? `<div class="flex flex-wrap gap-1 mt-1.5">${roleBadges}</div>` : ''}
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-left">
-          <div class="rounded-xl bg-white dark:bg-zinc-900 border border-line/50 dark:border-zinc-800 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Town Hall</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH ${th}` : '—'}</div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 border border-line/50 dark:border-zinc-800 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Giveaway Rank</div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 border border-line/50 dark:border-zinc-800 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donations</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `<span class="text-emerald-600 dark:text-emerald-400">${donVal.toLocaleString()}</span> <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 border border-line/50 dark:border-zinc-800 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/2` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
+        <div class="grid grid-cols-2 gap-2 text-left tabular-nums">
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Town Hall</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH ${th}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Giveaway Rank</div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donations</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `<span class="text-emerald-600 dark:text-emerald-400">${donVal.toLocaleString()}</span> <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/2` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
         </div>
       </div>
       <div class="space-y-2">
-        <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="px-2.5 py-1 rounded-lg bg-blue-500/10 dark:bg-zinc-800 text-[11px] font-bold text-blue-600 dark:text-sky-400 active:scale-95 transition-transform">+ Add Account</button></div>
-        <form id="addAcctForm" onsubmit="submitAddCocAccount(event)" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-line/60 dark:border-zinc-700/50 p-3.5 space-y-2">
+        <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">+ Add Account</button></div>
+        <form id="addAcctForm" onsubmit="submitAddCocAccount(event)" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2">
           <input id="addCocInput" type="text" oninput="onAddCocInput(this.value)" placeholder="Player Tag" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
           <div id="addCocSuggestions" class="hidden space-y-1 max-h-24 overflow-y-auto"></div>
           <input id="addCocApiToken" type="text" placeholder="In-game API Token" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
@@ -625,7 +626,7 @@ function renderDrawerAccountPane() {
           <div id="addCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
           <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
         </form>
-        <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-line/60 dark:border-zinc-700/50 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
+        <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
       </div>`;
   } catch (err) {
     pane.innerHTML = `<div class="rounded-2xl bg-rose-500/10 p-3.5 text-xs font-mono text-rose-400">Account load error: ${escapeHtml(err?.message || String(err))}</div>`;

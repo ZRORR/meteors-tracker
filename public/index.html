@@ -115,7 +115,7 @@
     </div>
   </header>
 
-  <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:py-6 space-y-4 sm:space-y-5 transition-[max-width] duration-300 ease-out">
+  <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-4 sm:pb-6 transition-[max-width] duration-300 ease-out">
     <div id="trackerControlsRow" class="hidden">
       <div class="flex items-center justify-between gap-2">
       <div id="tabBar" class="inline-flex p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 overflow-x-auto no-scrollbar max-w-full" role="tablist">
@@ -132,7 +132,7 @@
       </div>
     </div>
 
-    <div id="demoNoticeBanner" class="hidden rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-line dark:border-zinc-800 px-4 py-3 flex items-start sm:items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 animate-fade-up">
+    <div id="demoNoticeBanner" class="hidden mt-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-line dark:border-zinc-800 px-4 py-3 flex items-start sm:items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 animate-fade-up">
       <div class="flex items-start sm:items-center gap-2.5">
         <span class="mt-0.5 sm:mt-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold shrink-0">i</span>
         <p id="demoNoticeText">Connected to your Google Sheet. Click <strong>Refresh</strong> to pull the latest numbers.</p>
@@ -159,9 +159,9 @@
 
     <section id="clanboardSection" class="hidden animate-fade-up space-y-4 sm:space-y-5"></section>
 
-    <section id="overviewSection" class="hidden space-y-6 animate-fade-up"></section>
+    <section id="overviewSection" class="hidden mt-4 sm:mt-5 space-y-6 animate-fade-up"></section>
 
-    <section id="leaderboardSection" class="hidden animate-fade-up">
+    <section id="leaderboardSection" class="hidden mt-4 sm:mt-5 animate-fade-up">
       <div id="splitLayoutContainer" class="space-y-5 sm:space-y-6">
         <!-- Left Column in Split View: Spotlight, Pinned Card, Chart, KPIs -->
         <div id="splitLeftCol" class="space-y-5 sm:space-y-6">
@@ -457,17 +457,17 @@
 
   <div id="modalsContainer"></div>
 
-  <script src="/modals.js?v=49"></script>
+  <script src="/modals.js?v=50"></script>
   <script src="/utils.js?v=34"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
-  <script src="/drawer.js?v=31"></script>
+  <script src="/drawer.js?v=32"></script>
   <script src="/sheets.js?v=12"></script>
   <script src="/chart.js?v=65"></script>
   <script src="/leaderboard.js?v=8"></script>
   <script src="/playerModal.js?v=10"></script>
   <script src="/standingsCard.js?v=1"></script>
-  <script src="/clanboard.js?v=14"></script>
+  <script src="/clanboard.js?v=15"></script>
   <script src="/app.js?v=62"></script>
   <script>
     if ('serviceWorker' in navigator) {
