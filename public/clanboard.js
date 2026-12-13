@@ -1,13 +1,12 @@
-let clanboardTab = 'war', clanboardFilter = 'all', clanboardSearch = '';
-const CG_DRAFTS_KEY = 'meteors_cg_drafts_v1';
+const CB_TAB_KEY = 'meteors_clanboard_tab_v1', CG_DRAFTS_KEY = 'meteors_cg_drafts_v1';
+let clanboardTab = (() => { try { const v = localStorage.getItem(CB_TAB_KEY); return ['war','raid','cg'].includes(v) ? v : 'war'; } catch (e) { return 'war'; } })();
+let clanboardFilter = 'all', clanboardSearch = '';
 function getCgDrafts() { try { return JSON.parse(localStorage.getItem(CG_DRAFTS_KEY) || '{}') || {}; } catch (e) { return {}; } }
-function setCgDraft(tag, val) {
-  const d = getCgDrafts();
-  if (val === '' || val === null) delete d[tag]; else d[tag] = val;
-  try { localStorage.setItem(CG_DRAFTS_KEY, JSON.stringify(d)); } catch (e) {}
-}
+function setCgDraft(tag, val) { const d = getCgDrafts(); if (val === '' || val === null) delete d[tag]; else d[tag] = val; try { localStorage.setItem(CG_DRAFTS_KEY, JSON.stringify(d)); } catch (e) {} }
 function getClanboardMonth() {
-  return (currentTab && currentTab !== 'Overview') ? currentTab : (typeof getDefaultMonth === 'function' ? getDefaultMonth() : '');
+  const m = (currentTab && currentTab !== 'Overview') ? currentTab : (typeof getDefaultMonth === 'function' ? getDefaultMonth() : '');
+  if (m && m !== 'Overview') return m;
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) { return ''; }
 }
 function getSheetMapForBoard() {
   const m = getClanboardMonth(), rows = sheetCache[m]?.players || currentRows || [], map = new Map();
@@ -25,11 +24,7 @@ function calcWarMemberPts(m, all) {
   let maxAllowed = m.pos <= 5 ? 5 : m.pos;
   all.forEach(o => { if (o.tag !== m.tag && (o.attacks || []).some(a => a.defPos === m.pos) && o.pos > maxAllowed) maxAllowed = o.pos; });
   let pts = 0, rawStars = 0;
-  const hits = (m.attacks || []).map(a => {
-    const mult = (a.defPos > 0 && a.defPos <= maxAllowed) ? 1 : 0.5, aPts = (a.stars || 0) * mult * 2;
-    pts += aPts; rawStars += (a.stars || 0);
-    return { ...a, mult, pts: aPts };
-  });
+  const hits = (m.attacks || []).map(a => { const mult = (a.defPos > 0 && a.defPos <= maxAllowed) ? 1 : 0.5, aPts = (a.stars || 0) * mult * 2; pts += aPts; rawStars += (a.stars || 0); return { ...a, mult, pts: aPts }; });
   return { maxAllowed, pts, rawStars, validStars: Number((pts / 2).toFixed(2)), hits };
 }
 function sameMonthIso(iso, monthStr) {
@@ -40,17 +35,17 @@ async function initClanboardView(force = false) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
   if (typeof trackedMonths !== 'undefined' && !trackedMonths.length && window._overviewPreload) await window._overviewPreload;
-  const m = getClanboardMonth();
-  if (force || !window.clanInfoCache || (m && m !== 'Overview' && !sheetCache[m])) {
+  const m = getClanboardMonth(), needApi = force || !window.clanInfoCache || !window.clanInfoCache.raidSeasons;
+  if (needApi || (m && !sheetCache[m])) {
     el.innerHTML = `<div class="min-h-[72vh] flex flex-col items-center justify-center text-center gap-3 px-6"><svg class="w-10 h-10 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle><circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="loader-arc"></circle></svg><span class="text-xs font-semibold text-muted dark:text-zinc-400">Loading</span></div>`;
   }
-  if (force || !window.clanInfoCache) await loadClanHomeInfo(force);
-  if (m && m !== 'Overview' && (force || !sheetCache[m])) {
+  if (needApi) await loadClanHomeInfo(force);
+  if (m && (force || !sheetCache[m])) {
     try { const players = parseLeaderboardTable(await fetchGoogleSheetTab(m)); sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length }; } catch (e) {}
   }
   renderClanboard();
 }
-function setClanboardTab(t) { clanboardTab = t; clanboardFilter = 'all'; renderClanboard(); }
+function setClanboardTab(t) { clanboardTab = t; clanboardFilter = 'all'; try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {} renderClanboard(); }
 function setClanboardFilter(f) { clanboardFilter = f; renderClanboard(); }
 function onClanboardSearch(v) { clanboardSearch = v.trim().toLowerCase(); renderClanboard(); }
 function renderWarBoard(d, canCopy) {
@@ -58,14 +53,11 @@ function renderWarBoard(d, canCopy) {
   const st = wb.state === 'inWar' ? 'Battle Day' : (wb.state === 'preparation' ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const list = all.filter(m => (!clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch)) && (clanboardFilter !== 'hits' || (m.attacks || []).length) && (clanboardFilter !== 'nohits' || !(m.attacks || []).length));
   const trs = list.length ? list.map(m => {
-    const c = calcWarMemberPts(m, all);
+    const c = calcWarMemberPts(m, all), z = c.validStars <= 0;
     const hits = c.hits.length ? c.hits.map(h => `<span class="font-mono text-[10px] font-semibold ${h.mult === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">#${h.defPos}:${h.stars}★(${h.mult}x)</span>`).join(' ') : `<span class="text-[10px] text-zinc-400">0/2 (≤#${c.maxAllowed})</span>`;
-    const copyCol = canCopy ? `<button type="button" onclick="copyText('${c.validStars}', 'Copied ${c.validStars} stars')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95">${c.validStars} ❐</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100">${c.validStars}★</span>`;
-    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50">
-      <td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td>
-      <td class="py-2.5 px-1.5"><div class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</div><div class="flex flex-wrap gap-1.5 mt-0.5">${hits}</div></td>
-      <td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono text-rose-600 dark:text-rose-400">+${c.pts} pts</div></td>
-    </tr>`;
+    const copyCol = z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0★</span>` : (canCopy ? `<button type="button" onclick="copyText('${c.validStars}', 'Copied ${c.validStars} stars')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95">${c.validStars} ❐</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100">${c.validStars}★</span>`);
+    const ptsCls = z ? 'text-zinc-400 dark:text-zinc-500' : 'text-rose-600 dark:text-rose-400';
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><div class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</div><div class="flex flex-wrap gap-1.5 mt-0.5">${hits}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono ${ptsCls}">+${c.pts} pts</div></td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-8 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active regular war right now.'}</td></tr>`;
   const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex items-center gap-2"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'War Board'}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400">${st}${wb.endTime ? ' • ' + fmtIsoCd(wb.endTime) : ''}</span></div><div class="inline-flex gap-1">${[['all','All'],['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${clanboardFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
   const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">Player / Hits</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">War ★</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table></div>`;
@@ -84,49 +76,42 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
     return { ...p, hits: cm ? cm.attacks : 0, limit: cm ? cm.limit : 6, wkndGold: cm ? cm.loot : 0, apiMonthGold: monthTotals.get(k) || 0, sheetGold: sh ? sh.raidRaw : 0 };
   }).filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (clanboardFilter !== 'todo' || p.hits < p.limit || !p.hits) && (clanboardFilter !== 'diff' || p.apiMonthGold > p.sheetGold)).sort((a, b) => b.apiMonthGold - a.apiMonthGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
   const trs = list.length ? list.map(p => {
-    const recGold = Math.max(p.apiMonthGold, p.sheetGold), diff = p.apiMonthGold - p.sheetGold;
-    const copyCol = canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95">${recGold.toLocaleString()} ❐</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100">${recGold.toLocaleString()}</span>`;
-    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50">
-      <td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><div class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[145px] sm:max-w-none">${escapeHtml(p.name)}</div><div class="text-[10px] font-mono ${p.hits >= 6 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${p.hits}/${p.limit} hits • Wknd ${p.wkndGold.toLocaleString()}</div></td>
-      <td class="py-2.5 px-1.5 text-right font-mono whitespace-nowrap"><div class="text-xs font-bold text-ink dark:text-zinc-100">${(recGold / 1250).toFixed(2)}</div><div class="text-[10px] text-zinc-400">${diff > 0 ? `<span class="text-emerald-600 dark:text-emerald-400">+${diff.toLocaleString()}</span>` : 'pts'}</div></td>
-      <td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono text-zinc-400">Sheet: ${p.sheetGold.toLocaleString()}</div></td>
-    </tr>`;
+    const recGold = Math.max(p.apiMonthGold, p.sheetGold), diff = p.apiMonthGold - p.sheetGold, z = recGold <= 0;
+    const copyCol = z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95">${recGold.toLocaleString()} ❐</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100">${recGold.toLocaleString()}</span>`);
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><div class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[145px] sm:max-w-none">${escapeHtml(p.name)}</div><div class="text-[10px] font-mono ${p.hits >= 6 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${p.hits}/${p.limit} hits • Wknd ${p.wkndGold.toLocaleString()}</div></td><td class="py-2.5 px-1.5 text-right font-mono whitespace-nowrap"><div class="text-xs font-bold ${z ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'}">${(recGold / 1250).toFixed(2)}</div><div class="text-[10px] text-zinc-400">${diff > 0 ? `<span class="text-emerald-600 dark:text-emerald-400">+${diff.toLocaleString()}</span>` : 'pts'}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono text-zinc-400">Sheet: ${p.sheetGold.toLocaleString()}</div></td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-8 text-center text-xs text-muted dark:text-zinc-400">No raid data found.</td></tr>`;
-  const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Raid Board (${monthSeasons.length} wknd in ${escapeHtml(month)})</span><div class="inline-flex gap-1">${[['all','All'],['todo','Needs Hits'],['diff','Sheet Diff']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${clanboardFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
+  const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Raid Board (${monthSeasons.length} wknd)</span><div class="inline-flex gap-1">${[['all','All'],['todo','Needs Hits'],['diff','Sheet Diff']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${clanboardFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
   const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 px-1.5 text-right">Pts</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">Total Gold</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table></div>`;
   return { bar, tbl };
 }
 function isCgBoardActive(monthStr, sheetRows) {
   if (sheetRows && sheetRows.some(p => p.cgRaw > 0)) return { active: true };
-  const p = typeof getClanNowParts === 'function' ? getClanNowParts() : null;
-  const mv = typeof parseMonthValue === 'function' ? parseMonthValue(monthStr) : null;
+  const p = typeof getClanNowParts === 'function' ? getClanNowParts() : null, mv = typeof parseMonthValue === 'function' ? parseMonthValue(monthStr) : null;
   if (!p || mv === null) return { active: true };
   const nowV = p.year * 12 + p.monthIndex;
   if (mv < nowV) return { active: true };
   if (mv > nowV) return { active: false, cd: '' };
   let hr = 0;
   try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
-  if (p.day > 22 || (p.day === 22 && hr >= 16)) return { active: true };
+  if (p.day > 22 || (p.day === 22 && hr >= 8)) return { active: true };
   const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
-  const cd = (cds?.cgStarted && typeof fmtCdAt === 'function') ? fmtCdAt(cds.cgStarted.ms, 1) : '';
+  const cd = (cds?.cgSoon && typeof fmtCdAt === 'function') ? fmtCdAt(cds.cgSoon.ms, 1) : '';
   return { active: false, cd };
 }
 function renderCgBoard(month, sheetRows, canCopy) {
   const gate = isCgBoardActive(month, sheetRows);
   if (!gate.active) {
-    const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board • ${escapeHtml(month)}</span>${gate.cd ? `<span class="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Starts in ${gate.cd}</span>` : ''}</div>`;
-    const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.cd ? `Starts in <span class="font-mono font-semibold text-ink dark:text-zinc-200">${gate.cd}</span> • ` : ''}Opens 22nd 4:00 PM PHT</p></div>`;
+    const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board</span>${gate.cd ? `<span class="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Starting soon in ${gate.cd}</span>` : ''}</div>`;
+    const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.cd ? `Starting soon in <span class="font-mono font-semibold text-ink dark:text-zinc-200">${gate.cd}</span> • ` : ''}Opens 22nd 8:00 AM PHT</p></div>`;
     return { bar, tbl };
   }
   const drafts = getCgDrafts(), list = sheetRows.filter(p => !clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch));
   const trs = list.length ? list.map(p => {
     const k = p.tag.toUpperCase(), dv = drafts[k] !== undefined ? drafts[k] : '', val = dv !== '' ? Math.min(4000, Math.max(0, parseInt(dv, 10) || 0)) : p.cgRaw;
-    const right = canCopy
-      ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="4000" step="50" value="${escapeHtml(dv)}" placeholder="${p.cgRaw}" oninput="setCgDraft('${escapeHtml(k)}', this.value); const o=this.nextElementSibling, n=this.value!==''?Math.min(4000,Math.max(0,parseInt(this.value,10)||0)):${p.cgRaw}; o.textContent=n+' ('+(n/100).toFixed(2)+') ❐'; o.dataset.copyVal=n;" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 whitespace-nowrap">${val} (${(val / 100).toFixed(2)}) ❐</button></div>`
-      : `<span class="font-mono text-xs font-bold text-ink dark:text-zinc-100">${p.cgRaw.toLocaleString()} (${p.cgPts.toFixed(2)})</span>`;
+    const right = canCopy ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="4000" step="50" value="${escapeHtml(dv)}" placeholder="${p.cgRaw}" oninput="setCgDraft('${escapeHtml(k)}', this.value); const o=this.nextElementSibling, n=this.value!==''?Math.min(4000,Math.max(0,parseInt(this.value,10)||0)):${p.cgRaw}; o.textContent=n+' ('+(n/100).toFixed(2)+') ❐'; o.dataset.copyVal=n; o.classList.toggle('hidden', n<=0);" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="${val <= 0 ? 'hidden ' : ''}font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 whitespace-nowrap">${val} (${(val / 100).toFixed(2)}) ❐</button></div>` : `<span class="font-mono text-xs font-bold ${p.cgRaw <= 0 ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'}">${p.cgRaw.toLocaleString()} (${p.cgPts.toFixed(2)})</span>`;
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><div class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</div><div class="text-[10px] font-mono text-zinc-400">Sheet: ${p.cgRaw.toLocaleString()}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${right}</td></tr>`;
-  }).join('') : `<tr><td colspan="2" class="py-8 text-center text-xs text-muted dark:text-zinc-400">No sheet members loaded for ${escapeHtml(month)}.</td></tr>`;
-  const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board • ${escapeHtml(month)}</span>${canCopy ? `<button type="button" onclick="localStorage.removeItem('${CG_DRAFTS_KEY}'); renderClanboard(); showToast('Cleared CG drafts');" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Clear Drafts</button>` : ''}</div>`;
+  }).join('') : `<tr><td colspan="2" class="py-8 text-center text-xs text-muted dark:text-zinc-400">No sheet members loaded.</td></tr>`;
+  const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board</span>${canCopy ? `<button type="button" onclick="localStorage.removeItem('${CG_DRAFTS_KEY}'); renderClanboard(); showToast('Cleared CG drafts');" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Clear Drafts</button>` : ''}</div>`;
   const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${canCopy ? 'Calc / Copy' : 'CG (Pts)'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table></div>`;
   return { bar, tbl };
 }
@@ -137,5 +122,5 @@ function renderClanboard() {
   const d = window.clanInfoCache || {}, { month, rows, map } = getSheetMapForBoard(), canCopy = canCopyClanboard();
   const tabBtn = (id, lbl) => `<button type="button" onclick="setClanboardTab('${id}')" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}">${lbl}</button>`;
   const view = clanboardTab === 'war' ? renderWarBoard(d, canCopy) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map, canCopy) : renderCgBoard(month, rows, canCopy));
-  el.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple space-y-3"><div><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Clanboard</h2><p class="text-[11px] text-muted dark:text-zinc-400">${escapeHtml(month || 'Sheet')}${canCopy ? ' • Co-Leader copy enabled' : ''}</p></div><div class="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full">${tabBtn('war', 'War Board')}${tabBtn('raid', 'Raid Board')}${tabBtn('cg', 'CG Board')}</div><input type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" />${view.bar}</div>${view.tbl}`;
+  el.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple space-y-3"><div class="flex items-center justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Clanboard</h2><div class="flex items-center gap-1.5">${canCopy ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300">Co-Leader</span>' : ''}<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${escapeHtml(month || 'Sheet')}</span></div></div><div class="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full">${tabBtn('war', 'War Board')}${tabBtn('raid', 'Raid Board')}${tabBtn('cg', 'CG Board')}</div><input type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" />${view.bar}</div>${view.tbl}`;
 }

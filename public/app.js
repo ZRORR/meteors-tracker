@@ -772,6 +772,7 @@ async function loadClanHomeInfo(force = false) {
         window.clanInfoCache = d;
         renderClanHomeHub(d);
         if (typeof syncDrawerControls === 'function') syncDrawerControls();
+        if (currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
         return;
       }
     } catch (e) {}
