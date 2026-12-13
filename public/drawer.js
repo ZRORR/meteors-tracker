@@ -230,8 +230,10 @@ function syncDrawerAccount() {
   if (pin) {
     document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked());
     const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
+    const _v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+    const _th = m?.th || _v?.th || 0;
     document.getElementById('drawerAcctName').textContent = pin.name || pin.tag;
-    document.getElementById('drawerAcctTag').textContent = (pin.tag || '#—') + (m?.th ? ` • TH${m.th}` : '');
+    document.getElementById('drawerAcctTag').textContent = (pin.tag || '#—') + (_th ? ` • TH${_th}` : '');
     const found = (typeof currentRows !== 'undefined' ? currentRows : []).find(r => isSamePlayer(r, pin));
     const elig = found && !found.isAlt ? [...currentRows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => isSamePlayer(r, found)) + 1 : 0;
     document.getElementById('drawerAcctBadge').textContent = found?.isAlt ? 'Alt' : (elig > 0 ? `#${elig}` : (m?.th ? `TH${m.th}` : 'CoC'));

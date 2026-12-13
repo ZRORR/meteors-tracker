@@ -37,7 +37,7 @@ async function handleSwCocVerify(data, apiTok) {
     });
     const out = await res.json();
     if (!res.ok || !out.ok) return retry('Verification Failed', (out.error || 'Invalid Tag or API Token') + ' — reply to retry.');
-    const acc = { tag: data.tag, name: data.name || out.name || data.tag, verifiedAt: Date.now() };
+    const acc = { tag: data.tag, name: data.name || out.name || data.tag, xp: out.expLevel || 0, th: out.townHallLevel || 0, verifiedAt: Date.now() };
     const cache = await caches.open('coc-auth');
     await cache.put('/__coc_verified', new Response(JSON.stringify(acc), { headers: { 'Content-Type': 'application/json' } }));
     if (data.rtdbUrl) {

@@ -742,17 +742,20 @@ async function loadVerifiedAccounts() {
 }
 async function loadClanHomeInfo() {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
-  if (!base) return;
-  try {
-    const r = await fetch(`${base}/clanInfo.json`, { cache: 'no-store' });
-    if (!r.ok) return;
-    const d = await r.json();
-    if (d && d.name) {
-      window.clanInfoCache = d;
-      renderClanHomeHub(d);
-      if (typeof syncDrawerControls === 'function') syncDrawerControls();
-    }
-  } catch (e) {}
+  const urls = [typeof COC_VERIFY_URL === 'string' ? COC_VERIFY_URL : '', base ? `${base}/clanInfo.json` : ''].filter(Boolean);
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && d.name) {
+        window.clanInfoCache = d;
+        renderClanHomeHub(d);
+        if (typeof syncDrawerControls === 'function') syncDrawerControls();
+        return;
+      }
+    } catch (e) {}
+  }
 }
 async function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
