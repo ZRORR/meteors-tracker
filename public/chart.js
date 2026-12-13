@@ -596,10 +596,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
   if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
     const potColor = dark ? '#10B981' : '#059669';
     const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
+    const potTotal = potInfo.points[3];
     datasets.push({
-      label: `${potText} — ${pinnedObj.name}`, data: potInfo.points,
-      borderColor: potColor, backgroundColor: potColor, borderWidth: 2.25, borderDash: [6, 4],
-      pointRadius: [0, 3, 3, 4], pointHoverRadius: 5.5, tension: 0.35, cubicInterpolationMode: 'monotone', order: 2,
+      label: `${potText} — ${pinnedObj.name}`, data: [potTotal, potTotal, potTotal, potTotal],
+      borderColor: potColor, backgroundColor: potColor, borderWidth: 2.25, borderDash: [],
+      pointRadius: [0, 0, 0, 4], pointHoverRadius: 5.5, tension: 0, order: 2,
       isLeader: false, isMatch: false, isPinned: false, isPotential: true,
       potBadgeText: pinnedObj.isAlt ? 'Pot.' : `Pot. #${potInfo.rank}`,
       isAvg: false, dsKey: '__POTENTIAL__', totalVal: potInfo.points[3]
