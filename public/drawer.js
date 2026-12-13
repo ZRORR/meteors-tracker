@@ -243,7 +243,7 @@ function syncDrawerAccount() {
         rw.classList.remove('hidden');
         const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
         const ri = m?.role ? rMap[m.role] : null;
-        rw.innerHTML = m ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`;
+        rw.innerHTML = m ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`;
       }
     }
   }

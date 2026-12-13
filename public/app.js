@@ -836,6 +836,20 @@ async function switchTab(tabName, opts = {}) {
   await refreshCurrentSheet({ forceRefresh: false, expectedTab: tabName });
 }
 
+async function onHeaderRefresh() {
+  const ico = document.getElementById('refreshIcon');
+  if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
+    if (ico) ico.classList.add('animate-spin');
+    try { await initClanboardView(true); showToast('Clanboard refreshed'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    return;
+  }
+  if (currentMainView === 'home') {
+    if (ico) ico.classList.add('animate-spin');
+    try { await loadClanHomeInfo(); showToast('Refreshed Clan Hub'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    return;
+  }
+  return refreshCurrentSheet(true);
+}
 async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = currentTab) {
   const opts = typeof forceOrOptions === 'object' && forceOrOptions !== null
     ? forceOrOptions
