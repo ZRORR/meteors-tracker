@@ -73,12 +73,12 @@ function getTotalBadgeToneClass(podium, isPinned, isGrid) {
   return isGrid ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100' : 'bg-zinc-100 dark:bg-zinc-800 text-ink dark:text-zinc-100';
 }
 
-function getRowPinBadgeHtml(isPinned, safePlayerJson) {
+function getRowPinBadgeHtml(isPinned, safePlayerJson, playerTag) {
   const locked = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
-  if (isPinned && locked) {
-    return '<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 ml-1 shrink-0 inline-block" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-sky-400" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  }
-  return `<button type="button" onclick='event.stopPropagation(); togglePinPlayer(${safePlayerJson})' title="${isPinned ? 'Unpin my account' : 'Pin my account'}" aria-label="${isPinned ? 'Unpin my account' : 'Pin my account'}" class="pin-star-btn ${isPinned ? 'is-pinned' : ''} text-[11px] sm:text-xs text-zinc-400 dark:text-zinc-500 active:scale-90">★</button>`;
+  const verified = typeof isTagVerified === 'function' ? isTagVerified(playerTag) : (isPinned && locked);
+  const badge = verified ? '<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 ml-1 shrink-0 inline-block" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
+  const star = locked ? '' : `<button type="button" onclick='event.stopPropagation(); togglePinPlayer(${safePlayerJson})' title="${isPinned ? 'Unpin your account' : 'Pin your account'}" aria-label="${isPinned ? 'Unpin your account' : 'Pin your account'}" class="pin-star-btn ${isPinned ? 'is-pinned' : ''} text-[11px] sm:text-xs text-zinc-400 dark:text-zinc-500 active:scale-90">★</button>`;
+  return badge + star;
 }
 
 function syncPinnedStatesInDom() {
@@ -245,7 +245,7 @@ function renderLeaderboard(options = {}) {
         }
         const safePlayerJson = JSON.stringify(player).replace(/'/g, '&#39;');
         const delayMs = animateRows ? Math.min(idx * 14, 240) : 0;
-        const starBtnHtml = getRowPinBadgeHtml(isPinned, safePlayerJson);
+        const starBtnHtml = getRowPinBadgeHtml(isPinned, safePlayerJson, player.tag);
         return `
           <div class="${cardClass}" data-player-key="${escapeHtml(key)}" data-podium="${podium}" data-has-match="${matchColor ? 1 : 0}" style="animation-delay: ${delayMs}ms" onclick='openPlayerModal(${safePlayerJson}, ${eligibleRank || 0})'>
             <div class="flex items-center justify-between gap-2">
@@ -306,7 +306,7 @@ function renderLeaderboard(options = {}) {
           : isThird ? '<span class="hidden sm:inline-flex shrink-0 ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-200/65 dark:bg-orange-500/20 text-orange-900 dark:text-orange-300">#3</span>' : '';
         const safePlayerJson = JSON.stringify(player).replace(/'/g, '&#39;');
         const delayMs = animateRows ? Math.min(idx * 16, 260) : 0;
-        const starBtnHtml = getRowPinBadgeHtml(isPinned, safePlayerJson);
+        const starBtnHtml = getRowPinBadgeHtml(isPinned, safePlayerJson, player.tag);
         return `
           <tr class="${rowClass}" data-player-key="${escapeHtml(key)}" data-podium="${podium}" data-has-match="${matchColor ? 1 : 0}" style="animation-delay: ${delayMs}ms" onclick='openPlayerModal(${safePlayerJson}, ${eligibleRank || 0})'>
             <td class="py-2.5 sm:py-3.5 pl-2.5 sm:pl-6 pr-1 sm:pr-2 whitespace-nowrap"><div class="flex flex-col items-center justify-center gap-0.5 sm:gap-1 w-6 sm:w-7">${rankHtml}${rankDiffHtml}</div></td>

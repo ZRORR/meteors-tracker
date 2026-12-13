@@ -385,7 +385,7 @@ function updatePinnedPlayerCard(animateIn = false) {
   const _lk = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
   ['pinnedUnpinMobile','pinnedUnpinDesktop'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = _lk ? 'none' : ''; });
   const _lbl = document.getElementById('pinnedCardLabel');
-  if (_lbl) _lbl.textContent = _lk ? 'My CoC Account' : '★ My Pinned Account';
+  if (_lbl) _lbl.textContent = _lk ? 'Your CoC Account' : '★ Your Pinned Account';
   document.getElementById('pinnedVerifiedIcon')?.classList.toggle('hidden', !_lk);
   document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
   document.getElementById('pinnedNameText').textContent = found.name;
@@ -718,6 +718,27 @@ function renderClanHomeHub(d) {
         <div class="space-y-1.5">${topDon.map((m, i) => `<div class="flex items-center justify-between text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(m.name)} <span class="text-[10px] text-zinc-400">TH${m.th}</span></span><span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${(m.don || 0).toLocaleString()}</span></div>`).join('')}</div>
       </div>
     </div>`;
+}
+window.verifiedTagsSet = new Set();
+function isTagVerified(tag) {
+  const t = String(tag || '').trim().toUpperCase();
+  if (!t || t === '#—') return false;
+  if (window.verifiedTagsSet.has(t)) return true;
+  const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  return Boolean(v?.tag && v.tag.toUpperCase() === t);
+}
+async function loadVerifiedAccounts() {
+  const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
+  if (!base) return;
+  try {
+    const r = await fetch(`${base}/verifiedAccounts.json`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    const s = new Set();
+    if (d && typeof d === 'object') Object.values(d).forEach(v => { if (v?.tag) s.add(String(v.tag).toUpperCase()); });
+    window.verifiedTagsSet = s;
+    if (currentTab !== 'Overview' && currentRows.length > 0) renderLeaderboard({ animateRows: false, animateChart: false });
+  } catch (e) {}
 }
 async function loadClanHomeInfo() {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
@@ -1080,6 +1101,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   loadClanHomeInfo();
+  loadVerifiedAccounts();
   window._overviewPreload = (async () => {
     try {
       const overviewTable = await fetchGoogleSheetTab('Overview');

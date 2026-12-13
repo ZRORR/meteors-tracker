@@ -277,6 +277,9 @@ async function submitDrawerCocSignup(e) {
     const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
     const acc = { tag: found ? found.tag : data.tag, name: found ? found.name : data.name };
     localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: Date.now() }));
+    if (window.verifiedTagsSet) window.verifiedTagsSet.add(acc.tag.toUpperCase());
+    const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+    if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(acc.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: acc.tag.toUpperCase(), name: acc.name, verifiedAt: Date.now() }) }).catch(() => {});
     localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(acc));
     toggleDrawerSignupForm(false);
     document.getElementById('drawerCocInput').value = '';
@@ -292,6 +295,8 @@ async function submitDrawerCocSignup(e) {
   }
 }
 function signOutCocAccount() {
+  const _pv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  if (_pv?.tag) { if (window.verifiedTagsSet) window.verifiedTagsSet.delete(_pv.tag.toUpperCase()); const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_pv.tag.toUpperCase())}.json`, { method: 'DELETE' }).catch(() => {}); }
   try { localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
   if (typeof setPinnedExpanded === 'function') setPinnedExpanded(false);
   if (typeof animateHidePinnedCard === 'function') animateHidePinnedCard();
@@ -352,3 +357,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if (navigator.permissions && navigator.permissions.query) {
   navigator.permissions.query({ name: 'notifications' }).then(st => { st.onchange = () => syncNotifControls(true); }).catch(() => {});
 }
+
+const _cv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+if (_cv?.tag) { const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_cv.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: _cv.tag.toUpperCase(), name: _cv.name || '', verifiedAt: _cv.verifiedAt || Date.now() }) }).catch(() => {}); }
