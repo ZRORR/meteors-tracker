@@ -177,7 +177,7 @@ function syncNotifControls(animateCd = false) {
   const _pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
   const _sub = master?.closest('label')?.querySelector('.text-muted');
   if (_sub) _sub.textContent = _pin?.name ? `Checks every 30m • Watching: ${_pin.name}` : 'Checks every 30m • Pin an account for rank alerts';
-  ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => document.querySelector(`[data-notif-key="${k}"]`)?.closest('label')?.classList.toggle('dark:opacity-75', !_pin));
+  ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => { const lb = document.querySelector(`[data-notif-key="${k}"]`)?.closest('label'); if (lb) { lb.classList.remove('opacity-50'); lb.classList.toggle('opacity-35', !_pin); lb.classList.toggle('pointer-events-none', !_pin); lb.classList.toggle('cursor-not-allowed', !_pin); } });
   syncNotifCountdowns(animateCd);
   if (badge) {
     badge.textContent = perm === 'denied' ? 'Blocked' : (on && hasTok ? 'Active' : (on ? 'Ready' : 'Off'));
@@ -209,6 +209,7 @@ async function onNotifMasterToggle(checked) {
 }
 
 function onNotifSubChange(key, checked) {
+  if ((key === 'pinnedFirst' || key === 'pinnedRise' || key === 'pinnedDrop') && !(typeof getPinnedPlayer === 'function' && getPinnedPlayer())) { syncNotifControls(false); return; }
   const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncNotifCountdowns(true); syncPushSubscription(false);
 }
 
@@ -326,9 +327,14 @@ function syncDrawerControls() {
   const isBoard = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
   const isTrk = !isHome && !isBoard, isOv = isHome || isBoard || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
   const nh = document.getElementById('drawerNavHome'), nb = document.getElementById('drawerNavClanboard'), nt = document.getElementById('drawerNavTracker');
-  if (nh) { nh.classList.toggle('text-blue-600', isHome); nh.classList.toggle('dark:text-zinc-100', isHome); }
-  if (nb) { nb.classList.toggle('text-blue-600', isBoard); nb.classList.toggle('dark:text-zinc-100', isBoard); }
-  if (nt) { nt.classList.toggle('text-blue-600', isTrk); nt.classList.toggle('dark:text-zinc-100', isTrk); }
+  const setNav = (el, on) => {
+    if (!el) return;
+    el.classList.remove('dark:opacity-75', 'opacity-50', 'dark:text-zinc-100');
+    el.classList.toggle('text-blue-600', on); el.classList.toggle('dark:text-white', on);
+    el.classList.toggle('bg-blue-50/80', on); el.classList.toggle('dark:bg-zinc-700/60', on);
+    el.classList.toggle('text-zinc-500', !on); el.classList.toggle('dark:text-zinc-500', !on);
+  };
+  setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk);
   document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
   document.getElementById('drawerNavClanboardDot')?.classList.toggle('hidden', !isBoard);
   document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', !isTrk);
