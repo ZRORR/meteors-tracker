@@ -723,7 +723,7 @@ function getRouteState() {
 function updateUrlMonth(monthName, opts = {}) {
   try {
     const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
-    const path = view === 'home' ? '/home' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`;
+    const path = view === 'home' ? '/' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`;
     if (window.location.pathname + window.location.search === path) return;
     if (opts.replace) window.history.replaceState({ view, tab: monthName }, '', path);
     else window.history.pushState({ view, tab: monthName }, '', path);
