@@ -140,7 +140,25 @@
       <button type="button" onclick="document.getElementById('demoNoticeBanner').classList.add('hidden')" class="text-zinc-600 dark:text-zinc-300 hover:text-ink dark:hover:text-white font-semibold shrink-0 active:scale-95 transition-transform duration-150">Dismiss</button>
     </div>
 
-    <section id="homeSection" class="hidden animate-fade-up"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-12 text-center shadow-apple"><p class="text-sm font-semibold text-muted dark:text-zinc-400">Empty</p></div></section>
+    <section id="homeSection" class="hidden animate-fade-up"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-6 py-10 sm:py-12 text-center shadow-apple flex flex-col items-center justify-between gap-6">
+      <div class="space-y-3 max-w-sm">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">mEtEorsClashed5 • #88Q2PUGL</span>
+        <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100">Clan Hub Coming Soon</h2>
+        <p class="text-xs sm:text-sm text-muted dark:text-zinc-400">Live clan stats, wars, and events will live here soon. Jump into the monthly leaderboard in the meantime.</p>
+        <div class="pt-1">
+          <button type="button" onclick="switchMainView('tracker')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-semibold hover:bg-zinc-800 dark:hover:bg-white active:scale-[0.97] transition-transform shadow-xs">
+            <span>Go to Giveaway Tracker</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="pt-4 border-t border-line/60 dark:border-zinc-800/80 w-full flex flex-col items-center gap-1.5 text-zinc-400 dark:text-zinc-500">
+        <svg class="w-9 h-9 opacity-75" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 3l-7.5 7.5" /><path d="M8.5 10.5l5 5" /><path d="M6.5 12.5L3 19l6.5-1.5 4-4" /><path d="M5.2 15.8l3 3" /><circle cx="15.5" cy="18.5" r="0.8" fill="currentColor" /><circle cx="18.5" cy="16.5" r="0.6" fill="currentColor" /><circle cx="13" cy="20" r="0.5" fill="currentColor" />
+        </svg>
+        <span class="text-[11px] font-medium">Empty</span>
+      </div>
+    </div></section>
 
     <section id="overviewSection" class="hidden space-y-6 animate-fade-up"></section>
 
