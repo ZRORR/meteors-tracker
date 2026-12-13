@@ -1253,7 +1253,9 @@ function updateMobileBackToTop() {
   const footer = document.querySelector('footer');
   let bottomPx = 20;
   if (footer) {
-    const overlap = window.innerHeight - footer.getBoundingClientRect().top;
+    const probe = document.getElementById('fixedBottomProbe');
+    const vpBottom = probe ? probe.getBoundingClientRect().bottom : window.innerHeight;
+    const overlap = vpBottom - footer.getBoundingClientRect().top;
     if (overlap > 0) bottomPx = overlap + 16;
   }
   btn.style.bottom = `${bottomPx}px`;
@@ -1266,6 +1268,11 @@ function updateMobileBackToTop() {
 }
 
 window.addEventListener('scroll', updateMobileBackToTop, { passive: true });
+window.addEventListener('resize', updateMobileBackToTop, { passive: true });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', updateMobileBackToTop, { passive: true });
+  window.visualViewport.addEventListener('scroll', updateMobileBackToTop, { passive: true });
+}
 
 function copyText(text, customToast) {
   if (!text || text === '#—') return;
