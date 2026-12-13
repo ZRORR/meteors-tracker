@@ -44,7 +44,7 @@ async function initClanboardView(force = false) {
   if (force || !window.clanInfoCache || (m && m !== 'Overview' && !sheetCache[m])) {
     el.innerHTML = `<div class="min-h-[72vh] flex flex-col items-center justify-center text-center gap-3 px-6"><svg class="w-10 h-10 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle><circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="loader-arc"></circle></svg><span class="text-xs font-semibold text-muted dark:text-zinc-400">Loading</span></div>`;
   }
-  if (force || !window.clanInfoCache) await loadClanHomeInfo();
+  if (force || !window.clanInfoCache) await loadClanHomeInfo(force);
   if (m && m !== 'Overview' && (force || !sheetCache[m])) {
     try { const players = parseLeaderboardTable(await fetchGoogleSheetTab(m)); sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length }; } catch (e) {}
   }
@@ -96,7 +96,28 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 px-1.5 text-right">Pts</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">Total Gold</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table></div>`;
   return { bar, tbl };
 }
+function isCgBoardActive(monthStr, sheetRows) {
+  if (sheetRows && sheetRows.some(p => p.cgRaw > 0)) return { active: true };
+  const p = typeof getClanNowParts === 'function' ? getClanNowParts() : null;
+  const mv = typeof parseMonthValue === 'function' ? parseMonthValue(monthStr) : null;
+  if (!p || mv === null) return { active: true };
+  const nowV = p.year * 12 + p.monthIndex;
+  if (mv < nowV) return { active: true };
+  if (mv > nowV) return { active: false, cd: '' };
+  let hr = 0;
+  try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
+  if (p.day > 22 || (p.day === 22 && hr >= 16)) return { active: true };
+  const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+  const cd = (cds?.cgStarted && typeof fmtCdAt === 'function') ? fmtCdAt(cds.cgStarted.ms, 1) : '';
+  return { active: false, cd };
+}
 function renderCgBoard(month, sheetRows, canCopy) {
+  const gate = isCgBoardActive(month, sheetRows);
+  if (!gate.active) {
+    const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board • ${escapeHtml(month)}</span>${gate.cd ? `<span class="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Starts in ${gate.cd}</span>` : ''}</div>`;
+    const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.cd ? `Starts in <span class="font-mono font-semibold text-ink dark:text-zinc-200">${gate.cd}</span> • ` : ''}Opens 22nd 4:00 PM PHT</p></div>`;
+    return { bar, tbl };
+  }
   const drafts = getCgDrafts(), list = sheetRows.filter(p => !clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch));
   const trs = list.length ? list.map(p => {
     const k = p.tag.toUpperCase(), dv = drafts[k] !== undefined ? drafts[k] : '', val = dv !== '' ? Math.min(4000, Math.max(0, parseInt(dv, 10) || 0)) : p.cgRaw;

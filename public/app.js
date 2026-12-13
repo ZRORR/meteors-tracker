@@ -760,9 +760,9 @@ function setHomeLoadingState(loading, failed = false) {
   if (t) t.textContent = failed ? 'Could not load Clan Hub' : 'Loading';
 }
 function retryClanHomeInfo() { setHomeLoadingState(true, false); loadClanHomeInfo(); }
-async function loadClanHomeInfo() {
+async function loadClanHomeInfo(force = false) {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
-  const urls = [typeof COC_VERIFY_URL === 'string' ? COC_VERIFY_URL : '', base ? `${base}/clanInfo.json` : ''].filter(Boolean);
+  const urls = [typeof COC_VERIFY_URL === 'string' ? (force ? `${COC_VERIFY_URL}?fresh=1` : COC_VERIFY_URL) : '', base ? `${base}/clanInfo.json` : ''].filter(Boolean);
   for (const url of urls) {
     try {
       const r = await fetch(url, { cache: 'no-store' });
@@ -840,12 +840,12 @@ async function onHeaderRefresh() {
   const ico = document.getElementById('refreshIcon');
   if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
     if (ico) ico.classList.add('animate-spin');
-    try { await initClanboardView(true); showToast('Clanboard refreshed'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    try { await initClanboardView(true); loadVerifiedAccounts(); showToast('Clanboard refreshed'); } finally { if (ico) ico.classList.remove('animate-spin'); }
     return;
   }
   if (currentMainView === 'home') {
     if (ico) ico.classList.add('animate-spin');
-    try { await loadClanHomeInfo(); showToast('Refreshed Clan Hub'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    try { await loadClanHomeInfo(true); loadVerifiedAccounts(); showToast('Refreshed Clan Hub'); } finally { if (ico) ico.classList.remove('animate-spin'); }
     return;
   }
   return refreshCurrentSheet(true);
