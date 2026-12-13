@@ -158,6 +158,7 @@ async function syncPushSubscription(showFeedback = false) {
   }
   syncDrawerAccount();
   syncNotifControls();
+  if (document.getElementById('sideDrawer')?.classList.contains('is-open')) syncDrawerThemeMeta(true);
 }
 
 function syncNotifControls(animateCd = false) {
@@ -333,7 +334,14 @@ function setDrawerPage(page) {
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSet);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSet);
 }
+function syncDrawerThemeMeta(open) {
+  const meta = document.getElementById('themeColorMeta');
+  if (!meta) return;
+  if (open) meta.setAttribute('content', isDarkMode() ? '#070709' : '#97979B');
+  else if (typeof updateBrowserThemeColor === 'function') updateBrowserThemeColor(isDarkMode());
+}
 function openSideDrawer() {
+  syncDrawerThemeMeta(true);
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
   clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
@@ -343,6 +351,7 @@ function openSideDrawer() {
 }
 
 function closeSideDrawer() {
+  syncDrawerThemeMeta(false);
   const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
   d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = null;
