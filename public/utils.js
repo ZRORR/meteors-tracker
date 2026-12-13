@@ -945,7 +945,8 @@ function toNum(val) {
   return isNaN(num) ? 0 : num;
 }
 
-function animateNumber(el, target, decimals = 0, duration = 420) {
+function animateNumber(el, target, decimals = 0, duration = 420, formatter = null) {
+  const fmt = typeof formatter === 'function' ? formatter : (v => decimals > 0 ? v.toFixed(decimals) : Math.round(v).toLocaleString());
   if (!el) return;
   if (el._animFrame) {
     cancelAnimationFrame(el._animFrame);
@@ -954,7 +955,7 @@ function animateNumber(el, target, decimals = 0, duration = 420) {
   const startTime = performance.now();
 
   if (Math.abs(target - startVal) < 0.001) {
-    el.textContent = decimals > 0 ? target.toFixed(decimals) : Math.round(target).toLocaleString();
+    el.textContent = fmt(target);
     el.dataset.animVal = String(target);
     return;
   }
@@ -964,14 +965,12 @@ function animateNumber(el, target, decimals = 0, duration = 420) {
     const eased = 1 - Math.pow(1 - progress, 3);
     const current = startVal + (target - startVal) * eased;
 
-    el.textContent = decimals > 0
-      ? current.toFixed(decimals)
-      : Math.round(current).toLocaleString();
+    el.textContent = fmt(current);
 
     if (progress < 1) {
       el._animFrame = requestAnimationFrame(tick);
     } else {
-      el.textContent = decimals > 0 ? target.toFixed(decimals) : Math.round(target).toLocaleString();
+      el.textContent = fmt(target);
       el.dataset.animVal = String(target);
       el._animFrame = null;
     }

@@ -383,7 +383,7 @@ function updatePinnedPlayerCard(animateIn = false) {
   document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
   document.getElementById('pinnedNameText').textContent = found.name;
   document.getElementById('pinnedTagText').textContent = found.tag;
-  document.getElementById('pinnedTotalPts').textContent = `${found.totalPts.toFixed(2)} pts`;
+  animateNumber(document.getElementById('pinnedTotalPts'), found.totalPts, 2, 420, v => `${v.toFixed(2)} pts`);
 
   const gapEl = document.getElementById('pinnedGapText');
   const gapTasksEl = document.getElementById('pinnedGapTasks');
@@ -862,7 +862,7 @@ function updateKPIsAndSpotlight(players) {
   const topWar = [...players].sort(compareByWar)[0];
   if (topWar && topWar.warStars > 0) {
     document.getElementById('kpiTopWarPlayer').textContent = topWar.name;
-    document.getElementById('kpiTopWarVal').textContent = `${topWar.warStars} ★ (${Number(topWar.warPts.toFixed(2))} pts)`;
+    animateNumber(document.getElementById('kpiTopWarVal'), topWar.warStars, 0, 420, v => { const s = Math.round(v), pt = topWar.warStars > 0 ? (s === topWar.warStars ? topWar.warPts : topWar.warPts * (s / topWar.warStars)) : 0; return `${s} ★ (${Number(pt.toFixed(2))} pts)`; });
   } else {
     document.getElementById('kpiTopWarPlayer').textContent = 'Awaiting War';
     document.getElementById('kpiTopWarVal').textContent = '0 ★';
@@ -871,7 +871,7 @@ function updateKPIsAndSpotlight(players) {
   const topRaid = [...players].sort(compareByRaid)[0];
   if (topRaid && topRaid.raidRaw > 0) {
     document.getElementById('kpiTopRaidPlayer').textContent = topRaid.name;
-    document.getElementById('kpiTopRaidVal').textContent = `${topRaid.raidRaw.toLocaleString()} Gold`;
+    animateNumber(document.getElementById('kpiTopRaidVal'), topRaid.raidRaw, 0, 420, v => `${Math.round(v).toLocaleString()} Gold`);
   } else {
     document.getElementById('kpiTopRaidPlayer').textContent = 'Awaiting Raids';
     document.getElementById('kpiTopRaidVal').textContent = '0 Gold';

@@ -116,26 +116,35 @@ function setChartMode(mode) {
   const next = mode === 'estimate' ? 'estimate' : 'actual';
   if (next === (pendingChartMode || getChartMode())) return;
   const seq = ++chartModeSeq; pendingChartMode = next;
-  const getSrc = () => {
-    const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
-    const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
-    return [src, q];
-  };
+  const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
+  const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
   const commit = () => {
     if (seq !== chartModeSeq) return;
     pendingChartMode = null;
     try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
-    if (currentTab !== 'Overview') { const [src, q] = getSrc(); renderActivityChart(src, q, { animate: false, animateScope: true }); }
+    if (currentTab === 'Overview') return;
+    const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, src) : null;
+    const canEst = Boolean(sc?.status !== 'past' && src.some(p => p.totalPts > 0));
+    updateChartModeButtons(canEst);
+    if (next === 'estimate') {
+      const pinned = getPinnedPlayer();
+      const pinnedObj = pinned ? src.find(p => isSamePlayer(p, pinned)) : null;
+      const showPotToggle = Boolean(canEst && pinnedObj && !q);
+      updatePotentialToggleUi(showPotToggle);
+      const estMap = getEstimateMap(src);
+      const active = src.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0);
+      const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, active, estMap) : null;
+      const scVal = pinnedObj ? (estMap.get(`${pinnedObj.tag}|${pinnedObj.name}`)?.[3] || 0) : 0;
+      setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > scVal && !pinnedObj.isAlt), potInfo, scVal);
+    }
   };
   if (currentTab === 'Overview') { commit(); return; }
   if (next === 'actual') {
-    const hadPlan = isPotentialPlanOpen, hadBadge = setPotBadgeVisible(false);
-    const hadToggle = document.getElementById('chartPotentialToggleWrap')?.style.opacity === '1';
-    if (hadToggle) updatePotentialToggleUi(false);
-    if (!retractPotentialBeforeSwitch(220, commit)) setTimeout(commit, (hadPlan || hadBadge || hadToggle) ? 220 : 0);
+    setPotBadgeVisible(false);
+    if (document.getElementById('chartPotentialToggleWrap')?.style.opacity === '1') updatePotentialToggleUi(false);
+    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'actual', onDone: commit });
   } else {
-    const [src, q] = getSrc();
-    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'estimate', onDone: commit });
+    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'estimate', includePotentialInPreview: true, onDone: commit });
   }
 }
 function _cgClock() {
@@ -273,11 +282,90 @@ let chartEnterRaf = null;
 let chartRetractRaf = null;
 let chartScopeRaf = null;
 
+const fluidGridPlugin = {
+  id: 'fluidGrid',
+  beforeDatasetsDraw(chart) {
+    const a = chart._yAnim, ys = chart.scales?.y, ca = chart.chartArea;
+    if (!a || !ys || !ca) return;
+    const n = Math.min(a.fromTicks.length, a.toTicks.length);
+    const out = a.fromTicks.length > a.toTicks.length;
+    const extras = out ? a.fromTicks.slice(n) : a.toTicks.slice(n);
+    if (!extras.length) return;
+    const sp = out ? Math.max(0, 1 - Math.min(1, a.p / 0.72)) : Math.min(1, a.p / 0.85);
+    if (sp <= 0.01) return;
+    const ctx = chart.ctx, base = out ? a.fromMax : a.toMax;
+    const col = a.dark ? `rgba(63,63,70,${(0.55*sp).toFixed(3)})` : `rgba(228,228,231,${(0.7*sp).toFixed(3)})`;
+    const lbl = a.dark ? `rgba(161,161,170,${sp.toFixed(3)})` : `rgba(113,113,122,${sp.toFixed(3)})`;
+    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = lbl; ctx.lineWidth = 1;
+    ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    extras.forEach(val => {
+      const py = ys.getPixelForValue(val * (ys.max / Math.max(1, base)));
+      if (py < ca.top - 2 || py > ca.bottom + 2) return;
+      ctx.beginPath(); ctx.moveTo(ca.left, py); ctx.lineTo(ca.left + (ca.right - ca.left) * sp, py); ctx.stroke();
+      ctx.fillText(String(Math.round(val)), ca.left - 8, py);
+    });
+    ctx.restore();
+  }
+};
+function buildLineShards(chart, dsIdx, ds) {
+  const pts = chart.getDatasetMeta(dsIdx)?.data || [], shards = [];
+  const sampleSeg = (p0, p1) => {
+    const bez = ds.tension > 0 && p0.cp2x !== undefined && p1.cp1x !== undefined;
+    let lx = p0.x, ly = p0.y;
+    for (let k = 1; k <= 7; k++) {
+      const t = k / 7, u = 1 - t;
+      const nx = bez ? (u*u*u*p0.x + 3*u*u*t*p0.cp2x + 3*u*t*t*p1.cp1x + t*t*t*p1.x) : (p0.x + (p1.x - p0.x) * t);
+      const ny = bez ? (u*u*u*p0.y + 3*u*u*t*p0.cp2y + 3*u*t*t*p1.cp1y + t*t*t*p1.y) : (p0.y + (p1.y - p0.y) * t);
+      if (Math.hypot(nx - lx, ny - ly) > 0.6) {
+        shards.push({ x1: lx, y1: ly, x2: nx, y2: ny, vx: (Math.random()-0.5)*52, vy: 18+Math.random()*58, g: 240+Math.random()*140, va: (Math.random()-0.5)*4.8, d: Math.random()*0.12 });
+      }
+      lx = nx; ly = ny;
+    }
+  };
+  for (let i = 0; i < pts.length - 1; i++) sampleSeg(pts[i], pts[i+1]);
+  pts.forEach((pt, i) => {
+    const r = ds._origRadii?.[i] || 0;
+    if (r > 0) shards.push({ dot: true, x1: pt.x, y1: pt.y, r, vx: (Math.random()-0.5)*48, vy: 12+Math.random()*52, g: 240+Math.random()*130, va: 0, d: Math.random()*0.12 });
+  });
+  return shards;
+}
+const scatterExitPlugin = {
+  id: 'scatterExit',
+  afterDatasetsDraw(chart) {
+    const ca = chart.chartArea; if (!ca) return;
+    const ctx = chart.ctx;
+    chart.data.datasets.forEach(ds => {
+      if (!ds.isExiting || !ds._shattered || !ds._shards) return;
+      const p = ds._scatterP || 0, tBase = (ds._scatterDur || 460) / 1000;
+      ctx.save(); ctx.beginPath(); ctx.rect(ca.left - 10, ca.top - 10, ca.width + 20, ca.height + 24); ctx.clip();
+      ctx.lineCap = 'round'; ctx.lineWidth = (ds._origWidth || 1.75) + 0.4;
+      ds._shards.forEach(sh => {
+        const localP = Math.max(0, Math.min(1, (p - sh.d) / (1 - sh.d)));
+        if (localP >= 0.99) return;
+        const ts = localP * tBase, alpha = Math.max(0, 1 - Math.pow(localP, 1.35));
+        const dx = sh.vx * ts, dy = sh.vy * ts + 0.5 * sh.g * ts * ts;
+        ctx.strokeStyle = `rgba(244, 63, 94, ${(0.95 * alpha).toFixed(3)})`;
+        ctx.fillStyle = `rgba(244, 63, 94, ${(0.95 * alpha).toFixed(3)})`;
+        if (sh.dot) {
+          ctx.beginPath(); ctx.arc(sh.x1 + dx, sh.y1 + dy, sh.r, 0, Math.PI * 2); ctx.fill();
+        } else {
+          const mx = (sh.x1 + sh.x2) / 2, my = (sh.y1 + sh.y2) / 2, rot = sh.va * ts;
+          ctx.save(); ctx.translate(mx + dx, my + dy); ctx.rotate(rot);
+          ctx.beginPath(); ctx.moveTo(sh.x1 - mx, sh.y1 - my); ctx.lineTo(sh.x2 - mx, sh.y2 - my); ctx.stroke();
+          ctx.restore();
+        }
+      });
+      ctx.restore();
+    });
+  }
+};
 const segmentRetractPlugin = {
   id: 'segmentRetract',
   beforeDatasetDraw(chart, args) {
     const ds = args.meta?._dataset || chart.data.datasets[args.index];
-    if (!ds || ds._retractP === undefined || ds._retractP === null || ds._retractP >= 0.999) return;
+    if (!ds) return;
+    if (ds._shattered) { chart.ctx.save(); ds._didClip = true; chart.ctx.beginPath(); chart.ctx.rect(0, 0, 0, 0); chart.ctx.clip(); return; }
+    if (ds._retractP === undefined || ds._retractP === null || ds._retractP >= 0.999) return;
     const xScale = chart.scales.x;
     const ca = chart.chartArea;
     if (!xScale || !ca) return;
@@ -549,9 +637,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
   });
 
   // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
-  const showPotToggle = Boolean(isEst && !options.previewMode && pinnedObj && !hasSearch);
-  updatePotentialToggleUi(showPotToggle);
-  const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
+  const showPotToggle = Boolean(isEst && pinnedObj && !hasSearch);
+  if (!options.previewMode) updatePotentialToggleUi(showPotToggle);
+  const potInfo = ((showPotToggle && (!options.previewMode || options.includePotentialInPreview)) && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
   if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
     const potColor = dark ? '#10B981' : '#059669';
     const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
@@ -633,7 +721,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     badge.classList.add('hidden');
   }
 
-  setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt), potInfo, pinnedObj ? getScore(pinnedObj) : 0);
+  if (!options.previewMode) setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt), potInfo, pinnedObj ? getScore(pinnedObj) : 0);
   const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
 
@@ -668,11 +756,11 @@ function renderActivityChart(players, searchQuery, options = {}) {
       .sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
 
     let maxDur = 0;
-    const flashDur = 150, retractDur = 360, enterDur = 380, morphDur = 360;
+    const flashDur = 150, scatterDur = 460, enterDur = 380, morphDur = 360;
 
     exiting.forEach((oldDs, idx) => {
-      const delay = oldDs.isPotential ? 0 : Math.min(idx * 8, 220), fd = oldDs.isPotential ? 0 : flashDur;
-      maxDur = Math.max(maxDur, delay + fd + retractDur);
+      const delay = oldDs.isPotential ? 0 : Math.min(idx * 8, 220), fd = flashDur;
+      maxDur = Math.max(maxDur, delay + fd + scatterDur);
       oldDs.isExiting = true;
       oldDs.isEntering = false;
       oldDs._origRadii = oldDs._origRadii || [...(oldDs.pointRadius || [0, 2.5, 2.5, 2.5])];
@@ -683,7 +771,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
       oldDs._retractP = oldDs._startP;
       oldDs._delay = delay;
       oldDs._flashDur = fd;
-      oldDs._retractDur = retractDur;
+      oldDs._scatterDur = scatterDur; oldDs._shattered = false; oldDs._shards = null; oldDs._scatterP = 0;
       oldDs.pointHoverRadius = 0;
     });
 
@@ -763,10 +851,13 @@ function renderActivityChart(players, searchQuery, options = {}) {
     });
 
     const prevYMax = activityChartInstance.scales?.y?.max || null;
+    const fromTicks = (activityChartInstance.scales?.y?.ticks || []).map(t => Math.round(t.value));
+    activityChartInstance._yAnim = null;
     activityChartInstance.data.datasets = [...persisting, ...freshEntering];
     activityChartInstance.options.scales.y.max = undefined;
     activityChartInstance.update('none');
     const nextYMax = activityChartInstance.scales?.y?.max || prevYMax;
+    const toTicks = (activityChartInstance.scales?.y?.ticks || []).map(t => Math.round(t.value));
     if (avgDs) avgDs.data = [...prevAvgArr];
     morphing.forEach(d => { if (d._fromData) d.data = [...d._fromData]; });
     const avgChg = Boolean(avgDs && prevAvgArr.some((v, i) => Math.abs(v - avgPoints[i]) > 0.001));
@@ -788,6 +879,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
           const yp = Math.min(1, Math.max(0, (elapsed - yDelay) / yDur));
           const ye = 1 - Math.pow(1 - yp, 3);
           activityChartInstance.options.scales.y.max = prevYMax + (nextYMax - prevYMax) * ye;
+          activityChartInstance._yAnim = { fromMax: prevYMax, toMax: nextYMax, fromTicks, toTicks, p: ye, dark: isDarkMode() };
         }
         if (avgDs) {
           const ap = Math.min(1, elapsed / 380);
@@ -818,10 +910,6 @@ function renderActivityChart(players, searchQuery, options = {}) {
             ds.borderColor = ds._origColor;
             ds.backgroundColor = ds._origColor;
             ds.borderWidth = ds._origWidth;
-          } else if (ds.isPotential) {
-            const p = Math.min(1, local / ds._retractDur), eased = 1 - Math.pow(1 - p, 3), g = ds._origRgba;
-            const gf = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * (1 - 0.85 * eased)).toFixed(3)})`;
-            ds.borderColor = gf; ds.backgroundColor = gf; ds._retractP = (ds._startP ?? 1.0) * (1 - eased);
           } else if (local < ds._flashDur) {
             const f = local / ds._flashDur, fe = 1 - Math.pow(1 - f, 2), g = ds._origRgba;
             const flashCol = `rgba(${Math.round(g[0]+(rRgb[0]-g[0])*fe)}, ${Math.round(g[1]+(rRgb[1]-g[1])*fe)}, ${Math.round(g[2]+(rRgb[2]-g[2])*fe)}, ${(g[3]+(0.92-g[3])*fe).toFixed(3)})`;
@@ -830,14 +918,12 @@ function renderActivityChart(players, searchQuery, options = {}) {
             ds.backgroundColor = flashCol;
             ds.borderWidth = ds._origWidth + 0.6 * fe;
           } else {
-            const p = Math.min(1, (local - ds._flashDur) / ds._retractDur);
-            const eased = 1 - Math.pow(1 - p, 3);
-            const ra = (0.92 * (1 - 0.85 * eased)).toFixed(3);
-            const rFade = `rgba(244, 63, 94, ${ra})`;
-            ds.borderColor = rFade;
-            ds.backgroundColor = rFade;
-            ds.borderWidth = ds._origWidth + 0.6;
-            ds._retractP = (ds._startP ?? 1.0) * (1 - eased);
+            if (!ds._shattered) {
+              ds._shattered = true;
+              ds._shards = buildLineShards(activityChartInstance, activityChartInstance.data.datasets.indexOf(ds), ds);
+            }
+            ds._scatterP = Math.min(1, (local - ds._flashDur) / ds._scatterDur);
+            ds._potAlpha = Math.max(0, 1 - ds._scatterP * 1.8);
           }
           applyRetractRadii(ds, ds._retractP);
         });
@@ -876,8 +962,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
               ds.borderWidth = ds._toWidth;
               ds._youOpacity = ds._toYouOp;
             }
-            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha','_fromData','_toData'].forEach(k => delete ds[k]);
+            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha','_fromData','_toData','_shattered','_shards','_scatterP','_scatterDur'].forEach(k => delete ds[k]);
           });
+          activityChartInstance._yAnim = null;
           activityChartInstance.options.scales.y.max = undefined;
           updateChartTheme();
           if (typeof options.onDone === 'function') options.onDone();
@@ -898,7 +985,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
     activityChartInstance = new Chart(ctx, {
       type: 'line',
-      plugins: [segmentRetractPlugin, pinnedYouPlugin],
+      plugins: [fluidGridPlugin, segmentRetractPlugin, scatterExitPlugin, pinnedYouPlugin],
       data: {
         labels: xLabels,
         datasets
@@ -982,11 +1069,16 @@ function renderActivityChart(players, searchQuery, options = {}) {
           },
           y: {
             beginAtZero: true,
-            afterFit: (scale) => { scale.width = Math.max(scale.width, 36); },
+            afterFit: (scale) => { scale.width = Math.max(scale.width, 42); },
+            afterBuildTicks: (axis) => {
+              const a = axis.chart._yAnim; if (!a) return;
+              const n = Math.min(a.fromTicks.length, a.toTicks.length);
+              axis.ticks = Array.from({ length: n }, (_, i) => ({ value: a.fromTicks[i] + (a.toTicks[i] - a.fromTicks[i]) * a.p }));
+            },
             grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
             ticks: {
               precision: 0,
-              callback: (v) => Number.isInteger(v) ? v : null,
+              callback: (v) => activityChartInstance?._yAnim ? Math.round(v) : (Number.isInteger(v) ? v : null),
               font: { size: 11 },
               color: dark ? '#A1A1AA' : '#71717A'
             }
