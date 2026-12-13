@@ -129,7 +129,7 @@ function getPinnedPotential(p, players, estMap) {
   const rTot = effRr > 0 ? Number(Math.min(Math.max(raidA, b.twk * 40), Math.max(estR, raidA + potRRate * effRr)).toFixed(2)) : Math.max(estR, raidA);
   const wcTot = Number((wTot + cgTot).toFixed(2)), allTot = Number((wcTot + rTot).toFixed(2));
   const better = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
-  return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : better + 1 };
+  return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : better + 1, plan: { warA, wTot, tgtW, remWars: b.rw, cgA, cgTot, raidA, rTot, remWknds: effRr, goldPerWknd: effRr > 0 && rTot > raidA ? Math.round(((rTot - raidA) / effRr) * 1250) : 0 } };
 }
 const pinnedYouPlugin = {
   id: 'pinnedYouLabel',
@@ -278,6 +278,27 @@ function dsFadeDuration(ctx) {
   return ds?._fadeDuration ?? ds?._animDuration ?? 420;
 }
 
+let isPotentialPlanOpen = false;
+function setPotentialPlanOpen(o) {
+  isPotentialPlanOpen = Boolean(o);
+  document.getElementById('chartPotentialPlan')?.classList.toggle('is-open', isPotentialPlanOpen);
+  document.getElementById('chartPotentialBadgeChevron')?.classList.toggle('rotate-180', isPotentialPlanOpen);
+  document.getElementById('chartPotentialBadge')?.setAttribute('aria-expanded', isPotentialPlanOpen ? 'true' : 'false');
+}
+function togglePotentialPlan() { setPotentialPlanOpen(!isPotentialPlanOpen); }
+function renderPotentialPlan(potInfo, estTot) {
+  const g = document.getElementById('chartPotentialPlanGrid'), pl = potInfo?.plan;
+  if (!g || !pl) return;
+  document.getElementById('chartPotentialPlanTitle').textContent = `Target for Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+  const diff = Number((potInfo.points[3] - estTot).toFixed(2));
+  document.getElementById('chartPotentialPlanSub').textContent = diff > 0 ? `+${diff.toFixed(2)} vs Est.` : '';
+  const items = [
+    ['Regular Wars', `${pl.wTot} pts`, pl.remWars > 0 && pl.wTot > pl.warA ? `+${pl.wTot - pl.warA} (~${pl.tgtW}/war)` : 'Current pace'],
+    ['Clan Games', `${Number(pl.cgTot.toFixed(2))} pts`, pl.cgTot > pl.cgA ? `${Math.round(pl.cgTot * 100).toLocaleString()} CG` : 'Done'],
+    ['Capital Raids', `${pl.rTot.toFixed(2)} pts`, pl.remWknds > 0 && pl.goldPerWknd > 0 ? `~${pl.goldPerWknd.toLocaleString()}/wknd` : 'Current pace']
+  ];
+  g.innerHTML = items.map(([k, v, u]) => `<div class="rounded-lg bg-white/80 dark:bg-zinc-900/75 px-2 py-1.5"><div class="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">${k}</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${v}</div><div class="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate">${u}</div></div>`).join('');
+}
 function updateChartTheme() {
   if (!activityChartInstance) return;
   const dark = isDarkMode();
@@ -287,8 +308,6 @@ function updateChartTheme() {
     let color;
     if (ds.isMatch) {
       color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
-    } else if (ds.isPotential) {
-      color = dark ? '#10B981' : '#059669';
     } else if (ds.isPotential) {
       color = dark ? '#10B981' : '#059669';
     } else if (ds.isPinned) {
@@ -543,7 +562,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; potBadge.style.overflow = ''; }
     if (showBadge) {
       const wasHidden = potBadge.classList.contains('hidden');
-      potBadge.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+      const pt = document.getElementById('chartPotentialBadgeText'); if (pt) pt.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`; renderPotentialPlan(potInfo, getScore(pinnedObj));
       potBadge.classList.remove('hidden');
       if (wasHidden) {
         potBadge.style.overflow = 'hidden';
@@ -555,7 +574,9 @@ function renderActivityChart(players, searchQuery, options = {}) {
         potBadge._badgeAnim = anim;
         anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.style.overflow = ''; } };
       }
-    } else if (!potBadge.classList.contains('hidden')) {
+    } else {
+      setPotentialPlanOpen(false);
+      if (!potBadge.classList.contains('hidden')) {
       potBadge.style.overflow = 'hidden';
       const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
       const anim = potBadge.animate([
@@ -564,6 +585,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
       ], { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
       potBadge._badgeAnim = anim;
       anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.classList.add('hidden'); potBadge.style.overflow = ''; anim.cancel(); } };
+      }
     }
   }
   const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
