@@ -142,28 +142,17 @@
 
     <section id="homeSection" class="hidden animate-fade-up space-y-4 sm:space-y-5">
       <div id="homeLiveHub" class="hidden space-y-4 sm:space-y-5"></div>
-      <div id="homeEmptyFallback" class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-6 py-10 sm:py-12 text-center shadow-apple flex flex-col items-center justify-center gap-5">
-        <div id="homeLoaderWrap" class="flex items-center justify-center py-1">
-          <svg id="homeSpinnerSvg" class="w-11 h-11 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true">
+      <div id="homeEmptyFallback" class="min-h-[60vh] flex flex-col items-center justify-center text-center gap-3 px-6">
+        <div id="homeLoaderWrap" class="flex items-center justify-center">
+          <svg id="homeSpinnerSvg" class="w-10 h-10 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true">
             <circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle>
             <circle id="homeSpinnerArc" cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="loader-arc"></circle>
           </svg>
         </div>
-        <div class="space-y-2 max-w-sm w-full">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">mEtEorsClashed5 • #88Q2PUGL</span>
-          <h2 id="homeLoadTitle" class="text-lg sm:text-xl font-extrabold tracking-tight text-ink dark:text-zinc-100">Loading Clan Hub...</h2>
-          <p id="homeLoadDesc" class="text-xs sm:text-sm text-muted dark:text-zinc-400">Fetching live war, raid &amp; roster stats.</p>
-          <div id="homeLoadSkeleton" class="pt-2 space-y-2 max-w-xs mx-auto">
-            <div class="h-3 w-full rounded-full skeleton-shimmer"></div>
-            <div class="h-3 w-2/3 mx-auto rounded-full skeleton-shimmer"></div>
-          </div>
-          <div class="pt-2 flex items-center justify-center gap-2">
-            <button id="homeRetryBtn" type="button" onclick="retryClanHomeInfo()" class="hidden px-4 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs sm:text-sm font-semibold text-ink dark:text-zinc-100 active:scale-[0.97] transition-transform">Retry</button>
-            <button type="button" onclick="switchMainView('tracker')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-semibold hover:bg-zinc-800 dark:hover:bg-white active:scale-[0.97] transition-transform shadow-xs">
-              <span>Go to Giveaway Tracker</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
-            </button>
-          </div>
+        <span id="homeLoadTitle" class="text-xs font-semibold text-muted dark:text-zinc-400">Loading</span>
+        <div id="homeFailActions" class="hidden pt-1 flex items-center justify-center gap-2">
+          <button type="button" onclick="retryClanHomeInfo()" class="px-4 py-2 rounded-xl bg-zinc-200/80 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Retry</button>
+          <button type="button" onclick="switchMainView('tracker')" class="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Giveaway Tracker</button>
         </div>
       </div>
     </section>
@@ -480,7 +469,7 @@
   <script src="/playerModal.js?v=8"></script>
   <script src="/standingsCard.js?v=1"></script>
   <script src="/clanboard.js?v=1"></script>
-  <script src="/app.js?v=54"></script>
+  <script src="/app.js?v=55"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

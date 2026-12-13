@@ -743,15 +743,12 @@ async function loadVerifiedAccounts() {
 }
 function setHomeLoadingState(loading, failed = false) {
   const lw = document.getElementById('homeLoaderWrap'), sp = document.getElementById('homeSpinnerSvg'), arc = document.getElementById('homeSpinnerArc');
-  const sk = document.getElementById('homeLoadSkeleton'), rt = document.getElementById('homeRetryBtn');
-  const t = document.getElementById('homeLoadTitle'), d = document.getElementById('homeLoadDesc');
+  const fa = document.getElementById('homeFailActions'), t = document.getElementById('homeLoadTitle');
   if (lw) lw.classList.toggle('hidden', !loading);
   if (sp) sp.classList.toggle('loader-ring', loading);
   if (arc) arc.classList.toggle('loader-arc', loading);
-  if (sk) sk.classList.toggle('hidden', !loading);
-  if (rt) rt.classList.toggle('hidden', !failed);
-  if (t && failed) t.textContent = 'Clan Hub Unavailable'; else if (t && loading) t.textContent = 'Loading Clan Hub...';
-  if (d && failed) d.textContent = 'Could not load live clan data right now.'; else if (d && loading) d.textContent = 'Fetching live war, raid & roster stats.';
+  if (fa) fa.classList.toggle('hidden', !failed);
+  if (t) t.textContent = failed ? 'Could not load Clan Hub' : 'Loading';
 }
 function retryClanHomeInfo() { setHomeLoadingState(true, false); loadClanHomeInfo(); }
 async function loadClanHomeInfo() {
