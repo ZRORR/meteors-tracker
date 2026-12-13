@@ -116,7 +116,8 @@
   </header>
 
   <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:py-6 space-y-4 sm:space-y-5 transition-[max-width] duration-300 ease-out">
-    <div id="trackerControlsRow" class="hidden flex items-center justify-between gap-2">
+    <div id="trackerControlsRow" class="hidden">
+      <div class="flex items-center justify-between gap-2">
       <div id="tabBar" class="inline-flex p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 overflow-x-auto no-scrollbar max-w-full" role="tablist">
         <button type="button" onclick="switchTab('Overview')" data-tab="Overview" class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-transform duration-150 active:scale-[0.97] whitespace-nowrap">Overview</button>
       </div>
@@ -128,6 +129,7 @@
         </svg>
         <span id="archiveBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
+      </div>
     </div>
 
     <div id="demoNoticeBanner" class="hidden rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-line dark:border-zinc-800 px-4 py-3 flex items-start sm:items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 animate-fade-up">
