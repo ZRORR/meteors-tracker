@@ -384,6 +384,8 @@ function updatePinnedPlayerCard(animateIn = false) {
   }
   const _lk = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
   ['pinnedUnpinMobile','pinnedUnpinDesktop'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = _lk ? 'none' : ''; });
+  const _lbl = document.getElementById('pinnedCardLabel');
+  if (_lbl) _lbl.textContent = _lk ? 'My CoC Account' : '★ My Pinned Account';
   document.getElementById('pinnedVerifiedIcon')?.classList.toggle('hidden', !_lk);
   document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
   document.getElementById('pinnedNameText').textContent = found.name;
