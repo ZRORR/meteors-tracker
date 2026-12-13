@@ -619,7 +619,7 @@ function openPendingUrlPlayer() {
 }
 
 var currentMainView = 'tracker';
-function switchMainView(view) {
+function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
   const isHome = currentMainView === 'home';
   document.getElementById('homeSection')?.classList.toggle('hidden', !isHome);
@@ -628,23 +628,24 @@ function switchMainView(view) {
     document.getElementById('overviewSection')?.classList.add('hidden');
     document.getElementById('leaderboardSection')?.classList.add('hidden');
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
+    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', replace: Boolean(opts.replaceHistory) });
     replaySectionAnimation(document.getElementById('homeSection'));
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
   } else {
-    switchTab(currentTab || getDefaultMonth());
+    switchTab(currentTab || getDefaultMonth(), opts);
   }
 }
-async function switchTab(tabName) {
+async function switchTab(tabName, opts = {}) {
   currentMainView = 'tracker';
   document.getElementById('homeSection')?.classList.add('hidden');
   document.getElementById('trackerControlsRow')?.classList.remove('hidden');
   const prevTab = currentTab;
   currentTab = tabName;
   updateActiveTabStyles();
-  if (!pendingUrlPlayer && typeof updateUrlMonth === 'function') {
-    updateUrlMonth(tabName);
+  if (!pendingUrlPlayer && !opts.skipHistory && typeof updateUrlMonth === 'function') {
+    updateUrlMonth(tabName, { view: 'tracker', replace: Boolean(opts.replaceHistory) });
   }
 
   const overviewSection = document.getElementById('overviewSection');
@@ -946,8 +947,8 @@ window.addEventListener('online', () => {
 window.addEventListener('DOMContentLoaded', async () => {
   restoreFilterPrefsToUI();
 
-  const urlState = typeof getUrlParamsState === 'function' ? getUrlParamsState() : { month: '', player: '' };
-  pendingUrlPlayer = urlState.player || '';
+  const route = typeof getRouteState === 'function' ? getRouteState() : { view: 'home', monthSlug: '', player: '' };
+  pendingUrlPlayer = route.player || '';
   if (!navigator.onLine) {
     hasConnectionError = true;
     syncOfflineBanner();
@@ -971,19 +972,26 @@ window.addEventListener('DOMContentLoaded', async () => {
     console.warn('Could not preload Overview months:', e);
   }
 
-  let initialTab = getDefaultMonth();
-  if (urlState.month) {
-    if (urlState.month.toLowerCase() === 'overview') {
-      initialTab = 'Overview';
-    } else {
-      const matchedMonth = trackedMonths.find(m => m.toLowerCase() === urlState.month.toLowerCase());
-      if (matchedMonth) {
-        initialTab = matchedMonth;
-      }
-    }
+  const resolveTab = (slug) => {
+    if (!slug) return getDefaultMonth();
+    if (slug === 'overview') return 'Overview';
+    return trackedMonths.find(m => toMonthSlug(m) === slug) || getDefaultMonth();
+  };
+  currentTab = resolveTab(route.monthSlug);
+  if (route.view === 'tracker') {
+    switchTab(currentTab, { replaceHistory: true });
+  } else {
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setSyncStatus('live', 'Live Sheet Synced');
+    document.getElementById('mobileSyncText').textContent = 'Live Sheet Synced';
+    document.getElementById('lastUpdatedLabel').textContent = `Synced ${nowStr}`;
+    switchMainView('home', { replaceHistory: true });
   }
-
-  switchTab(initialTab);
+  window.addEventListener('popstate', () => {
+    const r = getRouteState();
+    if (r.view === 'home') switchMainView('home', { skipHistory: true });
+    else switchTab(resolveTab(r.monthSlug), { skipHistory: true });
+  });
 
   setInterval(() => {
     if (currentTab && currentTab !== 'Overview') {

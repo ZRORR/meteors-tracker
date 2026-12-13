@@ -385,9 +385,8 @@
               <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white">#88Q2PUGL • Copy</button>
             </div>
             <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
-              <button type="button" onclick="setDrawerPage('main')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                <span>Back</span>
+              <button type="button" onclick="setDrawerPage('main')" aria-label="Back" class="w-7 h-7 -ml-1 flex items-center justify-center text-ink dark:text-zinc-100 active:scale-90 transition-transform">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
               <span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Settings</span>
             </div>

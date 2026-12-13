@@ -704,33 +704,40 @@ function getUrlParamsState() {
   }
 }
 
-function updateUrlMonth(monthName) {
+function toMonthSlug(tab) {
+  return String(tab || 'Overview').trim().toLowerCase().replace(/\s+/g, '-');
+}
+function getRouteState() {
+  const u = getUrlParamsState();
+  const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  let view = 'home', monthSlug = '';
+  if (parts[0] === 'giveaway-tracker') {
+    view = 'tracker';
+    monthSlug = (parts[1] || '').toLowerCase();
+  } else if (u.month || u.player) {
+    view = 'tracker';
+    monthSlug = u.month.toLowerCase().replace(/\s+/g, '-');
+  }
+  return { view, monthSlug, player: u.player };
+}
+function updateUrlMonth(monthName, opts = {}) {
   try {
-    const url = new URL(window.location.href);
-    if (monthName && monthName !== 'Overview') {
-      url.searchParams.set('month', monthName);
-    } else {
-      url.searchParams.delete('month');
-    }
-    url.searchParams.delete('player');
-    window.history.replaceState({}, '', url.pathname + url.search);
+    const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
+    const path = view === 'home' ? '/home' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`;
+    if (window.location.pathname + window.location.search === path) return;
+    if (opts.replace) window.history.replaceState({ view, tab: monthName }, '', path);
+    else window.history.pushState({ view, tab: monthName }, '', path);
   } catch (e) {}
 }
-
 function buildPlayerShareUrl(monthName, player) {
-  const url = new URL(SITE_URL);
-  if (monthName && monthName !== 'Overview') {
-    url.searchParams.set('month', monthName);
-  }
+  const base = SITE_URL.replace(/\/+$/, '');
+  const url = new URL(`${base}/giveaway-tracker/${toMonthSlug(monthName)}`);
   if (player) {
     const identifier = player.tag && player.tag !== '#—' ? player.tag : player.name;
-    if (identifier) {
-      url.searchParams.set('player', identifier);
-    }
+    if (identifier) url.searchParams.set('player', identifier);
   }
   return url.toString();
 }
-
 function isSplitViewEnabled() {
   try {
     const saved = localStorage.getItem(SPLIT_STORAGE_KEY);

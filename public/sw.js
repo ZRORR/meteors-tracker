@@ -15,17 +15,17 @@ try {
     const d = payload.data || payload.notification || {};
     return self.registration.showNotification(d.title || 'mEtEorsClashed5', {
       body: d.body || 'New activity update!',
-      icon: './icon-192.png?v=2',
-      badge: './icon-192.png?v=2',
+      icon: '/icon-192.png?v=2',
+      badge: '/icon-192.png?v=2',
       tag: d.tag || 'meteors-alert',
-      data: { url: d.url || './' }
+      data: { url: d.url || '/' }
     });
   });
 } catch (e) {}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || './';
+  const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
