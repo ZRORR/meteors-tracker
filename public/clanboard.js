@@ -45,6 +45,7 @@ async function initClanboardView(force = false) {
   }
   renderClanboard();
 }
+const cbPrevNums = new Map();
 let prevCbTab = clanboardTab;
 function setClanboardTab(t) {
   prevCbTab = clanboardTab; clanboardTab = t; clanboardFilter = 'all';
