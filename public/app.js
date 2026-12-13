@@ -619,6 +619,7 @@ function openPendingUrlPlayer() {
 }
 
 async function switchTab(tabName) {
+  const prevTab = currentTab;
   currentTab = tabName;
   updateActiveTabStyles();
   if (!pendingUrlPlayer && typeof updateUrlMonth === 'function') {
@@ -635,7 +636,7 @@ async function switchTab(tabName) {
   } else {
     overviewSection.classList.add('hidden');
     leaderboardSection.classList.remove('hidden');
-    replaySectionAnimation(leaderboardSection);
+    if (prevTab === 'Overview') replaySectionAnimation(leaderboardSection);
     document.getElementById('spotlightMonthPill').textContent = tabName;
     updateCountdownPill(tabName);
   }
