@@ -618,7 +618,28 @@ function openPendingUrlPlayer() {
   openPlayerModal(matched, eligibleRank);
 }
 
+var currentMainView = 'tracker';
+function switchMainView(view) {
+  currentMainView = view === 'home' ? 'home' : 'tracker';
+  const isHome = currentMainView === 'home';
+  document.getElementById('homeSection')?.classList.toggle('hidden', !isHome);
+  document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome);
+  if (isHome) {
+    document.getElementById('overviewSection')?.classList.add('hidden');
+    document.getElementById('leaderboardSection')?.classList.add('hidden');
+    document.getElementById('demoNoticeBanner')?.classList.add('hidden');
+    replaySectionAnimation(document.getElementById('homeSection'));
+    if (typeof applySplitView === 'function') applySplitView(false);
+    if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
+    if (typeof syncDrawerControls === 'function') syncDrawerControls();
+  } else {
+    switchTab(currentTab || getDefaultMonth());
+  }
+}
 async function switchTab(tabName) {
+  currentMainView = 'tracker';
+  document.getElementById('homeSection')?.classList.add('hidden');
+  document.getElementById('trackerControlsRow')?.classList.remove('hidden');
   const prevTab = currentTab;
   currentTab = tabName;
   updateActiveTabStyles();

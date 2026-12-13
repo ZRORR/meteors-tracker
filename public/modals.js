@@ -380,37 +380,75 @@
         <div class="drawer-backdrop fixed inset-0 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
         <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-            <div class="min-w-0">
-                <div class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Meteors Pass</div>
-                <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white">#88Q2PUGL • Copy</button>
-              </div>
-            <button type="button" onclick="closeSideDrawer()" aria-label="Close menu" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm active:scale-90">✕</button>
+            <div id="drawerMainHeader" class="min-w-0">
+              <div class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Meteors Pass</div>
+              <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white">#88Q2PUGL • Copy</button>
+            </div>
+            <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
+              <button type="button" onclick="setDrawerPage('main')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                <span>Back</span>
+              </button>
+              <span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Settings</span>
+            </div>
+            <button type="button" onclick="closeSideDrawer()" aria-label="Close menu" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0 active:scale-90">✕</button>
           </div>
 
-          <div class="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
-            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span id="drawerSyncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-                <div class="min-w-0">
-                  <div id="mobileSyncText" class="font-semibold text-ink dark:text-zinc-100 truncate">Syncing sheet...</div>
-                  <div id="lastUpdatedLabel" class="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">Checking Google Sheet</div>
+          <div class="flex-1 overflow-hidden relative">
+            <div id="drawerTrack" class="flex w-[200%] h-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
+                <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="drawerSyncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                    <div class="min-w-0">
+                      <div id="mobileSyncText" class="font-semibold text-ink dark:text-zinc-100 truncate">Syncing sheet...</div>
+                      <div id="lastUpdatedLabel" class="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">Checking Google Sheet</div>
+                    </div>
+                  </div>
+                  <button type="button" onclick="refreshCurrentSheet(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 active:scale-95">Sync</button>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Menu</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
+                    <button id="drawerNavHome" type="button" onclick="switchMainView('home'); closeSideDrawer();" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                      <span class="flex items-center gap-2.5"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" /></svg><span>Home</span></span>
+                      <span id="drawerNavHomeDot" class="hidden w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100"></span>
+                    </button>
+                    <button id="drawerNavTracker" type="button" onclick="switchMainView('tracker'); closeSideDrawer();" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                      <span class="flex items-center gap-2.5"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12v8a1 1 0 01-1 1H5a1 1 0 01-1-1v-8m16 0H4m16 0h1a1 1 0 001-1V9a1 1 0 00-1-1h-5.5M4 12H3a1 1 0 01-1-1V9a1 1 0 011-1h5.5M12 21V8m0 0c-1.5-2.5-4.5-3-5.5-1.5S7 9 9 9h3zm0 0c1.5-2.5 4.5-3 5.5-1.5S17 9 15 9h-3z" /></svg><span>Giveaway Tracker</span></span>
+                      <span id="drawerNavTrackerDot" class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100"></span>
+                    </button>
+                    <button type="button" onclick="setDrawerPage('settings')" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                      <span class="flex items-center gap-2.5"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><circle cx="12" cy="12" r="3" /></svg><span>Settings</span></span>
+                      <span class="flex items-center gap-2"><span id="notifStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Off</span><span class="text-zinc-400">›</span></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Tools &amp; Info</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
+                    <button id="drawerStandingsBtn" type="button" onclick="closeSideDrawer(); setTimeout(openStandingsCardModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Standings PNG Card</span><span class="text-zinc-400">›</span></button>
+                    <button type="button" onclick="closeSideDrawer(); setTimeout(openRulesModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Rules &amp; Formulas</span><span class="text-zinc-400">›</span></button>
+                    <button type="button" onclick="closeSideDrawer(); setTimeout(openArchiveModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Season Archive</span><span class="text-zinc-400">›</span></button>
+                    <a href="https://docs.google.com/spreadsheets/d/1wGDqr7uU9iHdJ6wxHOqm9Dud6UtLA1l4SPd8Bfpnvq0/edit" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Open Google Sheet</span><span class="text-zinc-400">↗</span></a>
+                    <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Join Discord</span><span class="text-zinc-400">↗</span></a>
+                    <button type="button" onclick="closeSideDrawer(); setTimeout(() => openModalEl('privacyModal'), 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Privacy &amp; Info</span><span class="text-zinc-400">›</span></button>
+                  </div>
                 </div>
               </div>
-              <button type="button" onclick="refreshCurrentSheet(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 active:scale-95">Sync</button>
-            </div>
 
-            <div class="space-y-2">
-              <div class="flex items-center justify-between px-1">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</span>
-                <span id="notifStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Off</span>
-              </div>
-              <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
-                <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-                  <div><div class="font-bold text-ink dark:text-zinc-100">Push Alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Checks every 30m</div></div>
-                  <input id="notifMasterToggle" type="checkbox" onchange="onNotifMasterToggle(this.checked)" class="sr-only peer" />
-                  <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
-                </label>
-                <div id="notifSubGroup" class="divide-y divide-line/60 dark:divide-zinc-700/60 transition-opacity">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
+                <div class="space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
+                    <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                      <div><div class="font-bold text-ink dark:text-zinc-100">Push Alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Checks every 30m</div></div>
+                      <input id="notifMasterToggle" type="checkbox" onchange="onNotifMasterToggle(this.checked)" class="sr-only peer" />
+                      <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
+                    </label>
+                    <div id="notifSubGroup" class="divide-y divide-line/60 dark:divide-zinc-700/60 transition-opacity">
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Reached 1st Place (Pinned)</span><input type="checkbox" data-notif-key="pinnedFirst" onchange="onNotifSubChange('pinnedFirst', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Rank Ascended (Pinned)</span><input type="checkbox" data-notif-key="pinnedRise" onchange="onNotifSubChange('pinnedRise', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Dropped Rank (Pinned)</span><input type="checkbox" data-notif-key="pinnedDrop" onchange="onNotifSubChange('pinnedDrop', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
@@ -419,49 +457,39 @@
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Clan Games Starting Soon</span><input type="checkbox" data-notif-key="cgSoon" onchange="onNotifSubChange('cgSoon', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Clan Games Has Started</span><input type="checkbox" data-notif-key="cgStarted" onchange="onNotifSubChange('cgStarted', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
 <label class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"><span class="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">Final Day Reminder</span><input type="checkbox" data-notif-key="finalDay" onchange="onNotifSubChange('finalDay', this.checked)" class="sr-only peer" /><div class="w-8 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-3.5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-3.5 after:w-3.5 after:transition-transform after:duration-200 relative shrink-0" style="height:1.125rem;"></div></label>
+                
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <div class="space-y-2">
-              <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Settings</div>
-              <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
-                <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-                  <span class="font-bold text-ink dark:text-zinc-100">Dark Mode</span>
-                  <input id="drawerThemeToggle" type="checkbox" onchange="toggleTheme(document.getElementById('drawerThemeSwitchWrap'))" class="sr-only peer" />
-                  <div id="drawerThemeSwitchWrap" class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
-                </label>
-                <button id="drawerResetFiltersBtn" type="button" onclick="resetFilters(); closeSideDrawer(); showToast('Filters reset');" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-b-2xl">
-                  <span>Reset Search &amp; Filters</span><span class="text-zinc-400">↺</span>
-                </button>
-              </div>
-            </div>
+                <div class="space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Preferences</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
+                    <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                      <span class="font-bold text-ink dark:text-zinc-100">Dark Mode</span>
+                      <input id="drawerThemeToggle" type="checkbox" onchange="toggleTheme(document.getElementById('drawerThemeSwitchWrap'))" class="sr-only peer" />
+                      <div id="drawerThemeSwitchWrap" class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
+                    </label>
+                    <button id="drawerResetFiltersBtn" type="button" onclick="resetFilters(); closeSideDrawer(); showToast('Filters reset');" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-b-2xl">
+                      <span>Reset Search &amp; Filters</span><span class="text-zinc-400">↺</span>
+                    </button>
+                  </div>
+                </div>
 
-            <div id="drawerLayoutSection" class="hidden lg:block space-y-2">
-              <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Desktop Layout</div>
-              <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
-                <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-                  <span class="font-bold text-ink dark:text-zinc-100">Split View</span>
-                  <input id="drawerSplitToggle" type="checkbox" onchange="toggleSplitView()" class="sr-only peer" />
-                  <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
-                </label>
-                <label id="drawerGridRow" class="p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-opacity">
-                  <span class="font-medium text-zinc-700 dark:text-zinc-200">3-Column Grid View</span>
-                  <input id="drawerGridToggle" type="checkbox" onchange="toggleBoardMode()" class="sr-only peer" />
-                  <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
-                </label>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Tools &amp; Info</div>
-              <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
-                <button id="drawerStandingsBtn" type="button" onclick="closeSideDrawer(); setTimeout(openStandingsCardModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Standings PNG Card</span><span class="text-zinc-400">›</span></button>
-                <button type="button" onclick="closeSideDrawer(); setTimeout(openRulesModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Rules &amp; Formulas</span><span class="text-zinc-400">›</span></button>
-                <button type="button" onclick="closeSideDrawer(); setTimeout(openArchiveModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Season Archive</span><span class="text-zinc-400">›</span></button>
-                <a href="https://docs.google.com/spreadsheets/d/1wGDqr7uU9iHdJ6wxHOqm9Dud6UtLA1l4SPd8Bfpnvq0/edit" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Open Google Sheet</span><span class="text-zinc-400">↗</span></a>
-                <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Join Discord</span><span class="text-zinc-400">↗</span></a>
-                <button type="button" onclick="closeSideDrawer(); setTimeout(() => openModalEl('privacyModal'), 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Privacy &amp; Info</span><span class="text-zinc-400">›</span></button>
+                <div id="drawerLayoutSection" class="hidden lg:block space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Desktop Layout</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
+                    <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+                      <span class="font-bold text-ink dark:text-zinc-100">Split View</span>
+                      <input id="drawerSplitToggle" type="checkbox" onchange="toggleSplitView()" class="sr-only peer" />
+                      <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
+                    </label>
+                    <label id="drawerGridRow" class="p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-opacity">
+                      <span class="font-medium text-zinc-700 dark:text-zinc-200">3-Column Grid View</span>
+                      <input id="drawerGridToggle" type="checkbox" onchange="toggleBoardMode()" class="sr-only peer" />
+                      <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
+                    </label>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -471,7 +499,6 @@
           </div>
         </aside>
       </div>
-
     `;
   }
 })();

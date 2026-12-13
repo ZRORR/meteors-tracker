@@ -215,7 +215,15 @@ function syncDrawerControls() {
   const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');
   const gr = document.getElementById('drawerGridRow'), ls = document.getElementById('drawerLayoutSection');
   const sb = document.getElementById('drawerStandingsBtn'), rb = document.getElementById('drawerResetFiltersBtn');
-  const isOv = currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
+  const isHome = typeof currentMainView !== 'undefined' && currentMainView === 'home';
+  const isOv = isHome || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
+  const nh = document.getElementById('drawerNavHome'), nt = document.getElementById('drawerNavTracker');
+  if (nh) nh.classList.toggle('text-blue-600', isHome);
+  if (nh) nh.classList.toggle('dark:text-zinc-100', isHome);
+  if (nt) nt.classList.toggle('text-blue-600', !isHome);
+  if (nt) nt.classList.toggle('dark:text-zinc-100', !isHome);
+  document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
+  document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', isHome);
   if (t) t.checked = isDarkMode(); if (s) s.checked = splitOn;
   if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
   if (gr) gr.classList.toggle('opacity-45', !splitOn);
@@ -224,7 +232,15 @@ function syncDrawerControls() {
   syncNotifControls();
 }
 
+function setDrawerPage(page) {
+  const isSet = page === 'settings';
+  const tr = document.getElementById('drawerTrack');
+  if (tr) tr.style.transform = isSet ? 'translateX(-50%)' : 'translateX(0%)';
+  document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSet);
+  document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSet);
+}
 function openSideDrawer() {
+  setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
   clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
   document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
