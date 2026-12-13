@@ -158,7 +158,6 @@ async function syncPushSubscription(showFeedback = false) {
   }
   syncDrawerAccount();
   syncNotifControls();
-  if (document.getElementById('sideDrawer')?.classList.contains('is-open')) syncDrawerThemeMeta(true);
 }
 
 function syncNotifControls(animateCd = false) {
@@ -230,13 +229,12 @@ function syncDrawerAccount() {
   if (pin) {
     document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked());
     const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
-    const _v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
-    const _th = m?.th || _v?.th || 0;
+    const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+    const xp = m?.xp || m?.expLevel || v?.xp || v?.expLevel || 0;
     document.getElementById('drawerAcctName').textContent = pin.name || pin.tag;
-    document.getElementById('drawerAcctTag').textContent = (pin.tag || '#—') + (_th ? ` • TH${_th}` : '');
-    const found = (typeof currentRows !== 'undefined' ? currentRows : []).find(r => isSamePlayer(r, pin));
-    const elig = found && !found.isAlt ? [...currentRows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => isSamePlayer(r, found)) + 1 : 0;
-    document.getElementById('drawerAcctBadge').textContent = found?.isAlt ? 'Alt' : (elig > 0 ? `#${elig}` : (m?.th ? `TH${m.th}` : 'CoC'));
+    document.getElementById('drawerAcctTag').textContent = pin.tag || '#—';
+    const b = document.getElementById('drawerAcctBadge');
+    if (b) { b.textContent = xp > 0 ? String(xp) : 'CoC'; b.title = xp > 0 ? `XP Level ${xp}` : ''; }
   }
 }
 function toggleDrawerSignupForm(force) {
@@ -278,7 +276,7 @@ async function submitDrawerCocSignup(e) {
     const data = await res.json();
     if (!res.ok || !data.ok) { showErr(data.error || 'Invalid Player Tag or API Token'); return; }
     const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
-    const acc = { tag: found ? found.tag : data.tag, name: found ? found.name : data.name };
+    const acc = { tag: found ? found.tag : data.tag, name: found ? found.name : data.name, xp: data.expLevel || data.xp || found?.xp || 0 };
     localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: Date.now() }));
     if (window.verifiedTagsSet) window.verifiedTagsSet.add(acc.tag.toUpperCase());
     const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
@@ -309,6 +307,7 @@ function signOutCocAccount() {
   if (typeof showToast === 'function') showToast('Signed out');
 }
 function syncDrawerControls() {
+  syncDrawerAccount();
   const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');
   const gr = document.getElementById('drawerGridRow'), ls = document.getElementById('drawerLayoutSection');
   const sb = document.getElementById('drawerStandingsBtn'), rb = document.getElementById('drawerResetFiltersBtn');
@@ -336,14 +335,7 @@ function setDrawerPage(page) {
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSet);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSet);
 }
-function syncDrawerThemeMeta(open) {
-  const meta = document.getElementById('themeColorMeta');
-  if (!meta) return;
-  if (open) meta.setAttribute('content', isDarkMode() ? '#070709' : '#97979B');
-  else if (typeof updateBrowserThemeColor === 'function') updateBrowserThemeColor(isDarkMode());
-}
 function openSideDrawer() {
-  syncDrawerThemeMeta(true);
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
   clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
@@ -353,7 +345,6 @@ function openSideDrawer() {
 }
 
 function closeSideDrawer() {
-  syncDrawerThemeMeta(false);
   const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
   d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = null;

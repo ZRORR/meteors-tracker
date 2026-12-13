@@ -409,7 +409,7 @@
 
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">CoC Account</div>
-                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2.5">
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5">
                     <div id="drawerAcctSignedOut" class="space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Link CoC Account</div><div class="text-[11px] text-muted dark:text-zinc-400">Player tag only</div></div>
