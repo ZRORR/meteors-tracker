@@ -344,7 +344,7 @@ function syncDrawerControls() {
   if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
   if (gr) gr.classList.toggle('opacity-45', !splitOn);
   if (ls) ls.className = isOv ? 'hidden' : 'hidden lg:block space-y-2';
-  if (sb) sb.classList.toggle('hidden', isOv); if (rb) rb.classList.toggle('hidden', isOv);
+  if (sb) { sb.classList.toggle('hidden', isOv); sb.hidden = isOv; } if (rb) { rb.classList.toggle('hidden', isOv); rb.hidden = isOv; }
   syncNotifControls();
 }
 
