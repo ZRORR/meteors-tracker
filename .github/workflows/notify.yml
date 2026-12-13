@@ -15,4 +15,5 @@ jobs:
       - run: pip install google-auth requests
       - env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COC_API_TOKEN: ${{ secrets.COC_API_TOKEN }}
         run: python scripts/notify.py

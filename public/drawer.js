@@ -156,6 +156,7 @@ async function syncPushSubscription(showFeedback = false) {
   } catch (err) {
     if (showFeedback && typeof showToast === 'function') showToast('Could not enable alerts on this browser');
   }
+  syncDrawerAccount();
   syncNotifControls();
 }
 
@@ -211,6 +212,70 @@ function onNotifSubChange(key, checked) {
   const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncNotifCountdowns(true); syncPushSubscription(false);
 }
 
+function _cocRosterPool() {
+  const map = new Map();
+  (window.clanInfoCache?.memberList || []).forEach(m => map.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name, th: m.th }));
+  (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => {
+    const k = r.tag.toUpperCase(), prev = map.get(k) || {};
+    map.set(k, { ...prev, tag: r.tag, name: r.name });
+  });
+  return Array.from(map.values());
+}
+function syncDrawerAccount() {
+  const pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+  const outEl = document.getElementById('drawerAcctSignedOut'), inEl = document.getElementById('drawerAcctSignedIn');
+  if (!outEl || !inEl) return;
+  outEl.classList.toggle('hidden', Boolean(pin)); inEl.classList.toggle('hidden', !pin);
+  if (pin) {
+    const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
+    document.getElementById('drawerAcctName').textContent = pin.name || pin.tag;
+    document.getElementById('drawerAcctTag').textContent = (pin.tag || '#—') + (m?.th ? ` • TH${m.th}` : '');
+    const found = (typeof currentRows !== 'undefined' ? currentRows : []).find(r => isSamePlayer(r, pin));
+    const elig = found && !found.isAlt ? [...currentRows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => isSamePlayer(r, found)) + 1 : 0;
+    document.getElementById('drawerAcctBadge').textContent = found?.isAlt ? 'Alt' : (elig > 0 ? `#${elig}` : (m?.th ? `TH${m.th}` : 'CoC'));
+  }
+}
+function toggleDrawerSignupForm(force) {
+  const f = document.getElementById('drawerAcctForm'), b = document.getElementById('drawerAcctToggleBtn');
+  if (!f) return;
+  const show = typeof force === 'boolean' ? force : f.classList.contains('hidden');
+  f.classList.toggle('hidden', !show);
+  if (b) b.textContent = show ? 'Cancel' : 'Sign Up';
+  if (show) setTimeout(() => document.getElementById('drawerCocInput')?.focus(), 50);
+}
+function onDrawerCocInput(val) {
+  const box = document.getElementById('drawerCocSuggestions'), q = String(val || '').trim().toLowerCase();
+  if (!box || !q) { if (box) { box.classList.add('hidden'); box.innerHTML = ''; } return; }
+  const matches = _cocRosterPool().filter(p => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)).slice(0, 4);
+  if (!matches.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = matches.map(p => `<button type="button" onclick="linkCocAccount('${escapeHtml(p.tag)}', '${escapeHtml(p.name)}')" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between text-left text-[11px]"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}${p.th ? ` <span class="text-zinc-400">TH${p.th}</span>` : ''}</span><span class="font-mono text-zinc-400 ml-2 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('');
+}
+function linkCocAccount(tag, name) {
+  const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4) { if (typeof showToast === 'function') showToast('Enter a valid #PlayerTag'); return; }
+  const found = _cocRosterPool().find(p => p.tag.toUpperCase() === norm);
+  const acc = { tag: found ? found.tag : norm, name: found ? found.name : (name || norm) };
+  try { localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(acc)); } catch (e) {}
+  toggleDrawerSignupForm(false);
+  const inp = document.getElementById('drawerCocInput'); if (inp) inp.value = '';
+  document.getElementById('drawerCocSuggestions')?.classList.add('hidden');
+  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  syncDrawerControls(); syncPushSubscription(false);
+  if (typeof showToast === 'function') showToast(`Linked ${acc.name}`);
+}
+function submitDrawerCocSignup(e) {
+  e.preventDefault();
+  const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
+  if (!raw) return;
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  linkCocAccount(exact ? exact.tag : raw, exact ? exact.name : '');
+}
+function signOutCocAccount() {
+  if (typeof unpinPlayer === 'function') unpinPlayer();
+  else { try { localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {} syncDrawerControls(); }
+}
 function syncDrawerControls() {
   const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');
   const gr = document.getElementById('drawerGridRow'), ls = document.getElementById('drawerLayoutSection');

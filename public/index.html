@@ -140,7 +140,9 @@
       <button type="button" onclick="document.getElementById('demoNoticeBanner').classList.add('hidden')" class="text-zinc-600 dark:text-zinc-300 hover:text-ink dark:hover:text-white font-semibold shrink-0 active:scale-95 transition-transform duration-150">Dismiss</button>
     </div>
 
-    <section id="homeSection" class="hidden animate-fade-up"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-6 py-10 sm:py-12 text-center shadow-apple flex flex-col items-center justify-between gap-6">
+    <section id="homeSection" class="hidden animate-fade-up space-y-4 sm:space-y-5">
+      <div id="homeLiveHub" class="hidden space-y-4 sm:space-y-5"></div>
+      <div id="homeEmptyFallback" class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-6 py-10 sm:py-12 text-center shadow-apple flex flex-col items-center justify-between gap-6">
       <div class="space-y-3 max-w-sm">
         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">mEtEorsClashed5 • #88Q2PUGL</span>
         <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100">Clan Hub Coming Soon</h2>
@@ -158,7 +160,8 @@
         </svg>
         <span class="text-[11px] font-medium">Empty</span>
       </div>
-    </div></section>
+    </div>
+    </section>
 
     <section id="overviewSection" class="hidden space-y-6 animate-fade-up"></section>
 
@@ -459,17 +462,17 @@
 
   <div id="modalsContainer"></div>
 
-  <script src="/modals.js?v=34"></script>
+  <script src="/modals.js?v=35"></script>
   <script src="/utils.js?v=32"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
-  <script src="/drawer.js?v=11"></script>
+  <script src="/drawer.js?v=12"></script>
   <script src="/sheets.js?v=12"></script>
   <script src="/chart.js?v=65"></script>
   <script src="/leaderboard.js?v=4"></script>
   <script src="/playerModal.js?v=7"></script>
   <script src="/standingsCard.js?v=1"></script>
-  <script src="/app.js?v=44"></script>
+  <script src="/app.js?v=46"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

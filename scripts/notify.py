@@ -88,11 +88,55 @@ def send_push(access_token, fcm_token, title, body, tag, url="./"):
         return "DEAD"
     return "OK" if r.ok else f"ERR:{r.status_code}"
 
+def coc_get(path, coc_tok):
+    r = requests.get(f"https://cocproxy.royaleapi.dev/v1{path}", headers={"Authorization": f"Bearer {coc_tok}"}, timeout=15)
+    if r.status_code in (403, 404): return None
+    r.raise_for_status()
+    return r.json()
+
+def sync_clan_info(tok):
+    coc_tok = os.environ.get("COC_API_TOKEN", "").strip()
+    if not coc_tok: return
+    clan = coc_get("/clans/%2388Q2PUGL", coc_tok)
+    if not clan: return
+    war = coc_get("/clans/%2388Q2PUGL/currentwar", coc_tok) or {}
+    raids = (coc_get("/clans/%2388Q2PUGL/capitalraidseasons?limit=1", coc_tok) or {}).get("items") or []
+    r0 = raids[0] if raids else {}
+    iso = lambda t: re.sub(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2}).*", r"\1-\2-\3T\4:\5:\6Z", str(t or ""))
+    wc, wo = war.get("clan") or {}, war.get("opponent") or {}
+    payload = {
+        "name": clan.get("name", "mEtEorsClashed5"), "tag": clan.get("tag", "#88Q2PUGL"),
+        "description": clan.get("description", ""), "level": clan.get("clanLevel", 0),
+        "badge": (clan.get("badgeUrls") or {}).get("medium", ""), "members": clan.get("members", 0),
+        "warLeague": (clan.get("warLeague") or {}).get("name", "Unranked"),
+        "capitalLeague": (clan.get("capitalLeague") or {}).get("name", "Unranked"),
+        "capitalHall": (clan.get("clanCapital") or {}).get("capitalHallLevel", 0),
+        "clanPoints": clan.get("clanPoints", 0), "capitalPoints": clan.get("clanCapitalPoints", 0),
+        "warWins": clan.get("warWins", 0), "warTies": clan.get("warTies", 0), "warLosses": clan.get("warLosses", 0),
+        "warWinStreak": clan.get("warWinStreak", 0), "warFrequency": clan.get("warFrequency", ""),
+        "reqTh": clan.get("requiredTownhallLevel", 1), "reqTrophies": clan.get("requiredTrophies", 0),
+        "war": {
+            "state": war.get("state", "notInWar"), "teamSize": war.get("teamSize", 0), "endTime": iso(war.get("endTime")),
+            "clan": {"stars": wc.get("stars", 0), "dest": round(wc.get("destructionPercentage", 0), 1), "attacks": wc.get("attacks", 0)},
+            "opp": {"name": wo.get("name", ""), "stars": wo.get("stars", 0), "dest": round(wo.get("destructionPercentage", 0), 1), "badge": (wo.get("badgeUrls") or {}).get("small", "")}
+        },
+        "raid": {
+            "state": r0.get("state", ""), "endTime": iso(r0.get("endTime")),
+            "loot": r0.get("capitalTotalLoot", 0), "raids": r0.get("raidsCompleted", 0), "districts": r0.get("enemyDistrictsDestroyed", 0)
+        },
+        "memberList": [{"tag": m.get("tag"), "name": m.get("name"), "role": m.get("role"), "th": m.get("townHallLevel", 0), "trophies": m.get("trophies", 0), "don": m.get("donations", 0), "rec": m.get("donationsReceived", 0)} for m in (clan.get("memberList") or [])],
+        "updatedAt": int(datetime.now(PH_TZ).timestamp() * 1000)
+    }
+    rtdb("PUT", "clanInfo", tok, payload)
+    print(f"Synced clanInfo ({payload['members']} members)")
+
 def main():
     sa_info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
     creds = service_account.Credentials.from_service_account_info(sa_info, scopes=["https://www.googleapis.com/auth/firebase.messaging", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/firebase.database"])
     creds.refresh(Request())
     tok = creds.token
+    try: sync_clan_info(tok)
+    except Exception as e: print('CoC sync err:', e)
 
     now_ph = datetime.now(PH_TZ)
     month_name = now_ph.strftime("%B %Y")

@@ -408,6 +408,31 @@
                 </div>
 
                 <div class="space-y-2">
+                  <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">CoC Account</div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2.5">
+                    <div id="drawerAcctSignedOut" class="space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Link CoC Account</div><div class="text-[11px] text-muted dark:text-zinc-400">Player tag only • No password</div></div>
+                        <button id="drawerAcctToggleBtn" type="button" onclick="toggleDrawerSignupForm()" class="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Sign Up</button>
+                      </div>
+                      <form id="drawerAcctForm" onsubmit="submitDrawerCocSignup(event)" class="hidden space-y-2 pt-1">
+                        <input id="drawerCocInput" type="text" oninput="onDrawerCocInput(this.value)" placeholder="Enter #PlayerTag or Name..." autocomplete="off"
+                          class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+                        <div id="drawerCocSuggestions" class="hidden space-y-1 max-h-32 overflow-y-auto"></div>
+                        <button type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Continue with CoC Tag</button>
+                      </form>
+                    </div>
+                    <div id="drawerAcctSignedIn" class="hidden flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span id="drawerAcctBadge" class="w-8 h-8 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-extrabold flex items-center justify-center shrink-0">CoC</span>
+                        <div class="min-w-0"><div id="drawerAcctName" class="font-bold text-ink dark:text-zinc-100 truncate">Player</div><div id="drawerAcctTag" class="text-[11px] font-mono text-muted dark:text-zinc-400 truncate">#TAG</div></div>
+                      </div>
+                      <button type="button" onclick="signOutCocAccount()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 shrink-0 active:scale-95">Sign Out</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Menu</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
                     <button id="drawerNavHome" type="button" onclick="switchMainView('home'); closeSideDrawer();" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">

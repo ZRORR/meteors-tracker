@@ -619,6 +619,113 @@ function openPendingUrlPlayer() {
 }
 
 var currentMainView = 'tracker';
+window.clanInfoCache = null;
+function fmtIsoCd(isoStr) {
+  if (!isoStr) return '';
+  const ms = new Date(isoStr).getTime() - Date.now();
+  if (isNaN(ms) || ms <= 0) return 'Ended';
+  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60;
+  return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
+}
+function renderClanHomeHub(d) {
+  const hub = document.getElementById('homeLiveHub'), fb = document.getElementById('homeEmptyFallback');
+  if (!hub || !d || !d.name) return;
+  if (fb) fb.classList.add('hidden');
+  hub.classList.remove('hidden');
+  const w = d.war || {}, inWar = w.state && w.state !== 'notInWar';
+  const wLabel = w.state === 'inWar' ? 'Battle Day' : (w.state === 'preparation' ? 'Prep Day' : 'War Ended');
+  const warBlock = inWar ? `
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <span class="text-xs font-bold text-ink dark:text-zinc-100">Current Clan War (${w.teamSize || 0}v${w.teamSize || 0})</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400">${wLabel}${w.endTime ? ' • ' + fmtIsoCd(w.endTime) : ''}</span>
+    </div>
+    <div class="grid grid-cols-2 gap-2.5 text-xs">
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3">
+        <div class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(d.name)}</div>
+        <div class="mt-1 font-mono text-base font-extrabold text-rose-600 dark:text-rose-400">${w.clan?.stars || 0} ★</div>
+        <div class="text-[11px] font-mono text-muted dark:text-zinc-400">${w.clan?.dest || 0}% • ${w.clan?.attacks || 0} hits</div>
+      </div>
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3">
+        <div class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(w.opp?.name || 'Opponent')}</div>
+        <div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${w.opp?.stars || 0} ★</div>
+        <div class="text-[11px] font-mono text-muted dark:text-zinc-400">${w.opp?.dest || 0}%</div>
+      </div>
+    </div>` : `
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <span class="text-xs font-bold text-ink dark:text-zinc-100">War Record</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">${d.warWinStreak || 0} Streak</span>
+    </div>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3"><div class="text-[10px] text-muted dark:text-zinc-400">Wins</div><div class="font-mono text-base font-extrabold text-emerald-600 dark:text-emerald-400">${d.warWins || 0}</div></div>
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3"><div class="text-[10px] text-muted dark:text-zinc-400">Ties</div><div class="font-mono text-base font-extrabold text-ink dark:text-zinc-100">${d.warTies || 0}</div></div>
+      <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3"><div class="text-[10px] text-muted dark:text-zinc-400">Losses</div><div class="font-mono text-base font-extrabold text-rose-600 dark:text-rose-400">${d.warLosses || 0}</div></div>
+    </div>`;
+  const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+  const fCd = (ms) => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '—';
+  const thCounts = {}; (d.memberList || []).forEach(m => { thCounts[m.th] = (thCounts[m.th] || 0) + 1; });
+  const thPills = Object.keys(thCounts).sort((a,b) => b - a).slice(0, 6).map(th => `<span class="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono font-semibold text-ink dark:text-zinc-200">TH${th} ×${thCounts[th]}</span>`).join('');
+  const topDon = [...(d.memberList || [])].sort((a,b) => (b.don || 0) - (a.don || 0)).slice(0, 3);
+  hub.innerHTML = `
+    <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 shadow-apple space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 min-w-0">
+          ${d.badge ? `<img src="${escapeHtml(d.badge)}" alt="Clan badge" class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 object-contain" />` : ''}
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">${escapeHtml(d.name)}</h2>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">Lvl ${d.level || 1}</span>
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted dark:text-zinc-400">
+              <span class="font-mono">${escapeHtml(d.tag)}</span><span>•</span><span>${d.members || 0}/50 Members</span><span>•</span><span>${escapeHtml(d.warLeague || '')}</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" onclick="switchMainView('tracker')" class="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-semibold hover:bg-zinc-800 dark:hover:bg-white active:scale-[0.97] transition-transform shrink-0">
+          <span>Giveaway Tracker</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+        </button>
+      </div>
+      ${d.description ? `<p class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">${escapeHtml(d.description)}</p>` : ''}
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple">${warBlock}</div>
+      <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-ink dark:text-zinc-100">Capital &amp; Upcoming Events</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">CH ${d.capitalHall || 0} • ${escapeHtml(d.capitalLeague || '')}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Raid Wknd</div><div class="font-mono font-bold mt-0.5 ${cds?.raidStarted?.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-100'}">${cds ? fCd(cds.raidStarted.ms) : '—'}</div></div>
+          <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Clan Games</div><div class="font-mono font-bold mt-0.5 ${cds?.cgStarted?.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-100'}">${cds ? fCd(cds.cgStarted.ms) : '—'}</div></div>
+          <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Last Raid</div><div class="font-mono font-bold text-amber-700 dark:text-amber-400 mt-0.5">${((d.raid?.loot || 0) / 1000).toFixed(0)}k</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-3">
+        <div class="text-xs font-bold text-ink dark:text-zinc-100">Town Hall Roster (${d.members || 0}/50)</div>
+        <div class="flex flex-wrap gap-1.5">${thPills || '<span class="text-xs text-muted">No roster data</span>'}</div>
+      </div>
+      <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-2.5">
+        <div class="text-xs font-bold text-ink dark:text-zinc-100">Top Season Donators</div>
+        <div class="space-y-1.5">${topDon.map((m, i) => `<div class="flex items-center justify-between text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(m.name)} <span class="text-[10px] text-zinc-400">TH${m.th}</span></span><span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${(m.don || 0).toLocaleString()}</span></div>`).join('')}</div>
+      </div>
+    </div>`;
+}
+async function loadClanHomeInfo() {
+  const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
+  if (!base) return;
+  try {
+    const r = await fetch(`${base}/clanInfo.json`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.name) {
+      window.clanInfoCache = d;
+      renderClanHomeHub(d);
+      if (typeof syncDrawerControls === 'function') syncDrawerControls();
+    }
+  } catch (e) {}
+}
 async function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
   const isHome = currentMainView === 'home';
@@ -631,6 +738,7 @@ async function switchMainView(view, opts = {}) {
     document.getElementById('leaderboardSection')?.classList.add('hidden');
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', replace: Boolean(opts.replaceHistory) });
+    if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache);
     if (wasHomeHidden) replaySectionAnimation(homeEl);
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
@@ -964,6 +1072,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     switchMainView('home', { replaceHistory: true });
   }
 
+  loadClanHomeInfo();
   window._overviewPreload = (async () => {
     try {
       const overviewTable = await fetchGoogleSheetTab('Overview');
