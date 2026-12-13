@@ -54,6 +54,10 @@ function setClanboardTab(t) {
 }
 function setClanboardFilter(f) { clanboardFilter = f; renderClanboard({ animateNums: false }); }
 function onClanboardSearch(v) { clanboardSearch = v.trim().toLowerCase(); renderClanboard({ animateNums: false }); }
+function cbVerifiedBadge(tag) {
+  if (typeof isTagVerified !== 'function' || !isTagVerified(tag)) return '';
+  return '<svg class="w-3.5 h-3.5 shrink-0 inline-block ml-1" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 function cbTweenAttr(key, val, dec = 0, prefix = '', suffix = '', comma = false, fixed = false) {
   return `data-cb-tween="${escapeHtml(key)}" data-cb-val="${val}" data-cb-dec="${dec}" data-cb-prefix="${escapeHtml(prefix)}" data-cb-suffix="${escapeHtml(suffix)}" data-cb-comma="${comma ? '1' : '0'}" data-cb-fixed="${fixed ? '1' : '0'}"`;
 }
@@ -179,12 +183,7 @@ function renderClanboard(opts = {}) {
     barEl.innerHTML = view.bar;
     bodyEl.innerHTML = view.tbl;
     syncCbTabPill(first);
-    if (opts.animateTab && bodyEl.animate) {
-      try {
-        const order = ['war', 'raid', 'cg'], dx = order.indexOf(clanboardTab) >= order.indexOf(prevCbTab) ? 14 : -14;
-        bodyEl.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'translateX(0)' }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      } catch (e) {}
-    }
+    if (opts.animateTab && bodyEl.animate) { try { bodyEl.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
     applyClanboardTweens(bodyEl);
   } catch (err) {
     if (typeof showToast === 'function') showToast('Clanboard err: ' + (err?.message || err));
