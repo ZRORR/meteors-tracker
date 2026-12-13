@@ -603,8 +603,8 @@ function renderDrawerAccountPane() {
       <div class="grid grid-cols-2 gap-2 text-center">
         <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Town Hall</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'}</div></div>
         <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Giveaway</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${rankStr}${row ? ` • ${row.totalPts.toFixed(1)}` : ''}</div></div>
-        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Donations</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `${m.don.toLocaleString()} / ${m.rec.toLocaleString()}` : '—'}</div></div>
-        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${(wb.attacks||[]).length}/2` : '—'} • ${rb ? `${rb.attacks}/${rb.limit}` : '—'}</div></div>
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">Donations</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `${Number(m.don ?? m.donations ?? 0).toLocaleString()} / ${Number(m.rec ?? m.donationsReceived ?? 0).toLocaleString()}` : '—'}</div></div>
+        <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${(wb.attacks||[]).length}/2` : '—'} • ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
       </div>
     </div>
     <div class="space-y-2">

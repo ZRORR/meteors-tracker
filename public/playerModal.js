@@ -11,9 +11,13 @@ function updateModalPinButton() {
   const pinned = getPinnedPlayer();
   const isPinned = pinned && isSamePlayer(pinned, modalCurrentPlayer);
 
+  const isVer = typeof isTagVerified === 'function' && isTagVerified(modalCurrentPlayer.tag);
   if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) {
     btn.textContent = isPinned ? '✓ Verified & Locked' : '🔒 Account Locked';
     btn.className = isPinned ? 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 dark:bg-zinc-100/15 text-blue-700 dark:text-zinc-100' : 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500';
+  } else if (isVer) {
+    btn.textContent = '✓ Verified Account';
+    btn.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 dark:bg-zinc-100/15 text-blue-700 dark:text-zinc-100';
   } else if (isPinned) {
     btn.textContent = '★ Pinned Account';
     btn.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 active:scale-95 transition-transform duration-150';

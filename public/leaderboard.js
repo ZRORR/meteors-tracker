@@ -77,7 +77,7 @@ function getRowPinBadgeHtml(isPinned, safePlayerJson, playerTag) {
   const locked = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
   const verified = typeof isTagVerified === 'function' ? isTagVerified(playerTag) : (isPinned && locked);
   const badge = verified ? '<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 ml-1 shrink-0 inline-block" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
-  const star = locked ? '' : `<button type="button" onclick='event.stopPropagation(); togglePinPlayer(${safePlayerJson})' title="${isPinned ? 'Unpin your account' : 'Pin your account'}" aria-label="${isPinned ? 'Unpin your account' : 'Pin your account'}" class="pin-star-btn ${isPinned ? 'is-pinned' : ''} text-[11px] sm:text-xs text-zinc-400 dark:text-zinc-500 active:scale-90">★</button>`;
+  const star = (locked || verified) ? '' : `<button type="button" onclick='event.stopPropagation(); togglePinPlayer(${safePlayerJson})' title="${isPinned ? 'Unpin your account' : 'Pin your account'}" aria-label="${isPinned ? 'Unpin your account' : 'Pin your account'}" class="pin-star-btn ${isPinned ? 'is-pinned' : ''} text-[11px] sm:text-xs text-zinc-400 dark:text-zinc-500 active:scale-90">★</button>`;
   return badge + star;
 }
 

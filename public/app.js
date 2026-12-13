@@ -240,6 +240,10 @@ function togglePinPlayer(player) {
   if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const prev = getPinnedPlayer();
   const isUnpin = prev && isSamePlayer(prev, player);
+  if (!isUnpin && typeof isTagVerified === 'function' && isTagVerified(player.tag)) {
+    showToast(`${player.name} is verified — link in menu to access`);
+    return;
+  }
   if (isUnpin) {
     localStorage.removeItem(PIN_STORAGE_KEY);
     setPinnedExpanded(false);
@@ -739,7 +743,14 @@ async function loadVerifiedAccounts() {
     const s = new Set();
     if (d && typeof d === 'object') Object.values(d).forEach(v => { if (v?.tag) s.add(String(v.tag).toUpperCase()); });
     window.verifiedTagsSet = s;
+    const curPin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+    if (curPin?.tag && !(typeof isCocAccountLocked === 'function' && isCocAccountLocked()) && s.has(curPin.tag.toUpperCase())) {
+      localStorage.removeItem(PIN_STORAGE_KEY);
+      if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard();
+      if (typeof syncDrawerControls === 'function') syncDrawerControls();
+    }
     if (currentTab !== 'Overview' && currentRows.length > 0) renderLeaderboard({ animateRows: false, animateChart: false });
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
   } catch (e) {}
 }
 function revealSiteFooter() {
