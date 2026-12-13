@@ -96,13 +96,14 @@ function isCgBoardActive(monthStr, sheetRows) {
   if (p.day > 22 || (p.day === 22 && hr >= 8)) return { active: true };
   const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
   const cd = (cds?.cgSoon && typeof fmtCdAt === 'function') ? fmtCdAt(cds.cgSoon.ms, 1) : '';
-  return { active: false, cd };
+  const openAt = cds?.cgSoon?.at ? new Date(cds.cgSoon.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '';
+  return { active: false, cd, openAt };
 }
 function renderCgBoard(month, sheetRows, canCopy) {
   const gate = isCgBoardActive(month, sheetRows);
   if (!gate.active) {
     const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board</span>${gate.cd ? `<span class="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Starting soon in ${gate.cd}</span>` : ''}</div>`;
-    const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.cd ? `Starting soon in <span class="font-mono font-semibold text-ink dark:text-zinc-200">${gate.cd}</span> • ` : ''}Opens 22nd 8:00 AM PHT</p></div>`;
+    const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.cd ? `Starting soon in <span class="font-mono font-semibold text-ink dark:text-zinc-200">${gate.cd}</span>` : ''}${gate.cd && gate.openAt ? ' • ' : ''}${gate.openAt ? `Opens ${escapeHtml(gate.openAt)}` : 'Coming Soon'}</p></div>`;
     return { bar, tbl };
   }
   const drafts = getCgDrafts(), list = sheetRows.filter(p => !clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch));
