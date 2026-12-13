@@ -619,7 +619,7 @@ function openPendingUrlPlayer() {
 }
 
 var currentMainView = 'tracker';
-function switchMainView(view, opts = {}) {
+async function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
   const isHome = currentMainView === 'home';
   document.getElementById('homeSection')?.classList.toggle('hidden', !isHome);
@@ -634,10 +634,13 @@ function switchMainView(view, opts = {}) {
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
   } else {
+    if (trackedMonths.length === 0 && window._overviewPreload) await window._overviewPreload;
+    if (!hasResolvedDefaultTab) { currentTab = getDefaultMonth(); hasResolvedDefaultTab = true; }
     switchTab(currentTab || getDefaultMonth(), opts);
   }
 }
 async function switchTab(tabName, opts = {}) {
+  hasResolvedDefaultTab = true;
   currentMainView = 'tracker';
   document.getElementById('homeSection')?.classList.add('hidden');
   document.getElementById('trackerControlsRow')?.classList.remove('hidden');
@@ -944,6 +947,7 @@ window.addEventListener('online', () => {
   }
 });
 
+let hasResolvedDefaultTab = false;
 window.addEventListener('DOMContentLoaded', async () => {
   restoreFilterPrefsToUI();
 
@@ -954,39 +958,48 @@ window.addEventListener('DOMContentLoaded', async () => {
     syncOfflineBanner();
   }
 
-  try {
-    const overviewTable = await fetchGoogleSheetTab('Overview');
-    const summaries = parseOverviewStandings(overviewTable);
-    overviewSummaries = summaries;
-    sheetCache['Overview'] = {
-      type: 'overview',
-      table: overviewTable,
-      summaries,
-      isLive: true
-    };
-    if (summaries.length > 0) {
-      trackedMonths = summaries.map(s => s.month);
-      renderTabBar(summaries);
-    }
-  } catch (e) {
-    console.warn('Could not preload Overview months:', e);
+  if (route.view !== 'tracker') {
+    switchMainView('home', { replaceHistory: true });
   }
+
+  window._overviewPreload = (async () => {
+    try {
+      const overviewTable = await fetchGoogleSheetTab('Overview');
+      const summaries = parseOverviewStandings(overviewTable);
+      overviewSummaries = summaries;
+      sheetCache['Overview'] = { type: 'overview', table: overviewTable, summaries, isLive: true };
+      if (summaries.length > 0) {
+        trackedMonths = summaries.map(s => s.month);
+        renderTabBar(summaries);
+      }
+    } catch (e) {
+      console.warn('Could not preload Overview months:', e);
+    }
+  })();
+  await window._overviewPreload;
 
   const resolveTab = (slug) => {
     if (!slug) return getDefaultMonth();
     if (slug === 'overview') return 'Overview';
     return trackedMonths.find(m => toMonthSlug(m) === slug) || getDefaultMonth();
   };
-  currentTab = resolveTab(route.monthSlug);
+
   if (route.view === 'tracker') {
-    switchTab(currentTab, { replaceHistory: true });
+    hasResolvedDefaultTab = true;
+    switchTab(resolveTab(route.monthSlug), { replaceHistory: true });
   } else {
-    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setSyncStatus('live', 'Live Sheet Synced');
-    document.getElementById('mobileSyncText').textContent = 'Live Sheet Synced';
-    document.getElementById('lastUpdatedLabel').textContent = `Synced ${nowStr}`;
-    switchMainView('home', { replaceHistory: true });
+    if (!hasResolvedDefaultTab) {
+      currentTab = getDefaultMonth();
+      hasResolvedDefaultTab = true;
+    }
+    if (!hasConnectionError && navigator.onLine) {
+      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setSyncStatus('live', 'Live Sheet Synced');
+      document.getElementById('mobileSyncText').textContent = 'Live Sheet Synced';
+      document.getElementById('lastUpdatedLabel').textContent = `Synced ${nowStr}`;
+    }
   }
+
   window.addEventListener('popstate', () => {
     const r = getRouteState();
     if (r.view === 'home') switchMainView('home', { skipHistory: true });

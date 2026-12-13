@@ -116,7 +116,7 @@
   </header>
 
   <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:py-6 space-y-4 sm:space-y-5 transition-[max-width] duration-300 ease-out">
-    <div id="trackerControlsRow" class="flex items-center justify-between gap-2">
+    <div id="trackerControlsRow" class="hidden flex items-center justify-between gap-2">
       <div id="tabBar" class="inline-flex p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 overflow-x-auto no-scrollbar max-w-full" role="tablist">
         <button type="button" onclick="switchTab('Overview')" data-tab="Overview" class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-transform duration-150 active:scale-[0.97] whitespace-nowrap">Overview</button>
       </div>
@@ -142,7 +142,7 @@
 
     <section id="overviewSection" class="hidden space-y-6 animate-fade-up"></section>
 
-    <section id="leaderboardSection" class="animate-fade-up">
+    <section id="leaderboardSection" class="hidden animate-fade-up">
       <div id="splitLayoutContainer" class="space-y-5 sm:space-y-6">
         <!-- Left Column in Split View: Spotlight, Pinned Card, Chart, KPIs -->
         <div id="splitLeftCol" class="space-y-5 sm:space-y-6">
@@ -396,6 +396,7 @@
       </div>
     </section>
   </main>
+  <script>(function(){var p=location.pathname,q=location.search,t=p.indexOf("/giveaway-tracker")===0||/[?&](month|player)=/i.test(q);document.getElementById(t?"trackerControlsRow":"homeSection")?.classList.remove("hidden");if(t&&!/\/giveaway-tracker\/overview/i.test(p)&&!/[?&]month=overview/i.test(q))document.getElementById("leaderboardSection")?.classList.remove("hidden");})();</script>
 
   <footer class="border-t border-line dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-12">
     <div id="footerInner" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out">
@@ -448,7 +449,7 @@
   <script src="/leaderboard.js?v=4"></script>
   <script src="/playerModal.js?v=7"></script>
   <script src="/standingsCard.js?v=1"></script>
-  <script src="/app.js?v=42"></script>
+  <script src="/app.js?v=43"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
