@@ -733,13 +733,11 @@ async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = curr
       document.getElementById('demoNoticeBanner').classList.add('hidden');
     } else if (result.isLive && !result.emptySheet) {
       setSyncStatus('live', 'Live Sheet Synced');
-      document.getElementById('mobileSyncText').textContent = sheetEditedStr
-        ? `Synced ${nowStr} (Sheet ${sheetEditedStr})`
-        : `Live Sheet Synced ${nowStr}`;
+      document.getElementById('mobileSyncText').textContent = 'Live Sheet Synced';
       document.getElementById('demoNoticeBanner').classList.add('hidden');
     } else if (result.isLive && result.emptySheet) {
       setSyncStatus('live', 'Live Sheet (Empty Tab)');
-      document.getElementById('mobileSyncText').textContent = `Empty Tab ${nowStr}`;
+      document.getElementById('mobileSyncText').textContent = 'Live Sheet (Empty Tab)';
       const banner = document.getElementById('demoNoticeBanner');
       banner.classList.remove('hidden');
       document.getElementById('demoNoticeText').innerHTML =

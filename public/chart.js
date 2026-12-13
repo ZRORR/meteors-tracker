@@ -55,11 +55,13 @@ function updateChartModeButtons(canEst) {
   if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end pace (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
 }
 function setChartMode(mode) {
-  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, mode === 'estimate' ? 'estimate' : 'actual'); } catch (e) {}
+  const next = mode === 'estimate' ? 'estimate' : 'actual';
+  if (next === getChartMode()) return;
+  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
   if (currentTab !== 'Overview') {
     const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
     const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
-    renderActivityChart(src, q, { animate: true });
+    renderActivityChart(src, q, { animate: false, animateScope: true });
   }
 }
 function _cgClock() {
@@ -559,9 +561,12 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const potBadge = document.getElementById('chartPotentialBadge');
   if (potBadge) {
     const showBadge = Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt);
-    if (potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; potBadge.style.overflow = ''; }
+    if (potBadge._targetShown === undefined) potBadge._targetShown = !potBadge.classList.contains('hidden');
+    const changed = showBadge !== potBadge._targetShown;
+    if (changed && potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; potBadge.style.overflow = ''; }
     if (showBadge) {
-      const wasHidden = potBadge.classList.contains('hidden');
+      const wasHidden = !potBadge._targetShown;
+      potBadge._targetShown = true;
       const pt = document.getElementById('chartPotentialBadgeText'); if (pt) pt.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`; renderPotentialPlan(potInfo, getScore(pinnedObj));
       potBadge.classList.remove('hidden');
       if (wasHidden) {
@@ -576,7 +581,8 @@ function renderActivityChart(players, searchQuery, options = {}) {
       }
     } else {
       setPotentialPlanOpen(false);
-      if (!potBadge.classList.contains('hidden')) {
+      if (potBadge._targetShown && !potBadge.classList.contains('hidden')) {
+        potBadge._targetShown = false;
       potBadge.style.overflow = 'hidden';
       const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
       const anim = potBadge.animate([
@@ -651,6 +657,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
         const startP = (prev._retractP !== undefined && prev._retractP !== null) ? prev._retractP : 1.0;
         const oldColor = prev.borderColor, oldWidth = prev.borderWidth || 1.75;
         const oldRadii = [...(prev.pointRadius || targetDs.pointRadius)];
+        const oldData = [...(prev.data || targetDs.data)];
         const oldYouOp = (prev.isPinned && prev.showYouBadge) ? 1 : (prev._youOpacity ?? 0);
         const newYouOp = (targetDs.isPinned && targetDs.showYouBadge) ? 1 : 0;
         const targetRadii = [...targetDs.pointRadius];
@@ -661,11 +668,12 @@ function renderActivityChart(players, searchQuery, options = {}) {
         prev._origRadii = targetRadii;
 
         if (targetDs.dsKey === '__AVG__') {
-          prev.data = [...prevAvgArr];
           prev._retractP = null;
           avgDs = prev;
         } else {
-          if (oldColor !== targetDs.borderColor || oldWidth !== targetDs.borderWidth || oldYouOp !== newYouOp) {
+          const dataChg = oldData.length === targetDs.data.length && oldData.some((v, i) => Math.abs(v - targetDs.data[i]) > 0.001);
+          if (oldColor !== targetDs.borderColor || oldWidth !== targetDs.borderWidth || oldYouOp !== newYouOp || dataChg) {
+            if (dataChg) { prev._fromData = oldData; prev._toData = [...targetDs.data]; }
             prev._fromRgba = parseRgba(oldColor);
             prev._toRgba = parseRgba(targetDs.borderColor);
             prev._fromWidth = oldWidth;
@@ -719,6 +727,8 @@ function renderActivityChart(players, searchQuery, options = {}) {
     activityChartInstance.options.scales.y.max = undefined;
     activityChartInstance.update('none');
     const nextYMax = activityChartInstance.scales?.y?.max || prevYMax;
+    if (avgDs) avgDs.data = [...prevAvgArr];
+    morphing.forEach(d => { if (d._fromData) d.data = [...d._fromData]; });
     const animateY = Boolean(prevYMax && nextYMax && Math.abs(prevYMax - nextYMax) > 1);
     const yDelay = (animateY && nextYMax < prevYMax) ? 140 : 0, yDur = 380;
     if (animateY) { maxDur = Math.max(maxDur, yDelay + yDur); activityChartInstance.options.scales.y.max = prevYMax; }
@@ -754,6 +764,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
           if (!ds.isEntering) {
             ds.pointRadius = ds._toRadii.map((tr, i) => Number(((ds._fromRadii[i] ?? 0) + (tr - (ds._fromRadii[i] ?? 0)) * e).toFixed(2)));
           }
+          if (ds._fromData && ds._toData) ds.data = ds._toData.map((tv, i) => Number((ds._fromData[i] + (tv - ds._fromData[i]) * e).toFixed(2)));
         });
 
         exiting.forEach(ds => {
@@ -809,6 +820,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
             if (ds._origRadii) ds.pointRadius = [...ds._origRadii];
             ds.isEntering = false;
             ds._retractP = null;
+            if (ds._toData) ds.data = [...ds._toData];
             if (ds._toRgba) {
               const t = ds._toRgba;
               const finalCol = `rgba(${t[0]}, ${t[1]}, ${t[2]}, ${t[3]})`;
@@ -817,7 +829,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
               ds.borderWidth = ds._toWidth;
               ds._youOpacity = ds._toYouOp;
             }
-            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha'].forEach(k => delete ds[k]);
+            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha','_fromData','_toData'].forEach(k => delete ds[k]);
           });
           activityChartInstance.options.scales.y.max = undefined;
           updateChartTheme();
@@ -858,7 +870,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
             duration: dsFadeDuration
           },
           numbers: {
-            properties: ['borderWidth', 'radius', 'tension'],
+            properties: ['borderWidth', 'radius'],
             delay: dsFadeDelay,
             duration: dsFadeDuration
           }

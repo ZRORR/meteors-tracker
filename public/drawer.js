@@ -36,12 +36,13 @@ function getNotifCountdowns() {
   const nextCg = phMs < cgStart ? cgStart : Date.UTC(y, m + 1, 22, 16, 0, 0);
   const finalAt = Date.UTC(y, m + 1, 0, 8, 0, 0), monthEnd = Date.UTC(y, m + 1, 1, 0, 0, 0);
   const isFinal = phMs >= finalAt && phMs < monthEnd;
+  const o = 8 * 3600000;
   return {
-    raidSoon: { ms: nextFriSoon - phMs, live: false },
-    raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive },
-    cgSoon: { ms: nextCgSoon - phMs, live: false },
-    cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive },
-    finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal }
+    raidSoon: { ms: nextFriSoon - phMs, live: false, at: nextFriSoon - o, label: 'Raid starts' },
+    raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive, at: (raidLive ? raidEnd : nextFri) - o, label: raidLive ? 'Raid ends' : 'Next Raid starts' },
+    cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
+    cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive, at: (cgLive ? cgEnd : nextCg) - o, label: cgLive ? 'Clan Games ends' : 'Next Clan Games starts' },
+    finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' }
   };
 }
 function animCdEl(el, ms, show) {
@@ -81,10 +82,13 @@ function syncNotifCountdowns(animate = false) {
       titleEl.classList.add('inline-flex', 'items-center', 'gap-1.5', 'flex-wrap');
       el = document.createElement('span');
       el.dataset.notifCd = k;
+      el.title = 'Tap for exact local time';
+      el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const inf = el._notifInfo; if (inf && typeof showToast === 'function') showToast(`${inf.label}: ${new Date(inf.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`); };
       titleEl.appendChild(el);
     }
     const want = masterOn && Boolean(prefs.types[k]), info = cds[k];
-    el.className = `text-[11px] font-mono font-medium whitespace-nowrap ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
+    el._notifInfo = info;
+    el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
     if (el._shown === undefined) {
       el._shown = want; el._curP = want ? 1 : 0;
       el.textContent = fmtCdAt(info.ms, 1);
@@ -169,6 +173,10 @@ function syncNotifControls(animateCd = false) {
   if (master) master.checked = on;
   document.querySelectorAll('[data-notif-key]').forEach(el => { el.checked = Boolean(prefs.types[el.dataset.notifKey]); });
   if (subGroup) { subGroup.classList.toggle('opacity-45', !on); subGroup.classList.toggle('pointer-events-none', !on); }
+  const _pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+  const _sub = master?.closest('label')?.querySelector('.text-muted');
+  if (_sub) _sub.textContent = _pin?.name ? `Checks every 30m • Watching: ${_pin.name}` : 'Checks every 30m • Pin an account for rank alerts';
+  ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => document.querySelector(`[data-notif-key="${k}"]`)?.closest('label')?.classList.toggle('opacity-50', !_pin));
   syncNotifCountdowns(animateCd);
   if (badge) {
     badge.textContent = perm === 'denied' ? 'Blocked' : (on && hasTok ? 'Active' : (on ? 'Ready' : 'Off'));
