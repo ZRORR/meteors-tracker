@@ -280,3 +280,7 @@ html.drawer-open { overflow: hidden; overscroll-behavior: none; }
 #sideDrawer.is-open .drawer-backdrop { opacity: 1; }
 #sideDrawer.is-open .drawer-panel { transform: translateX(0); }
 .modal-backdrop, .drawer-backdrop { touch-action: none; }
+
+@keyframes spinArc { 0% { stroke-dasharray: 1,150; stroke-dashoffset: 0; } 50% { stroke-dasharray: 90,150; stroke-dashoffset: -35; } 100% { stroke-dasharray: 90,150; stroke-dashoffset: -124; } }
+.loader-ring { animation: spin 1.6s linear infinite; }
+.loader-arc { stroke-dasharray: 90,150; animation: spinArc 1.4s ease-in-out infinite; }

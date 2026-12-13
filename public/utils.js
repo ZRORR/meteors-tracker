@@ -715,7 +715,9 @@ function getRouteState() {
   const u = getUrlParamsState();
   const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   let view = 'home', monthSlug = '';
-  if (parts[0] === 'giveaway-tracker') {
+  if (parts[0] === 'clanboard') {
+    view = 'clanboard';
+  } else if (parts[0] === 'giveaway-tracker') {
     view = 'tracker';
     monthSlug = (parts[1] || '').toLowerCase();
   } else if (u.month || u.player) {
@@ -727,7 +729,7 @@ function getRouteState() {
 function updateUrlMonth(monthName, opts = {}) {
   try {
     const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
-    const path = view === 'home' ? '/' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`;
+    const path = view === 'home' ? '/' : (view === 'clanboard' ? '/clanboard' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`);
     if (window.location.pathname + window.location.search === path) return;
     if (opts.replace) window.history.replaceState({ view, tab: monthName }, '', path);
     else window.history.pushState({ view, tab: monthName }, '', path);

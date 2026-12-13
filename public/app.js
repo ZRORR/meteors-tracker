@@ -742,17 +742,16 @@ async function loadVerifiedAccounts() {
   } catch (e) {}
 }
 function setHomeLoadingState(loading, failed = false) {
-  const ring = document.getElementById('homeLoadRing'), icon = document.getElementById('homeLoadIcon');
+  const lw = document.getElementById('homeLoaderWrap'), sp = document.getElementById('homeSpinnerSvg'), arc = document.getElementById('homeSpinnerArc');
   const sk = document.getElementById('homeLoadSkeleton'), rt = document.getElementById('homeRetryBtn');
   const t = document.getElementById('homeLoadTitle'), d = document.getElementById('homeLoadDesc');
-  if (ring) { ring.classList.toggle('animate-ping', loading); ring.classList.toggle('hidden', !loading); }
-  if (icon) icon.classList.toggle('animate-pulse', loading);
+  if (lw) lw.classList.toggle('hidden', !loading);
+  if (sp) sp.classList.toggle('loader-ring', loading);
+  if (arc) arc.classList.toggle('loader-arc', loading);
   if (sk) sk.classList.toggle('hidden', !loading);
   if (rt) rt.classList.toggle('hidden', !failed);
-  if (t && failed) t.textContent = 'Clan Hub Unavailable';
-  else if (t && loading) t.textContent = 'Loading Clan Hub...';
-  if (d && failed) d.textContent = 'Could not load live clan data right now.';
-  else if (d && loading) d.textContent = 'Fetching live war, raid & roster stats.';
+  if (t && failed) t.textContent = 'Clan Hub Unavailable'; else if (t && loading) t.textContent = 'Loading Clan Hub...';
+  if (d && failed) d.textContent = 'Could not load live clan data right now.'; else if (d && loading) d.textContent = 'Fetching live war, raid & roster stats.';
 }
 function retryClanHomeInfo() { setHomeLoadingState(true, false); loadClanHomeInfo(); }
 async function loadClanHomeInfo() {
@@ -774,19 +773,19 @@ async function loadClanHomeInfo() {
   setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
-  currentMainView = view === 'home' ? 'home' : 'tracker';
-  const isHome = currentMainView === 'home';
-  const homeEl = document.getElementById('homeSection');
-  const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true;
-  homeEl?.classList.toggle('hidden', !isHome);
-  document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome);
-  if (isHome) {
+  currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
+  const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard';
+  const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection');
+  const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true, wasBoardHidden = boardEl ? boardEl.classList.contains('hidden') : true;
+  homeEl?.classList.toggle('hidden', !isHome); boardEl?.classList.toggle('hidden', !isBoard);
+  document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome || isBoard);
+  if (isHome || isBoard) {
     document.getElementById('overviewSection')?.classList.add('hidden');
     document.getElementById('leaderboardSection')?.classList.add('hidden');
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
-    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', replace: Boolean(opts.replaceHistory) });
-    if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache);
-    if (wasHomeHidden) replaySectionAnimation(homeEl);
+    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: currentMainView, replace: Boolean(opts.replaceHistory) });
+    if (isHome) { if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); if (wasHomeHidden) replaySectionAnimation(homeEl); }
+    if (isBoard) { if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
@@ -800,6 +799,7 @@ async function switchTab(tabName, opts = {}) {
   hasResolvedDefaultTab = true;
   currentMainView = 'tracker';
   document.getElementById('homeSection')?.classList.add('hidden');
+  document.getElementById('clanboardSection')?.classList.add('hidden');
   document.getElementById('trackerControlsRow')?.classList.remove('hidden');
   const prevTab = currentTab;
   currentTab = tabName;
@@ -1116,7 +1116,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (route.view !== 'tracker') {
-    switchMainView('home', { replaceHistory: true });
+    switchMainView(route.view === 'clanboard' ? 'clanboard' : 'home', { replaceHistory: true });
   }
 
   loadClanHomeInfo();
@@ -1161,7 +1161,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   window.addEventListener('popstate', () => {
     const r = getRouteState();
-    if (r.view === 'home') switchMainView('home', { skipHistory: true });
+    if (r.view === 'home' || r.view === 'clanboard') switchMainView(r.view, { skipHistory: true });
     else switchTab(resolveTab(r.monthSlug), { skipHistory: true });
   });
 

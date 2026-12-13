@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=29" />
+  <link rel="stylesheet" href="/styles.css?v=30" />
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -143,9 +143,11 @@
     <section id="homeSection" class="hidden animate-fade-up space-y-4 sm:space-y-5">
       <div id="homeLiveHub" class="hidden space-y-4 sm:space-y-5"></div>
       <div id="homeEmptyFallback" class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-6 py-10 sm:py-12 text-center shadow-apple flex flex-col items-center justify-center gap-5">
-        <div class="relative flex items-center justify-center">
-          <span id="homeLoadRing" class="absolute -inset-1.5 rounded-3xl bg-blue-500/15 dark:bg-zinc-400/15 animate-ping" style="animation-duration: 1.8s;"></span>
-          <span id="homeLoadIcon" role="img" aria-label="Loading mEtEorsClashed5" style="background-image: url('/icon-192.png?v=2'); -webkit-touch-callout: none;" class="relative w-14 h-14 rounded-2xl shadow-sm border border-black/5 dark:border-white/10 bg-cover bg-center block pointer-events-none select-none animate-pulse"></span>
+        <div id="homeLoaderWrap" class="flex items-center justify-center py-1">
+          <svg id="homeSpinnerSvg" class="w-11 h-11 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true">
+            <circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle>
+            <circle id="homeSpinnerArc" cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="loader-arc"></circle>
+          </svg>
         </div>
         <div class="space-y-2 max-w-sm w-full">
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">mEtEorsClashed5 • #88Q2PUGL</span>
@@ -165,6 +167,8 @@
         </div>
       </div>
     </section>
+
+    <section id="clanboardSection" class="hidden animate-fade-up space-y-4 sm:space-y-5"></section>
 
     <section id="overviewSection" class="hidden space-y-6 animate-fade-up"></section>
 
@@ -422,7 +426,7 @@
       </div>
     </section>
   </main>
-  <script>(function(){var p=location.pathname,q=location.search,t=p.indexOf("/giveaway-tracker")===0||/[?&](month|player)=/i.test(q);document.getElementById(t?"trackerControlsRow":"homeSection")?.classList.remove("hidden");if(t&&!/\/giveaway-tracker\/overview/i.test(p)&&!/[?&]month=overview/i.test(q))document.getElementById("leaderboardSection")?.classList.remove("hidden");})();</script>
+  <script>(function(){var p=location.pathname,q=location.search,t=p.indexOf("/giveaway-tracker")===0||/[?&](month|player)=/i.test(q);var c=p.indexOf("/clanboard")===0;document.getElementById(t?"trackerControlsRow":(c?"clanboardSection":"homeSection"))?.classList.remove("hidden");if(t&&!/\/giveaway-tracker\/overview/i.test(p)&&!/[?&]month=overview/i.test(q))document.getElementById("leaderboardSection")?.classList.remove("hidden");})();</script>
 
   <footer class="border-t border-line dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-12">
     <div id="footerInner" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out">
@@ -465,17 +469,18 @@
 
   <div id="modalsContainer"></div>
 
-  <script src="/modals.js?v=42"></script>
-  <script src="/utils.js?v=33"></script>
+  <script src="/modals.js?v=43"></script>
+  <script src="/utils.js?v=34"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
-  <script src="/drawer.js?v=20"></script>
+  <script src="/drawer.js?v=21"></script>
   <script src="/sheets.js?v=12"></script>
   <script src="/chart.js?v=65"></script>
   <script src="/leaderboard.js?v=6"></script>
   <script src="/playerModal.js?v=8"></script>
   <script src="/standingsCard.js?v=1"></script>
-  <script src="/app.js?v=53"></script>
+  <script src="/clanboard.js?v=1"></script>
+  <script src="/app.js?v=54"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

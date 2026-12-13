@@ -312,14 +312,15 @@ function syncDrawerControls() {
   const gr = document.getElementById('drawerGridRow'), ls = document.getElementById('drawerLayoutSection');
   const sb = document.getElementById('drawerStandingsBtn'), rb = document.getElementById('drawerResetFiltersBtn');
   const isHome = typeof currentMainView !== 'undefined' && currentMainView === 'home';
-  const isOv = isHome || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
-  const nh = document.getElementById('drawerNavHome'), nt = document.getElementById('drawerNavTracker');
-  if (nh) nh.classList.toggle('text-blue-600', isHome);
-  if (nh) nh.classList.toggle('dark:text-zinc-100', isHome);
-  if (nt) nt.classList.toggle('text-blue-600', !isHome);
-  if (nt) nt.classList.toggle('dark:text-zinc-100', !isHome);
+  const isBoard = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
+  const isTrk = !isHome && !isBoard, isOv = isHome || isBoard || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
+  const nh = document.getElementById('drawerNavHome'), nb = document.getElementById('drawerNavClanboard'), nt = document.getElementById('drawerNavTracker');
+  if (nh) { nh.classList.toggle('text-blue-600', isHome); nh.classList.toggle('dark:text-zinc-100', isHome); }
+  if (nb) { nb.classList.toggle('text-blue-600', isBoard); nb.classList.toggle('dark:text-zinc-100', isBoard); }
+  if (nt) { nt.classList.toggle('text-blue-600', isTrk); nt.classList.toggle('dark:text-zinc-100', isTrk); }
   document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
-  document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', isHome);
+  document.getElementById('drawerNavClanboardDot')?.classList.toggle('hidden', !isBoard);
+  document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', !isTrk);
   if (t) t.checked = isDarkMode(); if (s) s.checked = splitOn;
   if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
   if (gr) gr.classList.toggle('opacity-45', !splitOn);
