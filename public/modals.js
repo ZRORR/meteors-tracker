@@ -412,11 +412,11 @@
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2.5">
                     <div id="drawerAcctSignedOut" class="space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
-                        <div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Link CoC Account</div><div class="text-[11px] text-muted dark:text-zinc-400">Player tag only • No password</div></div>
+                        <div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Link CoC Account</div><div class="text-[11px] text-muted dark:text-zinc-400">Player tag only</div></div>
                         <button id="drawerAcctToggleBtn" type="button" onclick="toggleDrawerSignupForm()" class="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Sign Up</button>
                       </div>
                       <form id="drawerAcctForm" onsubmit="submitDrawerCocSignup(event)" class="hidden space-y-2 pt-1">
-                        <input id="drawerCocInput" type="text" oninput="onDrawerCocInput(this.value)" placeholder="Player Tag (e.g. #LYJYRRGRP)" autocomplete="off"
+                        <input id="drawerCocInput" type="text" oninput="onDrawerCocInput(this.value)" placeholder="Player Tag" autocomplete="off"
                           class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
                         <div id="drawerCocSuggestions" class="hidden space-y-1 max-h-28 overflow-y-auto"></div>
                         <input id="drawerCocApiToken" type="text" placeholder="In-game API Token" autocomplete="off"
