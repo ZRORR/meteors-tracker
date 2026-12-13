@@ -841,7 +841,7 @@ function applySplitView(enabled) {
     headerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2.5 sm:gap-3 transition-[max-width] duration-300 ease-out`;
   }
   if (mainContainer) {
-    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:py-6 space-y-4 sm:space-y-5 transition-[max-width] duration-300 ease-out`;
+    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-4 sm:pb-6 transition-[max-width] duration-300 ease-out`;
   }
   if (footerInner) {
     footerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out`;
