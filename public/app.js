@@ -676,7 +676,7 @@ function renderClanHomeHub(d) {
     <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 shadow-apple space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-center gap-3.5 min-w-0">
-          ${d.badge ? `<img src="${escapeHtml(d.badge)}" alt="Clan badge" class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 object-contain" />` : ''}
+          ${d.badge ? `<span role="img" aria-label="Clan badge" style="background-image: url('${escapeHtml(d.badge)}'); -webkit-touch-callout: none;" class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 bg-contain bg-center bg-no-repeat block pointer-events-none select-none"></span>` : ''}
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">${escapeHtml(d.name)}</h2>
