@@ -227,6 +227,7 @@ function syncDrawerAccount() {
   if (!outEl || !inEl) return;
   outEl.classList.toggle('hidden', Boolean(pin)); inEl.classList.toggle('hidden', !pin);
   if (pin) {
+    document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked());
     const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
     document.getElementById('drawerAcctName').textContent = pin.name || pin.tag;
     document.getElementById('drawerAcctTag').textContent = (pin.tag || '#—') + (m?.th ? ` • TH${m.th}` : '');
@@ -252,29 +253,52 @@ function onDrawerCocInput(val) {
   box.innerHTML = matches.map(p => `<button type="button" onclick="linkCocAccount('${escapeHtml(p.tag)}', '${escapeHtml(p.name)}')" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between text-left text-[11px]"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}${p.th ? ` <span class="text-zinc-400">TH${p.th}</span>` : ''}</span><span class="font-mono text-zinc-400 ml-2 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('');
 }
 function linkCocAccount(tag, name) {
-  const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
-  if (norm.length < 4) { if (typeof showToast === 'function') showToast('Enter a valid #PlayerTag'); return; }
-  const found = _cocRosterPool().find(p => p.tag.toUpperCase() === norm);
-  const acc = { tag: found ? found.tag : norm, name: found ? found.name : (name || norm) };
-  try { localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(acc)); } catch (e) {}
-  toggleDrawerSignupForm(false);
-  const inp = document.getElementById('drawerCocInput'); if (inp) inp.value = '';
+  const inp = document.getElementById('drawerCocInput');
+  if (inp) inp.value = tag;
   document.getElementById('drawerCocSuggestions')?.classList.add('hidden');
-  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
-  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
-  syncDrawerControls(); syncPushSubscription(false);
-  if (typeof showToast === 'function') showToast(`Linked ${acc.name}`);
+  document.getElementById('drawerCocApiToken')?.focus();
 }
-function submitDrawerCocSignup(e) {
+async function submitDrawerCocSignup(e) {
   e.preventDefault();
+  const errEl = document.getElementById('drawerCocError'), btn = document.getElementById('drawerCocSubmitBtn');
   const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
-  if (!raw) return;
+  const apiTok = document.getElementById('drawerCocApiToken')?.value.trim() || '';
+  const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); } };
+  if (errEl) errEl.classList.add('hidden');
   const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
-  linkCocAccount(exact ? exact.tag : raw, exact ? exact.name : '');
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4 || !apiTok) { showErr('Enter your Player Tag and in-game API Token.'); return; }
+  if (!COC_VERIFY_URL) { showErr('Missing COC_VERIFY_URL in utils.js'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await fetch(COC_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm, token: apiTok }) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) { showErr(data.error || 'Invalid Player Tag or API Token'); return; }
+    const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
+    const acc = { tag: found ? found.tag : data.tag, name: found ? found.name : data.name };
+    localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: Date.now() }));
+    localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(acc));
+    toggleDrawerSignupForm(false);
+    document.getElementById('drawerCocInput').value = '';
+    document.getElementById('drawerCocApiToken').value = '';
+    if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+    if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+    syncDrawerControls(); syncPushSubscription(false);
+    if (typeof showToast === 'function') showToast(`Verified & linked ${acc.name}`);
+  } catch (err) {
+    showErr('Could not reach verification server');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Verify & Link Account'; }
+  }
 }
 function signOutCocAccount() {
-  if (typeof unpinPlayer === 'function') unpinPlayer();
-  else { try { localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {} syncDrawerControls(); }
+  try { localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
+  if (typeof setPinnedExpanded === 'function') setPinnedExpanded(false);
+  if (typeof animateHidePinnedCard === 'function') animateHidePinnedCard();
+  if (typeof updateModalPinButton === 'function') updateModalPinButton();
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  syncDrawerControls(); syncPushSubscription(false);
+  if (typeof showToast === 'function') showToast('Signed out');
 }
 function syncDrawerControls() {
   const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');

@@ -11,6 +11,10 @@ const MONTH_NAMES = [
 ];
 const MAX_VISIBLE_MONTHS = 3;
 const PIN_STORAGE_KEY = 'meteors_pinned_player';
+const COC_VERIFY_URL = 'https://steep-scene-8840.mastersfs95.workers.dev';
+const VERIFIED_COC_KEY = 'meteors_coc_verified_v1';
+function getVerifiedCocAccount() { try { return JSON.parse(localStorage.getItem(VERIFIED_COC_KEY) || 'null'); } catch (e) { return null; } }
+function isCocAccountLocked() { return Boolean(getVerifiedCocAccount()?.tag); }
 const THEME_STORAGE_KEY = 'meteors_theme';
 const SPLIT_STORAGE_KEY = 'meteors_split_view';
 const BOARD_MODE_STORAGE_KEY = 'meteors_board_mode';

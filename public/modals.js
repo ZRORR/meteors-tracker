@@ -416,16 +416,19 @@
                         <button id="drawerAcctToggleBtn" type="button" onclick="toggleDrawerSignupForm()" class="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Sign Up</button>
                       </div>
                       <form id="drawerAcctForm" onsubmit="submitDrawerCocSignup(event)" class="hidden space-y-2 pt-1">
-                        <input id="drawerCocInput" type="text" oninput="onDrawerCocInput(this.value)" placeholder="Enter #PlayerTag or Name..." autocomplete="off"
+                        <input id="drawerCocInput" type="text" oninput="onDrawerCocInput(this.value)" placeholder="Player Tag (e.g. #LYJYRRGRP)" autocomplete="off"
                           class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
-                        <div id="drawerCocSuggestions" class="hidden space-y-1 max-h-32 overflow-y-auto"></div>
-                        <button type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Continue with CoC Tag</button>
+                        <div id="drawerCocSuggestions" class="hidden space-y-1 max-h-28 overflow-y-auto"></div>
+                        <input id="drawerCocApiToken" type="text" placeholder="API Token (More Settings → API Token)" autocomplete="off"
+                          class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+                        <div id="drawerCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
+                        <button id="drawerCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
                       </form>
                     </div>
                     <div id="drawerAcctSignedIn" class="hidden flex items-center justify-between gap-2">
                       <div class="flex items-center gap-2.5 min-w-0">
                         <span id="drawerAcctBadge" class="w-8 h-8 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-extrabold flex items-center justify-center shrink-0">CoC</span>
-                        <div class="min-w-0"><div id="drawerAcctName" class="font-bold text-ink dark:text-zinc-100 truncate">Player</div><div id="drawerAcctTag" class="text-[11px] font-mono text-muted dark:text-zinc-400 truncate">#TAG</div></div>
+                        <div class="min-w-0"><div class="flex items-center gap-1 min-w-0"><span id="drawerAcctName" class="font-bold text-ink dark:text-zinc-100 truncate">Player</span><svg id="drawerAcctVerifiedIcon" class="hidden w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div id="drawerAcctTag" class="text-[11px] font-mono text-muted dark:text-zinc-400 truncate">#TAG</div></div>
                       </div>
                       <button type="button" onclick="signOutCocAccount()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 shrink-0 active:scale-95">Sign Out</button>
                     </div>

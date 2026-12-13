@@ -237,6 +237,7 @@ function refreshPinnedUiOnly() {
 
 function togglePinPlayer(player) {
   if (!player) return;
+  if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const prev = getPinnedPlayer();
   const isUnpin = prev && isSamePlayer(prev, player);
   if (isUnpin) {
@@ -255,6 +256,7 @@ function togglePinPlayer(player) {
 }
 
 function unpinPlayer() {
+  if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const cur = getPinnedPlayer();
   localStorage.removeItem(PIN_STORAGE_KEY);
   setPinnedExpanded(false);
@@ -380,6 +382,9 @@ function updatePinnedPlayerCard(animateIn = false) {
     card._pinAnim = anim;
     anim.onfinish = () => { if (card._pinAnim === anim) { card._pinAnim = null; card.style.overflow = ''; } };
   }
+  const _lk = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
+  ['pinnedUnpinMobile','pinnedUnpinDesktop'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = _lk ? 'none' : ''; });
+  document.getElementById('pinnedVerifiedIcon')?.classList.toggle('hidden', !_lk);
   document.getElementById('pinnedRankBadge').textContent = found.isAlt ? 'Alt' : (eligibleRank > 0 ? `#${eligibleRank}` : '—');
   document.getElementById('pinnedNameText').textContent = found.name;
   document.getElementById('pinnedTagText').textContent = found.tag;
