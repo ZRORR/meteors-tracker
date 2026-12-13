@@ -55,31 +55,47 @@ function updateChartModeButtons(canEst) {
   if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end pace (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
 }
 let chartModeSeq = 0, pendingChartMode = null;
-function retractPotentialBeforeSwitch(dur = 220, onDone) {
-  const ds = activityChartInstance?.data?.datasets?.find(d => d.isPotential && !d.isExiting);
-  if (!ds) return false;
-  ds.isExiting = true;
-  ds._origRadii = ds._origRadii || [...(ds.pointRadius || [0, 3, 3, 4])];
-  const sp = (ds._retractP !== undefined && ds._retractP !== null) ? ds._retractP : 1;
-  const t0 = performance.now();
+function _parseRgba(c) {
+  if (!c) return [113, 113, 122, 0.4];
+  if (c.startsWith('#')) { const h = c.slice(1); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1]; }
+  const m = c.match(/[\d.]+/g);
+  return m ? [Number(m[0]), Number(m[1]), Number(m[2]), m[3] !== undefined ? Number(m[3]) : 1] : [113, 113, 122, 0.4];
+}
+function retractAllChartLines(dur = 240, onDone) {
+  const list = activityChartInstance?.data?.datasets;
+  if (!list || !list.length) { if (onDone) onDone(); return; }
   if (chartRetractRaf) { cancelAnimationFrame(chartRetractRaf); chartRetractRaf = null; }
+  let maxD = dur;
+  list.forEach((ds, idx) => {
+    ds._origRadii = ds._origRadii || [...(ds.pointRadius || [0, 2.5, 2.5, 2.5])];
+    ds._origRgba = ds._origRgba || _parseRgba(ds.borderColor);
+    ds._startP = (ds._retractP !== undefined && ds._retractP !== null) ? ds._retractP : 1;
+    ds._delay = ds.isPotential ? 0 : Math.min(idx * 3, 60);
+    maxD = Math.max(maxD, ds._delay + dur);
+  });
+  const t0 = performance.now();
   const step = (now) => {
     if (!activityChartInstance) return;
-    const raw = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - raw, 3);
-    ds._potAlpha = Math.max(0, 1 - raw * 1.4);
-    ds._retractP = sp * (1 - e);
-    applyRetractRadii(ds, ds._retractP);
+    const el = now - t0;
+    list.forEach(ds => {
+      const p = Math.max(0, Math.min(1, (el - ds._delay) / dur)), e = 1 - Math.pow(1 - p, 3), g = ds._origRgba;
+      ds._retractP = ds._startP * (1 - e);
+      ds._potAlpha = Math.max(0, 1 - p * 1.6);
+      ds._youOpacity = Math.max(0, 1 - p * 1.6);
+      const col = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * (1 - 0.85 * e)).toFixed(3)})`;
+      ds.borderColor = col; ds.backgroundColor = col;
+      applyRetractRadii(ds, ds._retractP);
+    });
     activityChartInstance.update('none');
-    if (raw < 1) chartRetractRaf = requestAnimationFrame(step);
+    if (el < maxD) chartRetractRaf = requestAnimationFrame(step);
     else {
       chartRetractRaf = null;
-      activityChartInstance.data.datasets = activityChartInstance.data.datasets.filter(d => d !== ds);
+      activityChartInstance.data.datasets = [];
       activityChartInstance.update('none');
       if (onDone) onDone();
     }
   };
   chartRetractRaf = requestAnimationFrame(step);
-  return true;
 }
 function setPotBadgeVisible(show, potInfo, estTot) {
   const pb = document.getElementById('chartPotentialBadge');
@@ -122,30 +138,14 @@ function setChartMode(mode) {
     if (seq !== chartModeSeq) return;
     pendingChartMode = null;
     try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
-    if (currentTab === 'Overview') return;
-    const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, src) : null;
-    const canEst = Boolean(sc?.status !== 'past' && src.some(p => p.totalPts > 0));
-    updateChartModeButtons(canEst);
-    if (next === 'estimate') {
-      const pinned = getPinnedPlayer();
-      const pinnedObj = pinned ? src.find(p => isSamePlayer(p, pinned)) : null;
-      const showPotToggle = Boolean(canEst && pinnedObj && !q);
-      updatePotentialToggleUi(showPotToggle);
-      const estMap = getEstimateMap(src);
-      const active = src.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0);
-      const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, active, estMap) : null;
-      const scVal = pinnedObj ? (estMap.get(`${pinnedObj.tag}|${pinnedObj.name}`)?.[3] || 0) : 0;
-      setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > scVal && !pinnedObj.isAlt), potInfo, scVal);
-    }
+    if (currentTab !== 'Overview') renderActivityChart(src, q, { animate: false, animateScope: true, delayEnterForY: true });
   };
   if (currentTab === 'Overview') { commit(); return; }
   if (next === 'actual') {
     setPotBadgeVisible(false);
     if (document.getElementById('chartPotentialToggleWrap')?.style.opacity === '1') updatePotentialToggleUi(false);
-    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'actual', onDone: commit });
-  } else {
-    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'estimate', includePotentialInPreview: true, onDone: commit });
   }
+  retractAllChartLines(240, commit);
 }
 function _cgClock() {
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : new Date().getDate();
@@ -795,25 +795,25 @@ function renderActivityChart(players, searchQuery, options = {}) {
 
     const freshEntering = entering.filter(ds => !persisting.includes(ds));
     freshEntering.sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
-    freshEntering.forEach((ds, idx) => {
-      const delay = ds.isPotential ? 0 : Math.min(idx * 8, 220);
-      ds._delay = delay;
-      ds._origRgba = parseRgba(ds.borderColor);
-      maxDur = Math.max(maxDur, delay + enterDur);
-    });
-
     const prevYMax = activityChartInstance.scales?.y?.max || 10;
     const fromTicks = (activityChartInstance.scales?.y?.ticks || []).map(t => Math.round(t.value));
     const maxTarget = Math.max(...persisting.flatMap(d => d.dsKey === '__AVG__' ? avgPoints : (d._toData || d.data || [0])), ...freshEntering.flatMap(d => d.data || [0]), 5);
     const { max: nextYMax, ticks: toTicks } = calcNiceY(maxTarget);
     activityChartInstance._yAnim = null;
+    const animateY = Boolean(prevYMax && nextYMax && Math.abs(prevYMax - nextYMax) > 1);
+    const enterShift = (options.delayEnterForY && animateY) ? 100 : 0;
+    freshEntering.forEach((ds, idx) => {
+      const delay = enterShift + (ds.isPotential ? 0 : Math.min(idx * 5, 110));
+      ds._delay = delay;
+      ds._origRgba = parseRgba(ds.borderColor);
+      maxDur = Math.max(maxDur, delay + enterDur);
+    });
     if (avgDs) avgDs.data = [...prevAvgArr];
     morphing.forEach(d => { if (d._fromData) d.data = [...d._fromData]; });
     const avgChg = Boolean(avgDs && prevAvgArr.some((v, i) => Math.abs(v - avgPoints[i]) > 0.001));
     if (avgChg) maxDur = Math.max(maxDur, 380);
-    const animateY = Boolean(prevYMax && nextYMax && Math.abs(prevYMax - nextYMax) > 1);
     const shrinkingY = animateY && nextYMax < prevYMax;
-    const yDelay = shrinkingY ? maxDur : 0, yDur = shrinkingY ? 260 : 360;
+    const yDelay = (!options.delayEnterForY && shrinkingY) ? maxDur : 0, yDur = options.delayEnterForY ? 240 : (shrinkingY ? 260 : 360);
     if (animateY) { maxDur = Math.max(maxDur, yDelay + yDur); activityChartInstance.options.scales.y.max = prevYMax; }
     activityChartInstance.data.datasets = [...persisting, ...exiting, ...freshEntering];
     activityChartInstance.update('none');
