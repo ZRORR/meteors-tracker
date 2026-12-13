@@ -18,17 +18,19 @@ function renderTabBar(summaries) {
   const { visible, archived } = getMonthWindow(summaries);
   const visibleMonths = visible.map(v => v.month);
 
+  tabBar.classList.add('relative');
   const monthButtons = visibleMonths.map(month => `
     <button type="button" onclick="switchTab('${escapeHtml(month)}')" data-tab="${escapeHtml(month)}"
-      class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-transform duration-150 active:scale-[0.97]">
+      class="tab-btn relative z-10 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors duration-200 active:scale-[0.97]">
       <span class="sm:hidden">${escapeHtml(formatShortMonth(month))}</span>
       <span class="hidden sm:inline">${escapeHtml(month)}</span>
     </button>
   `).join('');
 
   tabBar.innerHTML = `
+    <span id="trackerTabPill" aria-hidden="true" class="tab-slide-pill absolute top-1 bottom-1 left-0 rounded-xl bg-white dark:bg-zinc-900 shadow-xs pointer-events-none"></span>
     <button type="button" onclick="switchTab('Overview')" data-tab="Overview"
-      class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-transform duration-150 active:scale-[0.97]">
+      class="tab-btn relative z-10 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors duration-200 active:scale-[0.97]">
       Overview
     </button>
     ${monthButtons}
@@ -46,15 +48,27 @@ function renderTabBar(summaries) {
   updateActiveTabStyles();
 }
 
-function updateActiveTabStyles() {
+function syncTrackerTabPill(instant = false) {
+  const bar = document.getElementById('tabBar'), pill = document.getElementById('trackerTabPill');
+  const active = bar?.querySelector('.tab-btn[aria-selected="true"]');
+  if (!bar || !pill || !active) return;
+  if (instant || !pill.style.width) pill.style.transition = 'none';
+  pill.style.width = `${active.offsetWidth}px`;
+  pill.style.transform = `translateX(${active.offsetLeft}px)`;
+  if (instant || pill.style.transition === 'none') { void pill.offsetWidth; pill.style.transition = ''; }
+  active.scrollIntoView({ behavior: instant ? 'auto' : 'smooth', inline: 'nearest', block: 'nearest' });
+}
+function updateActiveTabStyles(instant = false) {
   document.querySelectorAll('.tab-btn').forEach(btn => {
     const isActive = btn.dataset.tab === currentTab;
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     btn.className = isActive
-      ? 'tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs whitespace-nowrap transition-transform duration-150 active:scale-[0.97]'
-      : 'tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-100 whitespace-nowrap transition-transform duration-150 active:scale-[0.97]';
+      ? 'tab-btn relative z-10 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-ink dark:text-zinc-100 whitespace-nowrap transition-colors duration-200 active:scale-[0.97]'
+      : 'tab-btn relative z-10 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-100 whitespace-nowrap transition-colors duration-200 active:scale-[0.97]';
   });
+  requestAnimationFrame(() => syncTrackerTabPill(instant));
 }
+window.addEventListener('resize', () => { if (currentMainView === 'tracker') syncTrackerTabPill(true); });
 
 function getDefaultMonth() {
   if (trackedMonths.length === 0) return 'Overview';
@@ -836,7 +850,7 @@ async function switchTab(tabName, opts = {}) {
   } else {
     overviewSection.classList.add('hidden');
     leaderboardSection.classList.remove('hidden');
-    if (prevTab === 'Overview') replaySectionAnimation(leaderboardSection);
+    if (prevTab !== tabName) replaySectionAnimation(leaderboardSection);
     document.getElementById('spotlightMonthPill').textContent = tabName;
     updateCountdownPill(tabName);
   }

@@ -45,8 +45,13 @@ async function initClanboardView(force = false) {
   }
   renderClanboard();
 }
-function setClanboardTab(t) { clanboardTab = t; clanboardFilter = 'all'; try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {} renderClanboard(); }
-const cbPrevNums = new Map();
+let prevCbTab = clanboardTab;
+function setClanboardTab(t) {
+  prevCbTab = clanboardTab; clanboardTab = t; clanboardFilter = 'all';
+  for (const k of [...cbPrevNums.keys()]) if (k.startsWith(t + '|')) cbPrevNums.delete(k);
+  try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {}
+  renderClanboard({ animateNums: true, animateTab: true });
+}
 function setClanboardFilter(f) { clanboardFilter = f; renderClanboard({ animateNums: false }); }
 function onClanboardSearch(v) { clanboardSearch = v.trim().toLowerCase(); renderClanboard({ animateNums: false }); }
 function cbTweenAttr(key, val, dec = 0, prefix = '', suffix = '', comma = false, fixed = false) {
@@ -54,15 +59,19 @@ function cbTweenAttr(key, val, dec = 0, prefix = '', suffix = '', comma = false,
 }
 function applyClanboardTweens(root, animateNums) {
   if (!root || typeof animateNumber !== 'function') return;
+  const jobs = [];
   root.querySelectorAll('[data-cb-tween]').forEach(el => {
     const key = el.dataset.cbTween, target = parseFloat(el.dataset.cbVal || '0') || 0, dec = parseInt(el.dataset.cbDec || '0', 10) || 0;
     const prefix = el.dataset.cbPrefix || '', suffix = el.dataset.cbSuffix || '', comma = el.dataset.cbComma === '1', fixed = el.dataset.cbFixed === '1';
     const fmt = v => `${prefix}${comma ? Math.round(v).toLocaleString() : (dec > 0 ? (fixed ? v.toFixed(dec) : String(Number(v.toFixed(dec)))) : String(Math.round(v)))}${suffix}`;
+    el.classList.add('tabular-nums');
     const prev = cbPrevNums.has(key) ? cbPrevNums.get(key) : 0;
-    if (animateNums && Math.abs(target - prev) > 0.001) { el.dataset.animVal = String(prev); el.textContent = fmt(prev); animateNumber(el, target, dec, 380, fmt); }
-    else { el.dataset.animVal = String(target); el.textContent = fmt(target); }
+    el.dataset.animVal = String(animateNums ? prev : target);
+    el.textContent = fmt(animateNums ? prev : target);
+    if (animateNums && Math.abs(target - prev) > 0.001) jobs.push([el, target, dec, fmt]);
     cbPrevNums.set(key, target);
   });
+  if (jobs.length) requestAnimationFrame(() => requestAnimationFrame(() => jobs.forEach(([el, t, d, f]) => animateNumber(el, t, d, 650, f))));
 }
 function onCgDraftInput(inp, tag, fallbackVal) {
   setCgDraft(tag, inp.value);
@@ -151,6 +160,15 @@ function renderCgBoard(month, sheetRows, canCopy) {
   const tbl = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${canCopy ? 'Calc / Copy' : 'CG (Pts)'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table></div>`;
   return { bar, tbl };
 }
+function syncCbTabPill(instant = false) {
+  const bar = document.getElementById('cbTabBar'), pill = document.getElementById('cbTabPill');
+  const active = bar?.querySelector(`[data-cb-tab="${clanboardTab}"]`);
+  if (!bar || !pill || !active) return;
+  if (instant) pill.style.transition = 'none';
+  pill.style.width = `${active.offsetWidth}px`;
+  pill.style.transform = `translateX(${active.offsetLeft}px)`;
+  if (instant) { void pill.offsetWidth; pill.style.transition = ''; }
+}
 function renderClanboard(opts = {}) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
@@ -158,10 +176,11 @@ function renderClanboard(opts = {}) {
   const animateNums = opts.animateNums !== false;
   const d = window.clanInfoCache || {}, { month, rows, map } = getSheetMapForBoard(), canCopy = canCopyClanboard();
   const view = clanboardTab === 'war' ? renderWarBoard(d, canCopy) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map, canCopy) : renderCgBoard(month, rows, canCopy));
-  const tabCls = id => `flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}`;
-  let barEl = document.getElementById('cbSubBar'), bodyEl = document.getElementById('cbBodyWrap'), monthEl = document.getElementById('cbMonthPill');
+  const tabCls = id => `relative z-10 flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-colors duration-200 ${clanboardTab === id ? 'text-ink dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}`;
+  let barEl = document.getElementById('cbSubBar'), bodyEl = document.getElementById('cbBodyWrap'), monthEl = document.getElementById('cbMonthPill'), first = false;
   if (!barEl || !bodyEl || !monthEl) {
-    el.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple space-y-3"><div class="flex items-center justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Clanboard</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div><div id="cbTabBar" class="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${tabCls('war')}">War Board</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${tabCls('raid')}">Raid Board</button><button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${tabCls('cg')}">CG Board</button></div><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" /><div id="cbSubBar"></div></div><div id="cbBodyWrap"></div>`;
+    first = true;
+    el.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple space-y-3"><div class="flex items-center justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Clanboard</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div><div id="cbTabBar" class="relative inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><span id="cbTabPill" aria-hidden="true" class="tab-slide-pill absolute top-1 bottom-1 left-0 rounded-xl bg-white dark:bg-zinc-900 shadow-xs pointer-events-none"></span><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${tabCls('war')}">War Board</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${tabCls('raid')}">Raid Board</button><button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${tabCls('cg')}">CG Board</button></div><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" /><div id="cbSubBar"></div></div><div id="cbBodyWrap"></div>`;
     barEl = document.getElementById('cbSubBar'); bodyEl = document.getElementById('cbBodyWrap'); monthEl = document.getElementById('cbMonthPill');
   } else {
     el.querySelectorAll('[data-cb-tab]').forEach(b => { b.className = tabCls(b.dataset.cbTab); });
@@ -169,5 +188,11 @@ function renderClanboard(opts = {}) {
   monthEl.textContent = month || 'Sheet';
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
+  syncCbTabPill(first);
+  if (opts.animateTab && bodyEl.animate) {
+    const order = ['war', 'raid', 'cg'], dx = order.indexOf(clanboardTab) >= order.indexOf(prevCbTab) ? 14 : -14;
+    bodyEl.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'translateX(0)' }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  }
   applyClanboardTweens(bodyEl, animateNums);
 }
+window.addEventListener('resize', () => { if (currentMainView === 'clanboard') syncCbTabPill(true); });

@@ -284,3 +284,6 @@ html.drawer-open { overflow: hidden; overscroll-behavior: none; }
 @keyframes spinArc { 0% { stroke-dasharray: 1,150; stroke-dashoffset: 0; } 50% { stroke-dasharray: 90,150; stroke-dashoffset: -35; } 100% { stroke-dasharray: 90,150; stroke-dashoffset: -124; } }
 .loader-ring { animation: spin 1.6s linear infinite; }
 .loader-arc { stroke-dasharray: 90,150; animation: spinArc 1.4s ease-in-out infinite; }
+
+.tab-slide-pill { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform, width; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
