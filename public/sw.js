@@ -23,9 +23,45 @@ try {
   });
 } catch (e) {}
 
+function swTagKey(t) { return String(t).replace(/\./g, '_dot_').replace(/[^A-Za-z0-9_-]/g, '_'); }
+async function handleSwCocVerify(data, apiTok) {
+  const retry = (title, body) => self.registration.showNotification(title, {
+    body, icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: 'coc-verify-prompt',
+    renotify: true, requireInteraction: true, data,
+    actions: [{ action: 'verify-token', type: 'text', title: 'Retry API Token', placeholder: 'Paste API Token here' }]
+  });
+  try {
+    const res = await fetch(data.verifyUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag: data.tag, token: apiTok })
+    });
+    const out = await res.json();
+    if (!res.ok || !out.ok) return retry('Verification Failed', (out.error || 'Invalid Tag or API Token') + ' — reply to retry.');
+    const acc = { tag: data.tag, name: data.name || out.name || data.tag, verifiedAt: Date.now() };
+    const cache = await caches.open('coc-auth');
+    await cache.put('/__coc_verified', new Response(JSON.stringify(acc), { headers: { 'Content-Type': 'application/json' } }));
+    if (data.rtdbUrl) {
+      await fetch(`${data.rtdbUrl}/verifiedAccounts/${swTagKey(acc.tag.toUpperCase())}.json`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag: acc.tag.toUpperCase(), name: acc.name, verifiedAt: acc.verifiedAt })
+      }).catch(() => {});
+    }
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) c.postMessage({ type: 'COC_VERIFIED', account: acc });
+    return self.registration.showNotification('CoC Account Verified!', {
+      body: `Linked ${acc.name} (${acc.tag})`, icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2',
+      tag: 'coc-verify-prompt', data: { url: '/giveaway-tracker' }
+    });
+  } catch (e) { return retry('Verification Error', 'Could not reach server — reply to retry.'); }
+}
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const d = event.notification.data || {};
+  if (d.kind === 'coc-verify' && event.reply && event.reply.trim()) {
+    event.waitUntil(handleSwCocVerify(d, event.reply.trim()));
+    return;
+  }
+  const url = d.url || '/';
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {

@@ -360,3 +360,77 @@ if (navigator.permissions && navigator.permissions.query) {
 
 const _cv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
 if (_cv?.tag) { const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_cv.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: _cv.tag.toUpperCase(), name: _cv.name || '', verifiedAt: _cv.verifiedAt || Date.now() }) }).catch(() => {}); }
+
+function _resolveTagInput() {
+  const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  const found = _cocRosterPool().find(p => p.tag.toUpperCase() === norm);
+  return { norm, name: found ? found.name : '' };
+}
+function applyVerifiedCocAccount(acc) {
+  if (!acc || !acc.tag) return;
+  localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: acc.verifiedAt || Date.now() }));
+  localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: acc.tag, name: acc.name || acc.tag }));
+  if (window.verifiedTagsSet) window.verifiedTagsSet.add(acc.tag.toUpperCase());
+  toggleDrawerSignupForm(false);
+  const inp = document.getElementById('drawerCocInput'), tok = document.getElementById('drawerCocApiToken');
+  if (inp) inp.value = ''; if (tok) tok.value = '';
+  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  syncDrawerControls(); syncPushSubscription(false);
+  if (typeof showToast === 'function') showToast(`Verified & linked ${acc.name || acc.tag}`);
+}
+async function sendCocVerifyNotification(askPerm) {
+  const errEl = document.getElementById('drawerCocError');
+  if (errEl) errEl.classList.add('hidden');
+  const { norm, name } = _resolveTagInput();
+  if (norm.length < 4) {
+    if (askPerm && errEl) { errEl.textContent = 'Enter your Player Tag first.'; errEl.classList.remove('hidden'); }
+    document.getElementById('drawerCocInput')?.focus();
+    return false;
+  }
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    if (askPerm && typeof showToast === 'function') showToast('Use the API Token box below on this browser');
+    return false;
+  }
+  if (Notification.permission !== 'granted') {
+    if (!askPerm) return false;
+    try { await Notification.requestPermission(); } catch (e) {}
+    if (Notification.permission !== 'granted') {
+      if (typeof showToast === 'function') showToast('Allow notifications to verify from your notification bar');
+      return false;
+    }
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(`Verify ${name ? name + ' (' + norm + ')' : norm}`, {
+      body: 'Copy your API Token in CoC → More Settings, then reply here.',
+      icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2',
+      tag: 'coc-verify-prompt', renotify: true, requireInteraction: true,
+      data: { kind: 'coc-verify', tag: norm, name, verifyUrl: COC_VERIFY_URL, rtdbUrl: String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '') },
+      actions: [{ action: 'verify-token', type: 'text', title: 'Paste API Token', placeholder: 'Paste API Token here' }]
+    });
+    return true;
+  } catch (e) {
+    if (askPerm && typeof showToast === 'function') showToast('Notification reply not supported on this browser');
+    return false;
+  }
+}
+function onOpenInGameVerifyClick() { sendCocVerifyNotification(false); }
+async function startNotifCocVerify() {
+  if (await sendCocVerifyNotification(true)) window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
+  });
+}
+if ('caches' in window) {
+  caches.open('coc-auth').then(c => c.match('/__coc_verified').then(async r => {
+    if (!r) return;
+    const acc = await r.json().catch(() => null);
+    await c.delete('/__coc_verified');
+    if (acc?.tag) applyVerifiedCocAccount(acc);
+  })).catch(() => {});
+}
