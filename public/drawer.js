@@ -1,0 +1,450 @@
+const NOTIF_PREFS_KEY = 'meteors_notif_prefs_v3';
+const FCM_TOKEN_KEY = 'meteors_fcm_token_v1';
+const VAPID_KEY = 'BOxLJilsnDnwX3StVfbSjvf_HAFTjaquJ2hgOaBuTZ3yOCNDyGAqbx6CUf11EYZR5hhQOH5SaENK3EnUsQ_Dwcw';
+const NOTIF_KEYS = ['pinnedFirst','pinnedRise','pinnedDrop','raidSoon','raidStarted','cgSoon','cgStarted','finalDay'];
+const FB_CFG = {
+  apiKey: 'AIzaSyCfG5mJsHq-0qgkgKZwfk27rKf3B_g-qqQ',
+  authDomain: 'activity-tracker-481ed.firebaseapp.com',
+  databaseURL: 'https://activity-tracker-481ed-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'activity-tracker-481ed',
+  storageBucket: 'activity-tracker-481ed.firebasestorage.app',
+  messagingSenderId: '865562172175',
+  appId: '1:865562172175:web:ec70ba1421c07ea2e07c7a'
+};
+let drawerCloseTimer = null;
+let drawerCdTimer = null;
+function fmtCdAt(ms, p = 1) {
+  const mTotal = Math.max(0, Math.floor(ms / 60000));
+  const days = Math.floor(mTotal / 1440), hrs = Math.floor((mTotal % 1440) / 60), mins = mTotal % 60;
+  if (days > 0) return `${Math.round(days * p)}d ${Math.round(hrs * p)}h`;
+  if (hrs > 0) return `${Math.round(hrs * p)}h ${Math.round(mins * p)}m`;
+  return `${Math.round(mins * p)}m`;
+}
+function getNotifCountdowns() {
+  const phMs = Date.now() + 8 * 3600000, ph = new Date(phMs);
+  const y = ph.getUTCFullYear(), m = ph.getUTCMonth(), day = ph.getUTCDate(), wd = ph.getUTCDay();
+  const baseFriDay = day - ((wd + 2) % 7);
+  const lastFriSoon = Date.UTC(y, m, baseFriDay, 12, 0, 0);
+  const nextFriSoon = phMs < lastFriSoon ? lastFriSoon : lastFriSoon + 7 * 86400000;
+  const lastFri = Date.UTC(y, m, baseFriDay, 15, 0, 0), raidEnd = lastFri + 72 * 3600000;
+  const raidLive = phMs >= lastFri && phMs < raidEnd;
+  const nextFri = phMs < lastFri ? lastFri : lastFri + 7 * 86400000;
+  const cgSoonAt = Date.UTC(y, m, 22, 8, 0, 0);
+  const nextCgSoon = phMs < cgSoonAt ? cgSoonAt : Date.UTC(y, m + 1, 22, 8, 0, 0);
+  const cgStart = Date.UTC(y, m, 22, 16, 0, 0), cgEnd = Date.UTC(y, m, 28, 16, 0, 0);
+  const cgLive = phMs >= cgStart && phMs < cgEnd;
+  const nextCg = phMs < cgStart ? cgStart : Date.UTC(y, m + 1, 22, 16, 0, 0);
+  const finalAt = Date.UTC(y, m + 1, 0, 8, 0, 0), monthEnd = Date.UTC(y, m + 1, 1, 0, 0, 0);
+  const isFinal = phMs >= finalAt && phMs < monthEnd;
+  const o = 8 * 3600000;
+  return {
+    raidSoon: { ms: nextFriSoon - phMs, live: false, at: nextFriSoon - o, label: 'Raid starts' },
+    raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive, at: (raidLive ? raidEnd : nextFri) - o, label: raidLive ? 'Raid ends' : 'Next Raid starts' },
+    cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
+    cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive, at: (cgLive ? cgEnd : nextCg) - o, label: cgLive ? 'Clan Games ends' : 'Next Clan Games starts' },
+    finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' }
+  };
+}
+function animCdEl(el, ms, show) {
+  if (el._raf) { cancelAnimationFrame(el._raf); el._raf = null; }
+  const startP = el._curP ?? (show ? 0 : 1), endP = show ? 1 : 0;
+  if (show) el.classList.remove('hidden');
+  const dur = show ? 420 : 280, t0 = performance.now();
+  const step = (now) => {
+    const raw = Math.min(1, (now - t0) / dur);
+    const e = show ? (1 - Math.pow(1 - raw, 3.5)) : (raw * raw);
+    const p = startP + (endP - startP) * e;
+    el._curP = p;
+    el.textContent = fmtCdAt(ms, p);
+    el.style.opacity = show ? Math.min(1, raw * 1.6).toFixed(3) : Math.max(0, 1 - raw * 1.1).toFixed(3);
+    el.style.transform = `translateY(${(6 * (1 - p)).toFixed(2)}px)`;
+    if (raw < 1) { el._raf = requestAnimationFrame(step); }
+    else {
+      el._raf = null; el._curP = endP;
+      if (!show) { el.classList.add('hidden'); el.style.transform = ''; }
+      else { el.textContent = fmtCdAt(ms, 1); el.style.opacity = '1'; el.style.transform = ''; }
+    }
+  };
+  el._raf = requestAnimationFrame(step);
+}
+function syncNotifCountdowns(animate = false) {
+  const prefs = getNotifPrefs(), perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const masterOn = prefs.enabled && perm === 'granted', cds = getNotifCountdowns();
+  Object.keys(cds).forEach(k => {
+    const input = document.querySelector(`[data-notif-key="${k}"]`);
+    if (!input) return;
+    const row = input.closest('label') || input.parentElement?.parentElement;
+    if (!row) return;
+    let el = row.querySelector(`[data-notif-cd="${k}"]`);
+    if (!el) {
+      const titleEl = Array.from(row.children).find(c => c !== input && !c.contains(input) && c.textContent.trim().length > 0);
+      if (!titleEl) return;
+      titleEl.classList.add('inline-flex', 'items-center', 'gap-1.5', 'flex-wrap');
+      el = document.createElement('span');
+      el.dataset.notifCd = k;
+      el.title = 'Tap for exact local time';
+      el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const inf = el._notifInfo; if (inf && typeof showToast === 'function') showToast(`${inf.label}: ${new Date(inf.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`); };
+      titleEl.appendChild(el);
+    }
+    const want = masterOn && Boolean(prefs.types[k]), info = cds[k];
+    el._notifInfo = info;
+    el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
+    if (el._shown === undefined) {
+      el._shown = want; el._curP = want ? 1 : 0;
+      el.textContent = fmtCdAt(info.ms, 1);
+      el.classList.toggle('hidden', !want);
+      el.style.opacity = want ? '1' : '0';
+      return;
+    }
+    if (want !== el._shown) {
+      el._shown = want;
+      if (animate) animCdEl(el, info.ms, want);
+      else {
+        if (el._raf) { cancelAnimationFrame(el._raf); el._raf = null; }
+        el._curP = want ? 1 : 0; el.textContent = fmtCdAt(info.ms, 1);
+        el.classList.toggle('hidden', !want); el.style.opacity = want ? '1' : '0'; el.style.transform = '';
+      }
+    } else if (want && !el._raf) {
+      el.textContent = fmtCdAt(info.ms, 1);
+    }
+  });
+}
+function getNotifPrefs() {
+  const types = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(NOTIF_PREFS_KEY) || '{}') || {};
+    NOTIF_KEYS.forEach(k => { types[k] = raw.types?.[k] !== false; });
+    return { enabled: Boolean(raw.enabled), types };
+  } catch (e) {
+    NOTIF_KEYS.forEach(k => { types[k] = true; });
+    return { enabled: false, types };
+  }
+}
+
+function saveNotifPrefs(p) { try { localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(p)); } catch (e) {} }
+function getFcm() {
+  if (typeof firebase === 'undefined' || !firebase.messaging) return null;
+  if (!firebase.apps.length) firebase.initializeApp(FB_CFG);
+  return firebase.messaging();
+}
+function tokenKey(tok) { return String(tok).replace(/\./g, '_dot_').replace(/[^A-Za-z0-9_-]/g, '_'); }
+
+async function syncPushSubscription(showFeedback = false) {
+  const prefs = getNotifPrefs(), base = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const savedTok = localStorage.getItem(FCM_TOKEN_KEY) || '';
+  if (!prefs.enabled || perm !== 'granted') {
+    if (savedTok && base) { fetch(`${base}/pushTokens/${tokenKey(savedTok)}.json`, { method: 'DELETE' }).catch(() => {}); localStorage.removeItem(FCM_TOKEN_KEY); }
+    syncNotifControls(); return;
+  }
+  try {
+    const msg = getFcm(); if (!msg || !('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    const tok = await msg.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+    if (!tok) return;
+    if (savedTok && savedTok !== tok && base) fetch(`${base}/pushTokens/${tokenKey(savedTok)}.json`, { method: 'DELETE' }).catch(() => {});
+    const pinned = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+    if (base) {
+      const res = await fetch(`${base}/pushTokens/${tokenKey(tok)}.json`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tok, pinnedTag: pinned?.tag || '', pinnedName: pinned?.name || '', types: prefs.types, updatedAt: Date.now() })
+      });
+      if (!res.ok) throw new Error('RTDB ' + res.status);
+    }
+    localStorage.setItem(FCM_TOKEN_KEY, tok);
+    if (showFeedback && typeof showToast === 'function') showToast('Push alerts active!');
+  } catch (err) {
+    if (showFeedback && typeof showToast === 'function') showToast('Could not enable alerts on this browser');
+  }
+  syncDrawerAccount();
+  syncNotifControls();
+}
+
+function syncNotifControls(animateCd = false) {
+  const prefs = getNotifPrefs(), master = document.getElementById('notifMasterToggle'), subGroup = document.getElementById('notifSubGroup'), badge = document.getElementById('notifStatusBadge');
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  if (prefs.enabled && perm !== 'granted') {
+    prefs.enabled = false; saveNotifPrefs(prefs);
+    const savedTok = localStorage.getItem(FCM_TOKEN_KEY) || '';
+    const base = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+    if (savedTok && base) { fetch(`${base}/pushTokens/${tokenKey(savedTok)}.json`, { method: 'DELETE' }).catch(() => {}); }
+    localStorage.removeItem(FCM_TOKEN_KEY);
+  }
+  const on = prefs.enabled && perm === 'granted', hasTok = Boolean(localStorage.getItem(FCM_TOKEN_KEY));
+  if (master) master.checked = on;
+  document.querySelectorAll('[data-notif-key]').forEach(el => { el.checked = Boolean(prefs.types[el.dataset.notifKey]); });
+  if (subGroup) { subGroup.classList.toggle('opacity-45', !on); subGroup.classList.toggle('pointer-events-none', !on); }
+  const _pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+  const _sub = master?.closest('label')?.querySelector('.text-muted');
+  if (_sub) _sub.textContent = _pin?.name ? `Checks every 30m • Watching: ${_pin.name}` : 'Checks every 30m • Pin an account for rank alerts';
+  ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => document.querySelector(`[data-notif-key="${k}"]`)?.closest('label')?.classList.toggle('dark:opacity-75', !_pin));
+  syncNotifCountdowns(animateCd);
+  if (badge) {
+    badge.textContent = perm === 'denied' ? 'Blocked' : (on && hasTok ? 'Active' : (on ? 'Ready' : 'Off'));
+    badge.className = perm === 'denied' ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400'
+      : (on && hasTok ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      : (on ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      : 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'));
+  }
+}
+
+async function onNotifMasterToggle(checked) {
+  const prefs = getNotifPrefs();
+  if (checked) {
+    if (typeof Notification === 'undefined') {
+      prefs.enabled = false; saveNotifPrefs(prefs); syncNotifControls(true);
+      if (typeof showToast === 'function') showToast('Notifications not supported on this browser'); return;
+    }
+    if (Notification.permission !== 'granted') {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    if (Notification.permission !== 'granted') {
+      prefs.enabled = false; saveNotifPrefs(prefs); syncNotifControls(true);
+      if (typeof showToast === 'function') showToast(Notification.permission === 'denied' ? 'Enable Notifications in browser site settings' : 'Permission required'); return;
+    }
+  }
+  prefs.enabled = Boolean(checked); saveNotifPrefs(prefs); syncNotifControls(true);
+  await syncPushSubscription(prefs.enabled);
+  if (!prefs.enabled && typeof showToast === 'function') showToast('Push alerts turned off');
+}
+
+function onNotifSubChange(key, checked) {
+  const prefs = getNotifPrefs(); prefs.types[key] = Boolean(checked); saveNotifPrefs(prefs); syncNotifCountdowns(true); syncPushSubscription(false);
+}
+
+function _cocRosterPool() {
+  const map = new Map();
+  (window.clanInfoCache?.memberList || []).forEach(m => map.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name, th: m.th }));
+  (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => {
+    const k = r.tag.toUpperCase(), prev = map.get(k) || {};
+    map.set(k, { ...prev, tag: r.tag, name: r.name });
+  });
+  return Array.from(map.values());
+}
+function syncDrawerAccount() {
+  const pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+  const outEl = document.getElementById('drawerAcctSignedOut'), inEl = document.getElementById('drawerAcctSignedIn');
+  if (!outEl || !inEl) return;
+  outEl.classList.toggle('hidden', Boolean(pin)); inEl.classList.toggle('hidden', !pin);
+  if (pin) {
+    document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked());
+    const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
+    const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+    const xp = m?.xp || m?.expLevel || v?.xp || v?.expLevel || 0;
+    document.getElementById('drawerAcctName').textContent = pin.name || pin.tag;
+    document.getElementById('drawerAcctTag').textContent = pin.tag || '#—';
+    const b = document.getElementById('drawerAcctBadge');
+    if (b) { b.textContent = xp > 0 ? String(xp) : 'CoC'; b.title = xp > 0 ? `XP Level ${xp}` : ''; }
+    const rw = document.getElementById('drawerAcctRoleWrap');
+    if (rw) {
+      const list = window.clanInfoCache?.memberList || [];
+      if (!list.length) { rw.classList.add('hidden'); rw.innerHTML = ''; }
+      else {
+        rw.classList.remove('hidden');
+        const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
+        const ri = m?.role ? rMap[m.role] : null;
+        rw.innerHTML = m ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`;
+      }
+    }
+  }
+}
+function toggleDrawerSignupForm(force) {
+  const f = document.getElementById('drawerAcctForm'), b = document.getElementById('drawerAcctToggleBtn');
+  if (!f) return;
+  const show = typeof force === 'boolean' ? force : f.classList.contains('hidden');
+  f.classList.toggle('hidden', !show);
+  if (b) b.textContent = show ? 'Cancel' : 'Sign Up';
+  if (show) setTimeout(() => document.getElementById('drawerCocInput')?.focus(), 50);
+}
+function onDrawerCocInput(val) {
+  const box = document.getElementById('drawerCocSuggestions'), q = String(val || '').trim().toLowerCase();
+  if (!box || !q) { if (box) { box.classList.add('hidden'); box.innerHTML = ''; } return; }
+  const matches = _cocRosterPool().filter(p => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)).slice(0, 4);
+  if (!matches.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = matches.map(p => `<button type="button" onclick="linkCocAccount('${escapeHtml(p.tag)}', '${escapeHtml(p.name)}')" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between text-left text-[11px]"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}${p.th ? ` <span class="text-zinc-400">TH${p.th}</span>` : ''}</span><span class="font-mono text-zinc-400 ml-2 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('');
+}
+function linkCocAccount(tag, name) {
+  const inp = document.getElementById('drawerCocInput');
+  if (inp) inp.value = tag;
+  document.getElementById('drawerCocSuggestions')?.classList.add('hidden');
+  document.getElementById('drawerCocApiToken')?.focus();
+}
+async function submitDrawerCocSignup(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('drawerCocError'), btn = document.getElementById('drawerCocSubmitBtn');
+  const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
+  const apiTok = document.getElementById('drawerCocApiToken')?.value.trim() || '';
+  const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); } };
+  if (errEl) errEl.classList.add('hidden');
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4 || !apiTok) { showErr('Enter your Player Tag and in-game API Token.'); return; }
+  if (!COC_VERIFY_URL) { showErr('Missing COC_VERIFY_URL in utils.js'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await fetch(COC_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm, token: apiTok }) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) { showErr(data.error || 'Invalid Player Tag or API Token'); return; }
+    const found = _cocRosterPool().find(p => p.tag.toUpperCase() === data.tag.toUpperCase());
+    const acc = { tag: found ? found.tag : data.tag, name: found ? found.name : data.name, xp: data.expLevel || data.xp || found?.xp || 0 };
+    localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: Date.now() }));
+    if (window.verifiedTagsSet) window.verifiedTagsSet.add(acc.tag.toUpperCase());
+    const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+    if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(acc.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: acc.tag.toUpperCase(), name: acc.name, verifiedAt: Date.now() }) }).catch(() => {});
+    localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(acc));
+    toggleDrawerSignupForm(false);
+    document.getElementById('drawerCocInput').value = '';
+    document.getElementById('drawerCocApiToken').value = '';
+    if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+    if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+    syncDrawerControls(); syncPushSubscription(false);
+    if (typeof showToast === 'function') showToast(`Verified & linked ${acc.name}`);
+  } catch (err) {
+    showErr('Could not reach verification server');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Verify & Link Account'; }
+  }
+}
+function signOutCocAccount() {
+  const _pv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  if (_pv?.tag) { if (window.verifiedTagsSet) window.verifiedTagsSet.delete(_pv.tag.toUpperCase()); const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_pv.tag.toUpperCase())}.json`, { method: 'DELETE' }).catch(() => {}); }
+  try { localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
+  if (typeof setPinnedExpanded === 'function') setPinnedExpanded(false);
+  if (typeof animateHidePinnedCard === 'function') animateHidePinnedCard();
+  if (typeof updateModalPinButton === 'function') updateModalPinButton();
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  syncDrawerControls(); syncPushSubscription(false);
+  if (typeof showToast === 'function') showToast('Signed out');
+}
+function syncDrawerControls() {
+  syncDrawerAccount();
+  const t = document.getElementById('drawerThemeToggle'), s = document.getElementById('drawerSplitToggle'), g = document.getElementById('drawerGridToggle');
+  const gr = document.getElementById('drawerGridRow'), ls = document.getElementById('drawerLayoutSection');
+  const sb = document.getElementById('drawerStandingsBtn'), rb = document.getElementById('drawerResetFiltersBtn');
+  const isHome = typeof currentMainView !== 'undefined' && currentMainView === 'home';
+  const isBoard = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
+  const isTrk = !isHome && !isBoard, isOv = isHome || isBoard || currentTab === 'Overview', splitOn = typeof isSplitViewEnabled === 'function' && isSplitViewEnabled();
+  const nh = document.getElementById('drawerNavHome'), nb = document.getElementById('drawerNavClanboard'), nt = document.getElementById('drawerNavTracker');
+  if (nh) { nh.classList.toggle('text-blue-600', isHome); nh.classList.toggle('dark:text-zinc-100', isHome); }
+  if (nb) { nb.classList.toggle('text-blue-600', isBoard); nb.classList.toggle('dark:text-zinc-100', isBoard); }
+  if (nt) { nt.classList.toggle('text-blue-600', isTrk); nt.classList.toggle('dark:text-zinc-100', isTrk); }
+  document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
+  document.getElementById('drawerNavClanboardDot')?.classList.toggle('hidden', !isBoard);
+  document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', !isTrk);
+  if (t) t.checked = isDarkMode(); if (s) s.checked = splitOn;
+  if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
+  if (gr) gr.classList.toggle('opacity-45', !splitOn);
+  if (ls) ls.className = isOv ? 'hidden' : 'hidden lg:block space-y-2';
+  if (sb) sb.classList.toggle('hidden', isOv); if (rb) rb.classList.toggle('hidden', isOv);
+  syncNotifControls();
+}
+
+function setDrawerPage(page) {
+  const isSet = page === 'settings';
+  const tr = document.getElementById('drawerTrack');
+  if (tr) tr.style.transform = isSet ? 'translateX(-50%)' : 'translateX(0%)';
+  document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSet);
+  document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSet);
+}
+function openSideDrawer() {
+  setDrawerPage('main');
+  const d = document.getElementById('sideDrawer'); if (!d) return;
+  clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
+  document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
+  clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
+  requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
+}
+
+function closeSideDrawer() {
+  const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
+  d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
+  clearInterval(drawerCdTimer); drawerCdTimer = null;
+  clearTimeout(drawerCloseTimer); drawerCloseTimer = setTimeout(() => d.classList.add('hidden'), 260);
+}
+
+try { const m = getFcm(); if (m) m.onMessage((p) => { const d = p.data || p.notification || {}; if (typeof showToast === 'function') showToast(d.title ? `${d.title}: ${d.body || ''}` : (d.body || 'New update!')); }); } catch (e) {}
+syncDrawerControls();
+if (getNotifPrefs().enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') syncPushSubscription(false);
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNotifControls(false); });
+if (navigator.permissions && navigator.permissions.query) {
+  navigator.permissions.query({ name: 'notifications' }).then(st => { st.onchange = () => syncNotifControls(true); }).catch(() => {});
+}
+
+const _cv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+if (_cv?.tag) { const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_cv.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: _cv.tag.toUpperCase(), name: _cv.name || '', verifiedAt: _cv.verifiedAt || Date.now() }) }).catch(() => {}); }
+
+function _resolveTagInput() {
+  const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
+  const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
+  const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  const found = _cocRosterPool().find(p => p.tag.toUpperCase() === norm);
+  return { norm, name: found ? found.name : '' };
+}
+function applyVerifiedCocAccount(acc) {
+  if (!acc || !acc.tag) return;
+  localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify({ ...acc, verifiedAt: acc.verifiedAt || Date.now() }));
+  localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: acc.tag, name: acc.name || acc.tag }));
+  if (window.verifiedTagsSet) window.verifiedTagsSet.add(acc.tag.toUpperCase());
+  toggleDrawerSignupForm(false);
+  const inp = document.getElementById('drawerCocInput'), tok = document.getElementById('drawerCocApiToken');
+  if (inp) inp.value = ''; if (tok) tok.value = '';
+  if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
+  if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+  syncDrawerControls(); syncPushSubscription(false);
+  if (typeof showToast === 'function') showToast(`Verified & linked ${acc.name || acc.tag}`);
+}
+async function sendCocVerifyNotification(askPerm) {
+  const errEl = document.getElementById('drawerCocError');
+  if (errEl) errEl.classList.add('hidden');
+  const { norm, name } = _resolveTagInput();
+  if (norm.length < 4) {
+    if (askPerm && errEl) { errEl.textContent = 'Enter your Player Tag first.'; errEl.classList.remove('hidden'); }
+    document.getElementById('drawerCocInput')?.focus();
+    return false;
+  }
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    if (askPerm && typeof showToast === 'function') showToast('Use the API Token box below on this browser');
+    return false;
+  }
+  if (Notification.permission !== 'granted') {
+    if (!askPerm) return false;
+    try { await Notification.requestPermission(); } catch (e) {}
+    if (Notification.permission !== 'granted') {
+      if (typeof showToast === 'function') showToast('Allow notifications to verify from your notification bar');
+      return false;
+    }
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(`Verify ${name ? name + ' (' + norm + ')' : norm}`, {
+      body: 'Copy your API Token in CoC → More Settings, then reply here.',
+      icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2',
+      tag: 'coc-verify-prompt', renotify: true, requireInteraction: true,
+      data: { kind: 'coc-verify', tag: norm, name, verifyUrl: COC_VERIFY_URL, rtdbUrl: String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '') },
+      actions: [{ action: 'verify-token', type: 'text', title: 'Paste API Token', placeholder: 'Paste API Token here' }]
+    });
+    return true;
+  } catch (e) {
+    if (askPerm && typeof showToast === 'function') showToast('Notification reply not supported on this browser');
+    return false;
+  }
+}
+function onOpenInGameVerifyClick() { sendCocVerifyNotification(false); }
+async function startNotifCocVerify() {
+  if (await sendCocVerifyNotification(true)) window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
+  });
+}
+if ('caches' in window) {
+  caches.open('coc-auth').then(c => c.match('/__coc_verified').then(async r => {
+    if (!r) return;
+    const acc = await r.json().catch(() => null);
+    await c.delete('/__coc_verified');
+    if (acc?.tag) applyVerifiedCocAccount(acc);
+  })).catch(() => {});
+}
