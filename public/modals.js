@@ -263,7 +263,7 @@
       <div id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'rulesModal')">
         <div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('rulesModal')"></div>
         <div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-lg w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()">
-          <div class="flex items-center justify-between px-6 pt-5 pb-4 border-b border-line dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900">
+          <div class="flex items-center justify-between px-6 pt-5 pb-2 shrink-0 bg-white dark:bg-zinc-900">
             <div><h3 id="rulesModalTitle" class="text-lg font-extrabold text-ink dark:text-zinc-100">Giveaway Rules &amp; Point Formulas</h3><p class="text-xs text-muted dark:text-zinc-400">mEtEorsClashed5 Monthly Gold Pass System</p></div>
             <button type="button" onclick="closeModal('rulesModal')" aria-label="Close rules modal" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0 active:scale-90 transition-transform duration-150">✕</button>
           </div>

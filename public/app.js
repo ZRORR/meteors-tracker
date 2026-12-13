@@ -637,6 +637,7 @@ function fmtIsoCd(isoStr) {
 function renderClanHomeHub(d) {
   const hub = document.getElementById('homeLiveHub'), fb = document.getElementById('homeEmptyFallback');
   if (!hub || !d || !d.name) return;
+  setHomeLoadingState(false, false);
   if (fb) fb.classList.add('hidden');
   hub.classList.remove('hidden');
   const w = d.war || {}, inWar = w.state && w.state !== 'notInWar';
@@ -740,6 +741,20 @@ async function loadVerifiedAccounts() {
     if (currentTab !== 'Overview' && currentRows.length > 0) renderLeaderboard({ animateRows: false, animateChart: false });
   } catch (e) {}
 }
+function setHomeLoadingState(loading, failed = false) {
+  const ring = document.getElementById('homeLoadRing'), icon = document.getElementById('homeLoadIcon');
+  const sk = document.getElementById('homeLoadSkeleton'), rt = document.getElementById('homeRetryBtn');
+  const t = document.getElementById('homeLoadTitle'), d = document.getElementById('homeLoadDesc');
+  if (ring) { ring.classList.toggle('animate-ping', loading); ring.classList.toggle('hidden', !loading); }
+  if (icon) icon.classList.toggle('animate-pulse', loading);
+  if (sk) sk.classList.toggle('hidden', !loading);
+  if (rt) rt.classList.toggle('hidden', !failed);
+  if (t && failed) t.textContent = 'Clan Hub Unavailable';
+  else if (t && loading) t.textContent = 'Loading Clan Hub...';
+  if (d && failed) d.textContent = 'Could not load live clan data right now.';
+  else if (d && loading) d.textContent = 'Fetching live war, raid & roster stats.';
+}
+function retryClanHomeInfo() { setHomeLoadingState(true, false); loadClanHomeInfo(); }
 async function loadClanHomeInfo() {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
   const urls = [typeof COC_VERIFY_URL === 'string' ? COC_VERIFY_URL : '', base ? `${base}/clanInfo.json` : ''].filter(Boolean);
@@ -756,6 +771,7 @@ async function loadClanHomeInfo() {
       }
     } catch (e) {}
   }
+  setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
