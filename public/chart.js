@@ -54,14 +54,86 @@ function updateChartModeButtons(canEst) {
   a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
   if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end pace (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
 }
+let chartModeSeq = 0, pendingChartMode = null;
+function retractPotentialBeforeSwitch(dur = 220) {
+  const ds = activityChartInstance?.data?.datasets?.find(d => d.isPotential && !d.isExiting);
+  if (!ds) return false;
+  ds.isExiting = true;
+  ds._origRadii = ds._origRadii || [...(ds.pointRadius || [0, 3, 3, 4])];
+  const sp = (ds._retractP !== undefined && ds._retractP !== null) ? ds._retractP : 1;
+  const t0 = performance.now();
+  if (chartRetractRaf) { cancelAnimationFrame(chartRetractRaf); chartRetractRaf = null; }
+  const step = (now) => {
+    if (!activityChartInstance) return;
+    const raw = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - raw, 3);
+    ds._potAlpha = Math.max(0, 1 - raw * 1.4);
+    ds._retractP = sp * (1 - e);
+    applyRetractRadii(ds, ds._retractP);
+    activityChartInstance.update('none');
+    if (raw < 1) chartRetractRaf = requestAnimationFrame(step);
+    else { chartRetractRaf = null; activityChartInstance.data.datasets = activityChartInstance.data.datasets.filter(d => d !== ds); activityChartInstance.update('none'); }
+  };
+  chartRetractRaf = requestAnimationFrame(step);
+  return true;
+}
+function setPotBadgeVisible(show, potInfo, estTot) {
+  const pb = document.getElementById('chartPotentialBadge');
+  if (!pb) return false;
+  if (pb._targetShown === undefined) pb._targetShown = !pb.classList.contains('hidden');
+  const chg = show !== pb._targetShown;
+  if (chg && pb._badgeAnim) { try { pb._badgeAnim.cancel(); } catch (e) {} pb._badgeAnim = null; pb.style.overflow = ''; }
+  if (show) {
+    const pt = document.getElementById('chartPotentialBadgeText');
+    if (pt && potInfo) pt.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+    if (potInfo) renderPotentialPlan(potInfo, estTot);
+    pb.classList.remove('hidden');
+    if (chg) {
+      pb._targetShown = true; pb.style.overflow = 'hidden';
+      const cs = getComputedStyle(pb), w = pb.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
+      const anim = pb.animate([{ opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }, { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      pb._badgeAnim = anim;
+      anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.style.overflow = ''; } };
+    }
+    return chg;
+  }
+  setPotentialPlanOpen(false);
+  if (pb._targetShown && !pb.classList.contains('hidden')) {
+    pb._targetShown = false; pb.style.overflow = 'hidden';
+    const cs = getComputedStyle(pb), w = pb.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
+    const anim = pb.animate([{ opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }, { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }], { duration: 210, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+    pb._badgeAnim = anim;
+    anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.classList.add('hidden'); pb.style.overflow = ''; anim.cancel(); } };
+    return true;
+  }
+  return false;
+}
 function setChartMode(mode) {
   const next = mode === 'estimate' ? 'estimate' : 'actual';
-  if (next === getChartMode()) return;
-  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
-  if (currentTab !== 'Overview') {
+  if (next === (pendingChartMode || getChartMode())) return;
+  const seq = ++chartModeSeq; pendingChartMode = next;
+  const getSrc = () => {
     const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
     const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
-    renderActivityChart(src, q, { animate: false, animateScope: true });
+    return [src, q];
+  };
+  const commit = () => {
+    if (seq !== chartModeSeq) return;
+    pendingChartMode = null;
+    try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
+    if (currentTab !== 'Overview') { const [src, q] = getSrc(); renderActivityChart(src, q, { animate: false, animateScope: true }); }
+  };
+  if (currentTab === 'Overview') { commit(); return; }
+  if (next === 'actual') {
+    const hadPlan = isPotentialPlanOpen;
+    const hadBadge = setPotBadgeVisible(false);
+    const hadToggle = document.getElementById('chartPotentialToggleWrap')?.style.opacity === '1';
+    if (hadToggle) updatePotentialToggleUi(false);
+    const hadLine = retractPotentialBeforeSwitch(220);
+    setTimeout(commit, (hadPlan || hadBadge || hadToggle || hadLine) ? 240 : 0);
+  } else {
+    const [src, q] = getSrc();
+    renderActivityChart(src, q, { animate: false, animateScope: true, previewMode: 'estimate' });
+    setTimeout(commit, 260);
   }
 }
 function _cgClock() {
@@ -368,7 +440,8 @@ function renderActivityChart(players, searchQuery, options = {}) {
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
   const canEst = Boolean(sc?.status !== 'past' && players.some(p => p.totalPts > 0));
   updateChartModeButtons(canEst);
-  const isEst = canEst && getChartMode() === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
+  const mode = options.previewMode || getChartMode();
+  const isEst = canEst && mode === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
   const activePlayers = isEst ? players.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0) : players.filter(p => p.totalPts > 0);
   if (activePlayers.length === 0) {
     chartCard.classList.add('hidden');
@@ -474,7 +547,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
   });
 
   // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
-  const showPotToggle = Boolean(isEst && pinnedObj && !hasSearch);
+  const showPotToggle = Boolean(isEst && !options.previewMode && pinnedObj && !hasSearch);
   updatePotentialToggleUi(showPotToggle);
   const potInfo = (showPotToggle && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
   if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
@@ -558,42 +631,7 @@ function renderActivityChart(players, searchQuery, options = {}) {
     badge.classList.add('hidden');
   }
 
-  const potBadge = document.getElementById('chartPotentialBadge');
-  if (potBadge) {
-    const showBadge = Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt);
-    if (potBadge._targetShown === undefined) potBadge._targetShown = !potBadge.classList.contains('hidden');
-    const changed = showBadge !== potBadge._targetShown;
-    if (changed && potBadge._badgeAnim) { try { potBadge._badgeAnim.cancel(); } catch (e) {} potBadge._badgeAnim = null; potBadge.style.overflow = ''; }
-    if (showBadge) {
-      const wasHidden = !potBadge._targetShown;
-      potBadge._targetShown = true;
-      const pt = document.getElementById('chartPotentialBadgeText'); if (pt) pt.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`; renderPotentialPlan(potInfo, getScore(pinnedObj));
-      potBadge.classList.remove('hidden');
-      if (wasHidden) {
-        potBadge.style.overflow = 'hidden';
-        const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
-        const anim = potBadge.animate([
-          { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' },
-          { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }
-        ], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-        potBadge._badgeAnim = anim;
-        anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.style.overflow = ''; } };
-      }
-    } else {
-      setPotentialPlanOpen(false);
-      if (potBadge._targetShown && !potBadge.classList.contains('hidden')) {
-        potBadge._targetShown = false;
-      potBadge.style.overflow = 'hidden';
-      const cs = getComputedStyle(potBadge), w = potBadge.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
-      const anim = potBadge.animate([
-        { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr },
-        { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }
-      ], { duration: 240, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
-      potBadge._badgeAnim = anim;
-      anim.onfinish = () => { if (potBadge._badgeAnim === anim) { potBadge._badgeAnim = null; potBadge.classList.add('hidden'); potBadge.style.overflow = ''; anim.cancel(); } };
-      }
-    }
-  }
+  setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt), potInfo, pinnedObj ? getScore(pinnedObj) : 0);
   const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
   const shouldAnimate = options.animate !== false;
 
@@ -775,6 +813,10 @@ function renderActivityChart(players, searchQuery, options = {}) {
             ds.borderColor = ds._origColor;
             ds.backgroundColor = ds._origColor;
             ds.borderWidth = ds._origWidth;
+          } else if (ds.isPotential) {
+            const p = Math.min(1, local / ds._retractDur), eased = 1 - Math.pow(1 - p, 3), g = ds._origRgba;
+            const gf = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * (1 - 0.85 * eased)).toFixed(3)})`;
+            ds.borderColor = gf; ds.backgroundColor = gf; ds._retractP = (ds._startP ?? 1.0) * (1 - eased);
           } else if (local < ds._flashDur) {
             const f = local / ds._flashDur, fe = 1 - Math.pow(1 - f, 2), g = ds._origRgba;
             const flashCol = `rgba(${Math.round(g[0]+(rRgb[0]-g[0])*fe)}, ${Math.round(g[1]+(rRgb[1]-g[1])*fe)}, ${Math.round(g[2]+(rRgb[2]-g[2])*fe)}, ${(g[3]+(0.92-g[3])*fe).toFixed(3)})`;
