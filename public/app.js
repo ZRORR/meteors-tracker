@@ -622,14 +622,16 @@ var currentMainView = 'tracker';
 async function switchMainView(view, opts = {}) {
   currentMainView = view === 'home' ? 'home' : 'tracker';
   const isHome = currentMainView === 'home';
-  document.getElementById('homeSection')?.classList.toggle('hidden', !isHome);
+  const homeEl = document.getElementById('homeSection');
+  const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true;
+  homeEl?.classList.toggle('hidden', !isHome);
   document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome);
   if (isHome) {
     document.getElementById('overviewSection')?.classList.add('hidden');
     document.getElementById('leaderboardSection')?.classList.add('hidden');
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', replace: Boolean(opts.replaceHistory) });
-    replaySectionAnimation(document.getElementById('homeSection'));
+    if (wasHomeHidden) replaySectionAnimation(homeEl);
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
