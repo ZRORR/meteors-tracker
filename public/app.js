@@ -639,6 +639,7 @@ function renderClanHomeHub(d) {
   if (!hub || !d || !d.name) return;
   setHomeLoadingState(false, false);
   if (fb) fb.classList.add('hidden');
+  revealSiteFooter();
   hub.classList.remove('hidden');
   const w = d.war || {}, inWar = w.state && w.state !== 'notInWar';
   const wLabel = w.state === 'inWar' ? 'Battle Day' : (w.state === 'preparation' ? 'Prep Day' : 'War Ended');
@@ -741,6 +742,13 @@ async function loadVerifiedAccounts() {
     if (currentTab !== 'Overview' && currentRows.length > 0) renderLeaderboard({ animateRows: false, animateChart: false });
   } catch (e) {}
 }
+function revealSiteFooter() {
+  const f = document.getElementById('siteFooter');
+  if (!f || f.dataset.shown === '1') return;
+  f.dataset.shown = '1';
+  f.classList.remove('hidden');
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('opacity-0', 'translate-y-3')));
+}
 function setHomeLoadingState(loading, failed = false) {
   const lw = document.getElementById('homeLoaderWrap'), sp = document.getElementById('homeSpinnerSvg'), arc = document.getElementById('homeSpinnerArc');
   const fa = document.getElementById('homeFailActions'), t = document.getElementById('homeLoadTitle');
@@ -748,6 +756,7 @@ function setHomeLoadingState(loading, failed = false) {
   if (sp) sp.classList.toggle('loader-ring', loading);
   if (arc) arc.classList.toggle('loader-arc', loading);
   if (fa) fa.classList.toggle('hidden', !failed);
+  if (failed) revealSiteFooter();
   if (t) t.textContent = failed ? 'Could not load Clan Hub' : 'Loading';
 }
 function retryClanHomeInfo() { setHomeLoadingState(true, false); loadClanHomeInfo(); }
@@ -971,8 +980,9 @@ async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = curr
     }
     syncOfflineBanner();
   } finally {
-    if (reqId === activeFetchSeq && refreshIcon) {
-      refreshIcon.classList.remove('animate-spin');
+    if (reqId === activeFetchSeq) {
+      if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+      revealSiteFooter();
     }
   }
 }

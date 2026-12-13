@@ -96,6 +96,7 @@ function renderCgBoard(month, sheetRows) {
 function renderClanboard() {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
+  if (typeof revealSiteFooter === 'function') revealSiteFooter();
   const d = window.clanInfoCache || {}, { month, rows, map } = getSheetMapForBoard();
   const tabBtn = (id, lbl) => `<button type="button" onclick="setClanboardTab('${id}')" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}">${lbl}</button>`;
   const body = clanboardTab === 'war' ? renderWarBoard(d, map) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map) : renderCgBoard(month, rows));

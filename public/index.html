@@ -142,7 +142,7 @@
 
     <section id="homeSection" class="hidden animate-fade-up space-y-4 sm:space-y-5">
       <div id="homeLiveHub" class="hidden space-y-4 sm:space-y-5"></div>
-      <div id="homeEmptyFallback" class="min-h-[60vh] flex flex-col items-center justify-center text-center gap-3 px-6">
+      <div id="homeEmptyFallback" class="min-h-[72vh] flex flex-col items-center justify-center text-center gap-3 px-6">
         <div id="homeLoaderWrap" class="flex items-center justify-center">
           <svg id="homeSpinnerSvg" class="w-10 h-10 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true">
             <circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle>
@@ -417,12 +417,11 @@
   </main>
   <script>(function(){var p=location.pathname,q=location.search,t=p.indexOf("/giveaway-tracker")===0||/[?&](month|player)=/i.test(q);var c=p.indexOf("/clanboard")===0;document.getElementById(t?"trackerControlsRow":(c?"clanboardSection":"homeSection"))?.classList.remove("hidden");if(t&&!/\/giveaway-tracker\/overview/i.test(p)&&!/[?&]month=overview/i.test(q))document.getElementById("leaderboardSection")?.classList.remove("hidden");})();</script>
 
-  <footer class="border-t border-line dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-12">
+  <footer id="siteFooter" class="hidden opacity-0 translate-y-3 transition-[opacity,transform] duration-300 ease-out border-t border-line dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-12">
     <div id="footerInner" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out">
       <div class="w-full space-y-3.5">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
           <div class="flex flex-wrap items-center justify-center gap-2">
-            <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" title="Join mEtEorsClashed5 Discord" aria-label="Join mEtEorsClashed5 Discord" class="shrink-0 rounded-md hover:opacity-90 active:scale-95 transition-transform duration-150"><span role="img" aria-label="mEtEorsClashed5" style="background-image: url('/icon-192.png?v=2'); -webkit-touch-callout: none;" class="w-5 h-5 rounded-md shadow-xs border border-black/5 dark:border-white/10 bg-cover bg-center block pointer-events-none select-none"></span></a>
             <span class="font-semibold text-ink dark:text-zinc-100">mEtEorsClashed5</span><span>•</span><span>Monthly Gold Pass Activity Tracker</span>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-medium text-zinc-600 dark:text-zinc-300">
@@ -468,8 +467,8 @@
   <script src="/leaderboard.js?v=6"></script>
   <script src="/playerModal.js?v=8"></script>
   <script src="/standingsCard.js?v=1"></script>
-  <script src="/clanboard.js?v=1"></script>
-  <script src="/app.js?v=55"></script>
+  <script src="/clanboard.js?v=2"></script>
+  <script src="/app.js?v=56"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
