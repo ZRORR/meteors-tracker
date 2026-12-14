@@ -516,6 +516,7 @@ function setSyncStatus(state, text) {
   } else if (state === 'loading') {
     dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
     badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300';
+    if (typeof setConnectionBanner === 'function') setConnectionBanner(true, hasConnectionError ? 'Reconnecting...' : (text || 'Syncing...'), 'syncing');
   } else {
     dot.className = 'w-2 h-2 rounded-full bg-rose-500';
     badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-300';
@@ -523,6 +524,7 @@ function setSyncStatus(state, text) {
   if (dDot) dDot.className = dot.className;
 }
 
+const SVG_SYNC = '<svg class="w-[18px] h-[18px] animate-spin" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>';
 const SVG_SHIELD = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M12 2.8c-2.55 1.75-5.4 2.7-8.25 3v5.45c0 4.95 3.45 9.2 8.25 10.25 4.8-1.05 8.25-5.3 8.25-10.25V5.8c-2.85-.3-5.7-1.25-8.25-3z"/><path data-draw="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12.4l2 2 4-4.2"/></svg>';
 const SVG_OFFLINE = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
 const SVG_UNSLASH = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-unslash="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
@@ -531,8 +533,8 @@ const SVG_WARN = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColo
 let curConnKind = '';
 function renderConnSvg(el, kind, animateIt = true) {
   if (!el) return;
-  el.innerHTML = kind === 'offline' ? SVG_OFFLINE : (kind === 'online' ? SVG_UNSLASH : (kind === 'warn' ? SVG_WARN : SVG_SHIELD));
-  if (!animateIt || !el.animate) return;
+  el.innerHTML = kind === 'syncing' ? SVG_SYNC : (kind === 'offline' ? SVG_OFFLINE : (kind === 'online' ? SVG_UNSLASH : (kind === 'warn' ? SVG_WARN : SVG_SHIELD)));
+  if (kind === 'syncing' || !animateIt || !el.animate) return;
   if (kind === 'online') {
     const slash = el.querySelector('[data-unslash]');
     if (slash && slash.animate) {
@@ -553,7 +555,7 @@ function syncDrawerStatusIcon(animateIt = true) {
   const ds = document.getElementById('drawerStatusIcon');
   if (!ds) return;
   const kind = curConnKind || 'shield';
-  const col = kind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (kind === 'warn' ? 'text-orange-500 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400');
+  const col = kind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (kind === 'warn' ? 'text-orange-500 dark:text-orange-400' : (kind === 'syncing' ? (hasConnectionError ? 'text-amber-500 dark:text-amber-400' : 'text-blue-600 dark:text-sky-400') : 'text-emerald-600 dark:text-emerald-400'));
   ds.className = `w-[18px] h-[18px] flex items-center justify-center shrink-0 transition-colors duration-200 ${col}`;
   renderConnSvg(ds, kind, animateIt);
 }
@@ -561,11 +563,11 @@ function setConnectionBanner(show, message, variant = 'error') {
   const pill = document.getElementById('connStatusPill'), icon = document.getElementById('connStatusIcon');
   if (!pill || !icon) return;
   clearTimeout(connHideTimer);
-  const nextKind = show ? (variant === 'online' ? 'online' : (!navigator.onLine ? 'offline' : 'warn')) : 'shield';
+  const nextKind = show ? (variant === 'syncing' ? 'syncing' : (variant === 'online' ? 'online' : (!navigator.onLine ? 'offline' : 'warn'))) : 'shield';
   const msg = message || (nextKind === 'shield' ? 'Connected & Live' : (nextKind === 'online' ? 'Back online' : (nextKind === 'offline' ? 'No internet connection' : 'Connection error')));
   pill.dataset.msg = msg; pill.title = msg; pill.setAttribute('aria-label', msg);
-  pill.dataset.active = show && variant !== 'online' ? 'true' : 'false';
-  const tone = nextKind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (nextKind === 'warn' ? 'text-orange-500 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400');
+  pill.dataset.active = show && variant !== 'online' && variant !== 'syncing' ? 'true' : 'false';
+  const tone = nextKind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (nextKind === 'warn' ? 'text-orange-500 dark:text-orange-400' : (nextKind === 'syncing' ? (hasConnectionError ? 'text-amber-500 dark:text-amber-400' : 'text-blue-600 dark:text-sky-400') : 'text-emerald-600 dark:text-emerald-400'));
   pill.className = `inline-flex items-center justify-center w-9 h-9 rounded-xl ${tone} [@media(hover:hover)]:hover:bg-zinc-100/80 [@media(hover:hover)]:dark:hover:bg-zinc-800/80 active:scale-[0.94] transition-colors duration-200 shrink-0`;
   const changed = curConnKind !== nextKind;
   curConnKind = nextKind;
