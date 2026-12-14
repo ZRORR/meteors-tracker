@@ -89,7 +89,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const c of list) {
         if (c.url.includes('activity-tracker-481ed') && 'focus' in c) {
           await c.focus();
-          if (d.kind === 'village-paste') c.postMessage({ type: 'OPEN_VILLAGE_PASTE', tag: d.tag });
+          if (d.kind === 'village-paste') setTimeout(() => c.postMessage({ type: 'OPEN_VILLAGE_PASTE', tag: d.tag }), 120);
           return c;
         }
       }

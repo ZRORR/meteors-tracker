@@ -664,7 +664,7 @@ const V_NAMES = {
   1000063:'Lava Launcher',1000064:"B.O.B's Hut",1000065:'B.O.B Control',1000067:'Scattershot',1000068:'Pet House',
   1000069:"B.O.B's Hut",1000070:'Blacksmith',1000071:'Hero Hall',1000072:'Spell Tower',1000077:'Monolith',1000078:"O.T.T.O's Outpost",
   1000079:'Multi-Gear Tower',1000081:'BB X-Bow',1000082:'Healing Hut',1000084:'Multi-Archer Tower',1000085:'Ricochet Cannon',
-  1000089:'Firespitter',1000093:'Helper Hut',1000097:'Crafted Defense',
+  1000086:'Revenge Tower',1000089:'Firespitter',1000093:'Helper Hut',1000097:'Crafting Station',1000102:'Super Wizard Tower',1000106:'Squad Barracks',1000107:'Spiky Tower',1000108:'Firecracker Tower',107000000:'Longshot',107000001:'Smasher',107000008:'Logger',
   12000000:'Bomb',12000001:'Spring Trap',12000002:'Giant Bomb',12000005:'Air Bomb',12000006:'Seeking Air Mine',
   12000008:'Skeleton Trap',12000010:'BB Spring Trap',12000011:'Push Trap',12000013:'BB Mine',12000014:'Mega Mine',
   12000016:'Tornado Trap',12000020:'Giga Bomb',
@@ -686,7 +686,7 @@ const V_NAMES = {
   4000135:'Troop Launcher',4000150:'Furnace',4000177:'Meteor Golem',4000188:'Sky Wagon',
   26000000:'Lightning Spell',26000001:'Healing Spell',26000002:'Rage Spell',26000003:'Jump Spell',26000005:'Freeze Spell',
   26000009:'Poison Spell',26000010:'Earthquake Spell',26000011:'Haste Spell',26000016:'Clone Spell',26000017:'Skeleton Spell',
-  26000028:'Bat Spell',26000035:'Invisibility Spell',26000053:'Recall Spell',26000070:'Overgrowth Spell',26000098:'Revive Spell'
+  26000028:'Bat Spell',26000035:'Invisibility Spell',26000053:'Recall Spell',26000070:'Overgrowth Spell',26000098:'Revive Spell',26000109:'Ice Block Spell',26000120:'Totem Spell',26000123:'Angry Spell',26000153:'Heroic Spell'
 };
 function getVillageStore() { try { return JSON.parse(localStorage.getItem(COC_VILLAGE_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function getActiveBuilderTimers() {
@@ -768,12 +768,13 @@ async function startNotifVillageSync(curTag, acctName) {
         const reg = await navigator.serviceWorker.ready;
         await reg.showNotification(`Ready to paste (${acctName || curTag})`, {
           body: 'In CoC: More Settings → Data Export → Copy, then tap here!',
-          icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: 'coc-village-prompt', renotify: true,
+          icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: 'coc-village-prompt', renotify: true, requireInteraction: true,
           data: { kind: 'village-paste', tag: curTag, url }
         });
       } catch (e) {}
     }
   }
+  await new Promise(r => setTimeout(r, 450));
   window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
 }
 async function _unusedOldVillageSync(curTag, acctName) {
@@ -858,7 +859,7 @@ function renderDrawerAccountPane(forceFetch = false) {
         <div class="text-[10px] text-zinc-400">Settings → More Settings → Data Export → Copy</div>
         <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="w-full py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync</button>
       </div>`;
-    const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div>`;
+    const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex items-center justify-between gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-ink dark:text-zinc-100 text-[10px] font-semibold active:scale-95">Paste Clipboard</button><div class="flex gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div></div>`;
     const heroHtml = prog ? `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between text-[10px] font-semibold">
