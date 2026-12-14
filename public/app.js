@@ -710,7 +710,7 @@ function renderClanHomeHub(d) {
   const thCounts = {}; (d.memberList || []).forEach(m => { thCounts[m.th] = (thCounts[m.th] || 0) + 1; });
   const thPills = Object.keys(thCounts).sort((a,b) => b - a).slice(0, 6).map(th => `<span class="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono font-semibold text-ink dark:text-zinc-200">TH${th} ×${thCounts[th]}</span>`).join('');
   const topDon = [...(d.memberList || [])].sort((a,b) => (b.don || 0) - (a.don || 0)).slice(0, 3);
-  const rMap = { leader: ['Leader','bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Lead','bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder','bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member','bg-zinc-200/60 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'] };
+  const rMap = { leader: ['Leader','bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Lead','bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder','bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'], member: ['Member','bg-zinc-200/60 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'] };
   const rosterSorted = [...(d.memberList || [])].sort((a, b) => (b.trophies || 0) - (a.trophies || 0));
   const membersRows = rosterSorted.map((m, i) => {
     const ri = rMap[m.role] || rMap.member;
@@ -767,7 +767,7 @@ function renderClanHomeHub(d) {
       </div>
     </div>
     <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-line dark:border-zinc-800 flex items-center justify-between text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Members (${rosterSorted.length})</span><span class="text-[11px] text-muted dark:text-zinc-400">Donated / Rec • Trophies</span></div>
+      <div class="px-5 py-3.5 border-b border-line dark:border-zinc-800 flex items-center justify-between text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Members (${rosterSorted.length})</span><span class="text-[11px] text-muted dark:text-zinc-400">Donated / Received • Trophies</span></div>
       <div class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${membersRows || '<div class="p-6 text-center text-xs text-muted">No members</div>'}</div>
     </div>`;
 }

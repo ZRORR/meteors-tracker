@@ -244,7 +244,7 @@ function syncDrawerAccount() {
       if (!list.length) { rw.classList.add('hidden'); rw.innerHTML = ''; }
       else {
         rw.classList.remove('hidden');
-        const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
+        const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
         const ri = m?.role ? rMap[m.role] : null;
         rw.innerHTML = m ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`;
       }
@@ -642,7 +642,7 @@ function renderDrawerAccountPane(forceFetch = false) {
     const wb = (window.clanInfoCache?.warBoard?.members || []).find(x => String(x?.tag || '').toUpperCase() === curTag);
     const wbLim = window.clanInfoCache?.warBoard?.attacksPerMember || (window.clanInfoCache?.warBoard?.warType === 'cwl' ? 1 : 2);
     const rb = (window.clanInfoCache?.raidSeasons?.[0]?.members || []).find(x => String(x?.tag || '').toUpperCase() === curTag);
-    const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
+    const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
     const ri = m?.role ? rMap[m.role] : null;
     const warInBadge = pd?.warPreference ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${pd.warPreference === 'in' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}">War ${pd.warPreference === 'in' ? 'In' : 'Out'}</span>` : '';
     const roleBadges = (ml.length ? (m ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`) : '') + warInBadge;
