@@ -1,3 +1,80 @@
+
+const UNREAD_SEEN_KEY = 'meteors_unread_seen_v1';
+window._trackerPushUpdatedAt = 0;
+function _readSeenMap() {
+  try { return JSON.parse(localStorage.getItem(UNREAD_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function _writeSeenMap(m) {
+  try { localStorage.setItem(UNREAD_SEEN_KEY, JSON.stringify(m)); } catch (e) {}
+}
+function getClanboardSig() {
+  const d = window.clanInfoCache;
+  if (!d) return '';
+  const w = d.war || {}, r = d.raid || {};
+  return [w.state, w.teamSize, w.clan?.stars, w.clan?.attacks, w.opp?.stars, r.state, r.loot, r.raids, r.districts].join(':');
+}
+function getTrackerSig() {
+  const ov = (overviewSummaries || []).map(s => `${s.month}:${s.topSpot}:${s.points}`).join('|');
+  const pushTs = window._trackerPushUpdatedAt || 0;
+  const rowsSig = currentRows.length ? `${currentTab}:${currentRows.reduce((s, p) => s + (p.totalPts || 0), 0).toFixed(2)}` : '';
+  return [ov, pushTs, rowsSig].filter(Boolean).join('#');
+}
+function getMissedNotifSig() {
+  const prefs = typeof getNotifPrefs === 'function' ? getNotifPrefs() : { enabled: false };
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const pushOn = Boolean(prefs.enabled && perm === 'granted');
+  const missed = [];
+  if (!pushOn) {
+    const wb = window.clanInfoCache?.warBoard || {};
+    if (wb.state === 'preparation' || wb.state === 'inWar') missed.push(`war:${wb.state}:${wb.startTime || wb.oppName || ''}`);
+    const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+    if (cds?.raidStarted?.live) missed.push(`raid:${cds.raidStarted.at}`);
+    if (cds?.cgStarted?.live) missed.push(`cg:${cds.cgStarted.at}`);
+    if (cds?.finalDay?.live) missed.push(`final:${cds.finalDay.at}`);
+  }
+  const st = typeof getVillageStore === 'function' ? getVillageStore() : {};
+  const now = Date.now();
+  Object.values(st).forEach(v => (v?.timers || []).forEach(t => {
+    if (t && t.endMs <= now && now - t.endMs < 7 * 86400000) missed.push(`bld:${t.endMs}`);
+  }));
+  return missed.join('|');
+}
+function markViewSeen(kind) {
+  const s = _readSeenMap();
+  if (kind === 'clanboard') { const sig = getClanboardSig(); if (sig) s.cbSig = sig; }
+  if (kind === 'tracker') { const sig = getTrackerSig(); if (sig) s.trkSig = sig; }
+  if (kind === 'settings') { s.notifSig = getMissedNotifSig(); }
+  _writeSeenMap(s);
+  syncUnreadIndicators();
+}
+function syncUnreadIndicators() {
+  const s = _readSeenMap();
+  const cbSig = getClanboardSig(), trkSig = getTrackerSig(), notifSig = getMissedNotifSig();
+  if (cbSig && s.cbSig === undefined) s.cbSig = cbSig;
+  if (trkSig && s.trkSig === undefined) s.trkSig = trkSig;
+  if (currentMainView === 'clanboard' && cbSig) s.cbSig = cbSig;
+  if (currentMainView === 'tracker' && trkSig) s.trkSig = trkSig;
+  _writeSeenMap(s);
+
+  const cbNew = Boolean(cbSig && s.cbSig && cbSig !== s.cbSig && currentMainView !== 'clanboard');
+  const trkNew = Boolean(trkSig && s.trkSig && trkSig !== s.trkSig && currentMainView !== 'tracker');
+  const setNew = Boolean(notifSig && notifSig !== (s.notifSig || ''));
+
+  document.getElementById('drawerClanboardUnread')?.classList.toggle('hidden', !cbNew);
+  document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
+  document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
+  document.getElementById('menuUnreadDot')?.classList.toggle('hidden', !(cbNew || trkNew || setNew));
+}
+async function checkTrackerPushTimestamp() {
+  const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
+  const m = typeof getDefaultMonth === 'function' ? getDefaultMonth() : '';
+  if (!base || !m || m === 'Overview') return;
+  try {
+    const r = await fetch(`${base}/pushState/${encodeURIComponent(m.replace(/[^a-zA-Z0-9_-]/g, '_'))}/updatedAt.json`, { cache: 'no-store' });
+    if (r.ok) { const ts = await r.json(); if (typeof ts === 'number') { window._trackerPushUpdatedAt = ts; syncUnreadIndicators(); } }
+  } catch (e) {}
+}
+
 /* --- START OF FILE app.js --- */
 
 let isPinnedExpanded = false;
@@ -653,6 +730,7 @@ async function viewClanInHome(tag, opts = {}) {
     const d = window.viewedClanCache[norm];
     window.viewedClanName = d.name || norm;
     renderClanHomeHub(d);
+        if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators();
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: norm, replace: Boolean(opts.replaceHistory) });
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -851,7 +929,7 @@ async function switchMainView(view, opts = {}) {
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: currentMainView, replace: Boolean(opts.replaceHistory) });
     if (isHome) { if (window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag]) renderClanHomeHub(window.viewedClanCache[window.viewedClanTag]); else if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); if (wasHomeHidden) replaySectionAnimation(homeEl); }
-    if (isBoard) { if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
+    if (isBoard) { markViewSeen('clanboard'); if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
@@ -948,6 +1026,8 @@ async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = curr
       if (summaries.length > 0) {
         trackedMonths = summaries.map(s => s.month);
         renderTabBar(summaries);
+        if (typeof checkTrackerPushTimestamp === 'function') checkTrackerPushTimestamp();
+        if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators();
       }
     }
 
@@ -1022,6 +1102,7 @@ async function refreshCurrentSheet(forceOrOptions = false, expectedTabArg = curr
       currentRaidWeekendDeltas = deltaResult?.raidWeekendDeltas || {};
       updateKPIsAndSpotlight(currentRows);
       updatePinnedPlayerCard();
+      markViewSeen('tracker');
       renderLeaderboard({ animateRows: !silent, animateChart: !silent });
       openPendingUrlPlayer();
     }

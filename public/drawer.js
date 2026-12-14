@@ -98,7 +98,7 @@ function syncNotifCountdowns(animate = false) {
     if (!el) {
       const titleEl = Array.from(row.children).find(c => c !== input && !c.contains(input) && c.textContent.trim().length > 0);
       if (!titleEl) return;
-      titleEl.classList.add('inline-flex', 'items-center', 'gap-1.5', 'flex-wrap');
+      titleEl.classList.add('inline-flex', 'items-center', 'gap-x-1.5', 'gap-y-0.5', 'flex-wrap', 'min-w-0', 'flex-1');
       el = document.createElement('span');
       el.dataset.notifCd = k;
       el.title = 'Tap for exact local time';
@@ -109,7 +109,7 @@ function syncNotifCountdowns(animate = false) {
     if (!info) { el.classList.add('hidden'); el._shown = false; return; }
     if (info.text) el.textContent = info.text;
     el._notifInfo = info;
-    el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
+    el.className = `text-[11px] font-mono font-medium ${info.text ? 'basis-full leading-tight' : 'whitespace-nowrap'} cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
     if (el._shown === undefined) {
       el._shown = want; el._curP = want ? 1 : 0;
       el.textContent = info.text || fmtCdAt(info.ms, 1);
@@ -179,6 +179,7 @@ async function syncPushSubscription(showFeedback = false) {
   }
   syncDrawerAccount();
   syncNotifControls();
+  if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators();
 }
 
 function syncNotifControls(animateCd = false) {
@@ -372,6 +373,7 @@ function syncDrawerControls() {
 }
 
 function setDrawerPage(page) {
+  if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
   const isSub = page === 'settings' || page === 'account';
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
