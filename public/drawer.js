@@ -337,6 +337,8 @@ function syncDrawerControls() {
     el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
+  const _ht = nh?.querySelector('span > span');
+  if (_ht) { const _vc = typeof window.viewedClanTag === 'string' && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanName; _ht.textContent = _vc ? `Home / ${window.viewedClanName}` : 'Home'; _ht.classList.add('truncate'); nh.querySelector('span')?.classList.add('min-w-0'); }
   document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
   document.getElementById('drawerNavClanboardDot')?.classList.toggle('hidden', !isBoard);
   document.getElementById('drawerNavTrackerDot')?.classList.toggle('hidden', !isTrk);

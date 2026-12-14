@@ -711,12 +711,23 @@ function getUrlParamsState() {
 function toMonthSlug(tab) {
   return String(tab || 'Overview').trim().toLowerCase().replace(/\s+/g, '-');
 }
+function cbTabToSlug(t) { return t === 'raid' ? 'raidboard' : (t === 'cg' ? 'cgboard' : 'warboard'); }
+function slugToCbTab(s) {
+  const x = String(s || '').toLowerCase();
+  if (x === 'raidboard' || x === 'raid') return 'raid';
+  if (x === 'cgboard' || x === 'cg') return 'cg';
+  if (x === 'warboard' || x === 'war') return 'war';
+  return '';
+}
 function getRouteState() {
   const u = getUrlParamsState();
+  const params = new URLSearchParams(window.location.search);
+  const clan = (params.get('clan') || '').trim();
   const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-  let view = 'home', monthSlug = '';
+  let view = 'home', monthSlug = '', cbTab = '';
   if (parts[0] === 'clanboard') {
     view = 'clanboard';
+    cbTab = slugToCbTab(parts[1] || params.get('tab') || '');
   } else if (parts[0] === 'giveaway-tracker') {
     view = 'tracker';
     monthSlug = (parts[1] || '').toLowerCase();
@@ -724,12 +735,21 @@ function getRouteState() {
     view = 'tracker';
     monthSlug = u.month.toLowerCase().replace(/\s+/g, '-');
   }
-  return { view, monthSlug, player: u.player };
+  return { view, monthSlug, player: u.player, cbTab, clan };
 }
 function updateUrlMonth(monthName, opts = {}) {
   try {
     const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
-    const path = view === 'home' ? '/' : (view === 'clanboard' ? '/clanboard' : `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`);
+    let path = '/';
+    if (view === 'home') {
+      const ct = opts.clanTag || (typeof window.viewedClanTag === 'string' ? window.viewedClanTag : '');
+      if (ct && ct.toUpperCase() !== '#88Q2PUGL') path = `/?clan=${encodeURIComponent(ct.toUpperCase())}`;
+    } else if (view === 'clanboard') {
+      const t = opts.cbTab || (typeof clanboardTab !== 'undefined' ? clanboardTab : 'war');
+      path = `/clanboard/${cbTabToSlug(t)}`;
+    } else {
+      path = `/giveaway-tracker/${toMonthSlug(monthName || 'Overview')}`;
+    }
     if (window.location.pathname + window.location.search === path) return;
     if (opts.replace) window.history.replaceState({ view, tab: monthName }, '', path);
     else window.history.pushState({ view, tab: monthName }, '', path);
