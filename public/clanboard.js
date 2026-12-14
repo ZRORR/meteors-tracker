@@ -83,11 +83,17 @@ async function initClanboardView(force = false) {
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     await syncSharedDailyDeltas(m, sheetCache[m].players, force);
   }
-  if (m && typeof FIREBASE_RTDB_URL === 'string' && FIREBASE_RTDB_URL) {
+  if (m) {
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     window.raidHistoryCache = window.raidHistoryCache || {};
     if (force || !window.raidHistoryCache[node]) {
-      try { const hr = await fetch(`${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`, { cache: 'no-store' }); if (hr.ok) window.raidHistoryCache[node] = (await hr.json()) || {}; } catch (e) {}
+      let loaded = false;
+      if (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL) {
+        try { const wr = await fetch(`${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' }); if (wr.ok) { window.raidHistoryCache[node] = (await wr.json()) || {}; loaded = true; } } catch (e) {}
+      }
+      if (!loaded && typeof FIREBASE_RTDB_URL === 'string' && FIREBASE_RTDB_URL) {
+        try { const hr = await fetch(`${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`, { cache: 'no-store' }); if (hr.ok) window.raidHistoryCache[node] = (await hr.json()) || {}; } catch (e) {}
+      }
     }
   }
   renderClanboard();
