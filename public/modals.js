@@ -378,7 +378,7 @@
       <!-- Slide-Over Side Drawer -->
       <div id="sideDrawer" role="dialog" aria-modal="true" aria-label="Menu & Settings" class="fixed inset-0 z-50 hidden">
         <div class="drawer-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
-        <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] sm:max-w-[390px] lg:max-w-[440px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
+        <aside id="sideDrawerPanel" class="drawer-panel fixed top-0 right-0 bottom-0 w-full max-w-full sm:max-w-[420px] lg:max-w-[460px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
             <div id="drawerMainHeader" class="min-w-0">
               <div>
