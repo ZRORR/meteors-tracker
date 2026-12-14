@@ -205,24 +205,17 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   (d.memberList || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   (curS.members || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   sheetRows.forEach(r => { if (!roster.has(r.tag.toUpperCase())) roster.set(r.tag.toUpperCase(), { tag: r.tag, name: r.name }); });
-  const wbSnap = (typeof sharedSnapshotCache !== 'undefined' && sharedSnapshotCache[mNode]?.weekendBaseline) || null;
+  const wkId = String(curS.startTime || '').slice(0, 10);
+  const blMap = (wkId && histMap._baseline?.weekends?.[wkId]?.sheet) || null;
   const curFilter = (!canCopy && clanboardFilter === 'diff') ? 'all' : clanboardFilter;
   const full = Array.from(roster.values()).map(p => {
-    const k = p.tag.toUpperCase(), cm = curMap.get(k), sh = sheetMap.get(k);
+    const k = p.tag.toUpperCase(), fbKey = k.replace(/^#+/, '').replace(/[^0-9A-Za-z_-]/g, '_');
+    const cm = curMap.get(k), sh = sheetMap.get(k);
     const hits = cm ? cm.attacks : 0, limit = cm ? cm.limit : 6, wkndGold = cm ? cm.loot : 0;
     const apiMonthGold = monthTotals.get(k) || 0, sheetGold = sh ? sh.raidRaw : 0, prevApi = Math.max(0, apiMonthGold - wkndGold);
-    const snapKey = (wbSnap && typeof toFirebaseKey === 'function') ? toFirebaseKey(sh ? sh.tag : p.tag, sh ? sh.name : p.name) : '';
-    const baseGold = (snapKey && wbSnap[snapKey] && typeof wbSnap[snapKey].raidRaw === 'number') ? wbSnap[snapKey].raidRaw : null;
-    let recGold;
-    if (baseGold !== null) {
-      recGold = (sheetGold === baseGold && prevApi === 0 && sheetGold === wkndGold)
-        ? Math.max(apiMonthGold, sheetGold)
-        : Math.max(apiMonthGold, baseGold + wkndGold, sheetGold);
-    } else if (prevApi === 0 && sheetGold > 0 && wkndGold > 0 && sheetGold !== wkndGold) {
-      recGold = sheetGold + wkndGold;
-    } else {
-      recGold = Math.max(apiMonthGold, sheetGold);
-    }
+    const baseGold = (blMap && typeof blMap[fbKey] === 'number') ? blMap[fbKey] : null;
+    const outsideGold = baseGold !== null ? Math.max(0, baseGold - prevApi) : 0;
+    const recGold = Math.max(apiMonthGold + outsideGold, sheetGold);
     return { ...p, hits, limit, wkndGold, apiMonthGold, sheetGold, recGold };
   }).sort((a, b) => b.apiMonthGold - a.apiMonthGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
   const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || p.recGold > p.sheetGold));
