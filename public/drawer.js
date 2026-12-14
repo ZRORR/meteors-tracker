@@ -807,7 +807,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
   const pane = document.getElementById('drawerAccountPane');
   if (!pane) return;
   pane.classList.remove('hidden');
-  const sw = pane.parentElement, pa = document.getElementById('drawerAcctsSection'), pt = (sw && pa && sw.scrollTop > 24) ? pa.getBoundingClientRect().top : null;
+  const sw = pane.parentElement, pa = document.getElementById('drawerAcctsSection'), pt = (!gentle && sw && pa && sw.scrollTop > 24) ? pa.getBoundingClientRect().top : null;
   try {
     const list = getVerifiedAccountsList(), cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : list[0];
     if (!cur || !cur.tag) { setDrawerPage('main'); return; }
@@ -839,7 +839,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
     const vGroupedHtml = vSorted.length ? ordCat.map(cat => {
       const items = vSorted.filter(x => x.cat === cat); if (!items.length) return '';
-      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/40 dark:opacity-55'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-400'}">${escapeHtml(fmtTimerLabel(t.label))}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-400'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
+      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-300'}">${escapeHtml(fmtTimerLabel(t.label))}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-300'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
     }).join('') : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All upgrades finished!</div>`;
     const vPills = vSum ? `<div class="grid grid-cols-3 gap-1.5 text-center text-[10px]"><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Builders</div><div class="font-mono font-bold ${vSum.bFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.bTxt}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Lab</div><div class="font-mono font-bold ${vSum.lTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.lTxt || '—'}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Pet House</div><div class="font-mono font-bold ${vSum.pTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.pTxt || '—'}</div></div></div>` : '';
     const vCard = vData ? `
@@ -919,6 +919,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
       </div>`;
     if (pt !== null && sw) { const na = document.getElementById('drawerAcctsSection'); if (na) { const d = na.getBoundingClientRect().top - pt; if (Math.abs(d) > 2) sw.scrollTop += d; } }
+    if (gentle && sw) sw.scrollTo({ top: 0, behavior: 'smooth' });
     if (gentle && pane.animate) { try { pane.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
   } catch (err) {
     pane.innerHTML = `<div class="rounded-2xl bg-rose-500/10 p-3.5 text-xs font-mono text-rose-400">Account load error: ${escapeHtml(err?.message || String(err))}</div>`;
