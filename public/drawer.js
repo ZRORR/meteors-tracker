@@ -375,11 +375,6 @@ function syncDrawerControls() {
 function setDrawerPage(page) {
   if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
   const isSub = page === 'settings' || page === 'account';
-  const panel = document.getElementById('sideDrawerPanel');
-  if (panel) {
-    ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isAcct));
-    ['w-[86vw]','max-w-[340px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isAcct));
-  }
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
   if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
