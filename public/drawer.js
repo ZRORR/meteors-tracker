@@ -570,7 +570,55 @@ async function submitAddCocAccount(e) {
     applyVerifiedCocAccount({ tag: found ? found.tag : data.tag, name: found ? found.name : data.name, xp: data.expLevel || data.xp || found?.xp || 0, th: data.townHallLevel || data.th || found?.th || 0 });
   } catch (err) { showErr('Could not reach verification server'); } finally { if (btn) { btn.disabled = false; btn.textContent = 'Verify & Link Account'; } }
 }
-function renderDrawerAccountPane() {
+window.cocPlayerDetailsCache = window.cocPlayerDetailsCache || {};
+const HERO_TH_CAPS = {
+  'Barbarian King': {4:1,5:1,6:1,7:10,8:20,9:30,10:40,11:50,12:65,13:75,14:85,15:90,16:95,17:100,18:110,19:115},
+  'Archer Queen': {8:10,9:30,10:40,11:50,12:65,13:75,14:85,15:90,16:95,17:100,18:110,19:115},
+  'Minion Prince': {9:10,10:20,11:30,12:40,13:50,14:60,15:70,16:80,17:90,18:95,19:100},
+  'Grand Warden': {11:20,12:40,13:50,14:60,15:65,16:70,17:75,18:85,19:90},
+  'Royal Champion': {13:25,14:30,15:40,16:45,17:50,18:55,19:60},
+  'Dragon Duke': {15:10,16:15,17:20,18:25,19:30}
+};
+const HERO_ABBR = { 'Barbarian King':'BK', 'Archer Queen':'AQ', 'Minion Prince':'MP', 'Grand Warden':'GW', 'Royal Champion':'RC', 'Dragon Duke':'DD' };
+async function fetchCocPlayerDetails(tag, force = false) {
+  const k = String(tag || '').trim().toUpperCase();
+  if (!k || !COC_VERIFY_URL) return null;
+  const c = window.cocPlayerDetailsCache[k];
+  if (!force && c?.data && (Date.now() - c.at < 60000)) return c.data;
+  if (c?.p) return c.p;
+  const p = fetch(`${COC_VERIFY_URL}?playerTag=${encodeURIComponent(k)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if (d?.tag) window.cocPlayerDetailsCache[k] = { at: Date.now(), data: d }; return d?.tag ? d : null; })
+    .catch(() => null);
+  window.cocPlayerDetailsCache[k] = { ...(c || {}), p };
+  const res = await p;
+  if (window.cocPlayerDetailsCache[k]) delete window.cocPlayerDetailsCache[k].p;
+  return res;
+}
+function calcPlayerProgress(pd) {
+  if (!pd || !pd.townHallLevel) return null;
+  const th = pd.townHallLevel, hvHeroes = (pd.heroes || []).filter(h => h.village === 'home');
+  let curLvl = 0, curCap = 0, prevGap = 0, prevCapSum = 0;
+  const heroChips = [];
+  Object.entries(HERO_TH_CAPS).forEach(([name, caps]) => {
+    const cap = caps[th] || 0; if (!cap) return;
+    const prevCap = caps[th - 1] || 0;
+    const h = hvHeroes.find(x => x.name === name);
+    const lvl = h ? h.level : 0;
+    curLvl += Math.min(lvl, cap); curCap += cap;
+    if (prevCap > 0) { prevCapSum += prevCap; prevGap += Math.max(0, prevCap - lvl); }
+    heroChips.push({ abbr: HERO_ABBR[name] || name.slice(0,2), lvl, cap });
+  });
+  const heroRem = Math.max(0, curCap - curLvl);
+  const rushPct = prevCapSum > 0 ? Math.min(100, Math.round((prevGap / prevCapSum) * 100)) : 0;
+  const labItems = [...(pd.troops || []), ...(pd.spells || [])].filter(x => x.village === 'home' && x.maxLevel > 0);
+  const labRem = labItems.reduce((s, x) => s + Math.max(0, x.maxLevel - x.level), 0);
+  const labMaxed = labItems.filter(x => x.level >= x.maxLevel).length;
+  const eqItems = (pd.heroEquipment || []).filter(x => x.maxLevel > 0);
+  const eqRem = eqItems.reduce((s, x) => s + Math.max(0, x.maxLevel - x.level), 0);
+  return { heroRem, rushPct, heroChips, labRem, labMaxed, labTotal: labItems.length, eqRem, eqMaxed: eqItems.filter(x => x.level >= x.maxLevel).length, eqTotal: eqItems.length };
+}
+function renderDrawerAccountPane(forceFetch = false) {
   const pane = document.getElementById('drawerAccountPane');
   if (!pane) return;
   pane.classList.remove('hidden');
@@ -579,19 +627,39 @@ function renderDrawerAccountPane() {
     if (!cur || !cur.tag) { setDrawerPage('main'); return; }
     const curTag = String(cur.tag).toUpperCase();
     const ml = window.clanInfoCache?.memberList || [], m = ml.find(x => String(x?.tag || '').toUpperCase() === curTag);
-    const xp = m?.xp || cur.xp || 0, th = m?.th || cur.th || 0;
+    const pd = (!forceFetch && window.cocPlayerDetailsCache[curTag]?.data) || null;
+    if (!pd || forceFetch) fetchCocPlayerDetails(curTag, forceFetch).then(res => {
+      const activeNow = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+      if (res && !pane.classList.contains('hidden') && activeNow?.tag?.toUpperCase() === curTag) renderDrawerAccountPane(false);
+    });
+    const xp = pd?.expLevel || m?.xp || cur.xp || 0, th = pd?.townHallLevel || m?.th || cur.th || 0;
     const rows = (typeof currentRows !== 'undefined' && currentRows.length) ? currentRows : (typeof getSheetMapForBoard === 'function' ? getSheetMapForBoard().rows : []);
     const row = rows.find(r => String(r?.tag || '').toUpperCase() === curTag);
     const elig = row && !row.isAlt ? [...rows].filter(r => !r.isAlt).sort((a,b) => b.totalPts - a.totalPts || b.warPts - a.warPts || a.name.localeCompare(b.name)).findIndex(r => String(r?.tag || '').toUpperCase() === curTag) + 1 : 0;
     const rankStr = row ? (row.isAlt ? 'Alt' : `#${elig}`) : '—';
     const wb = (window.clanInfoCache?.warBoard?.members || []).find(x => String(x?.tag || '').toUpperCase() === curTag);
+    const wbLim = window.clanInfoCache?.warBoard?.attacksPerMember || (window.clanInfoCache?.warBoard?.warType === 'cwl' ? 1 : 2);
     const rb = (window.clanInfoCache?.raidSeasons?.[0]?.members || []).find(x => String(x?.tag || '').toUpperCase() === curTag);
     const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
     const ri = m?.role ? rMap[m.role] : null;
-    const roleBadges = ml.length ? (m ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`) : '';
-    const donVal = Number(m?.don ?? m?.donations ?? 0), recVal = Number(m?.rec ?? m?.donationsReceived ?? 0);
+    const warInBadge = pd?.warPreference ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${pd.warPreference === 'in' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}">War ${pd.warPreference === 'in' ? 'In' : 'Out'}</span>` : '';
+    const roleBadges = (ml.length ? (m ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`) : '') + warInBadge;
+    const donVal = Number(pd?.donations ?? m?.don ?? 0), recVal = Number(pd?.donationsReceived ?? m?.rec ?? 0);
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
+    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
+    const heroHtml = prog ? `
+      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
+        <div class="flex items-center justify-between text-[10px] font-semibold">
+          <span class="text-muted dark:text-zinc-400">Hero Rush: <span class="font-mono font-extrabold ${prog.rushPct > 15 ? 'text-rose-600 dark:text-rose-400' : (prog.rushPct > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}">${prog.rushPct}%</span></span>
+          <span class="font-mono text-ink dark:text-zinc-200">${prog.heroRem} hero lvls left</span>
+        </div>
+        <div class="flex flex-wrap gap-1">${prog.heroChips.map(h => `<span class="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold ${h.lvl >= h.cap ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${h.abbr} ${h.lvl}/${h.cap}</span>`).join('')}</div>
+        <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400 pt-1 border-t border-line/60 dark:border-zinc-800">
+          <span>Lab: ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
+          <span>Equip: ${prog.eqRem} left</span>
+        </div>
+      </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
     const acctsHtml = list.map(a => {
       const aTag = String(a.tag).toUpperCase(), isAct = aTag === curTag, am = ml.find(x => String(x?.tag || '').toUpperCase() === aTag), axp = am?.xp || a.xp || 0;
       return `<div class="p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/40 dark:bg-zinc-800/80' : ''}"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="text-[9px] font-medium text-ink dark:text-white">• Current</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div></button><button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2 py-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 active:scale-95 transition-transform">Sign Out</button></div>`;
@@ -601,7 +669,7 @@ function renderDrawerAccountPane() {
         <div class="flex items-start gap-3">
           <div class="w-11 h-11 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0"><span class="text-[8px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-xs font-extrabold leading-tight">${xp > 0 ? xp : '—'}</span></div>
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
               <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)} • Copy</button>
               ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open in CoC ↗</a>` : ''}
@@ -610,11 +678,15 @@ function renderDrawerAccountPane() {
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-left tabular-nums">
-          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Town Hall</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH ${th}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">TH • War Stars</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'} <span class="text-amber-600 dark:text-amber-400">${pd?.warStars !== undefined ? `• ${pd.warStars}★` : ''}</span></div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Giveaway Rank</div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donated / Rec</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${m ? `${donVal.toLocaleString()} <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/2` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Trophies</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${trophies.toLocaleString()}${pd?.bestTrophies ? ` <span class="text-[10px] text-zinc-400">(Best ${pd.bestTrophies.toLocaleString()})</span>` : ''}</div>${league ? `<div class="text-[10px] text-zinc-400 truncate">${escapeHtml(league)}</div>` : ''}</div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donated / Received</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${(m || pd) ? `${donVal.toLocaleString()} <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Attack / Def Wins</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${pd ? `${pd.attackWins ?? 0} <span class="text-zinc-400">/</span> ${pd.defenseWins ?? 0}` : '—'}</div></div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/${wbLim}` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
+          ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>` : ''}
         </div>
+        ${heroHtml}
       </div>
       <div class="space-y-2">
         <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">+ Add Account</button></div>

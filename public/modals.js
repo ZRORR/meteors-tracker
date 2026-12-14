@@ -380,9 +380,8 @@
         <div class="drawer-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
         <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-            <div id="drawerMainHeader" class="flex items-center gap-2.5 min-w-0">
-              <span role="img" aria-hidden="true" style="background-image: url('/icon-192.png?v=2');" class="w-9 h-9 rounded-xl shadow-xs border border-black/5 dark:border-white/10 bg-cover bg-center shrink-0 block"></span>
-              <div class="min-w-0">
+            <div id="drawerMainHeader" class="min-w-0">
+              <div>
                 <div class="text-[15px] font-extrabold tracking-tight text-ink dark:text-zinc-100 leading-tight truncate">Meteors Pass</div>
                 <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL • Copy</button>
               </div>
@@ -534,8 +533,9 @@
             </div>
           </div>
 
-          <div class="px-5 py-3 border-t border-line dark:border-zinc-800 text-[11px] text-center text-muted dark:text-zinc-400 shrink-0">
-            Created by Fcciphee • Nov 30, 2026
+          <div class="px-5 py-3 border-t border-line dark:border-zinc-800 text-[11px] text-center text-muted dark:text-zinc-400 shrink-0 flex items-center justify-center gap-1.5">
+            <span role="img" aria-hidden="true" style="background-image: url('/icon-192.png?v=2');" class="w-4 h-4 rounded-md shadow-xs border border-black/5 dark:border-white/10 bg-cover bg-center shrink-0 inline-block"></span>
+            <span>Created by Fcciphee • Nov 30, 2026</span>
           </div>
         </aside>
       </div>
