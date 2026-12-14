@@ -1,7 +1,8 @@
 const NOTIF_PREFS_KEY = 'meteors_notif_prefs_v3';
 const FCM_TOKEN_KEY = 'meteors_fcm_token_v1';
 const VAPID_KEY = 'BOxLJilsnDnwX3StVfbSjvf_HAFTjaquJ2hgOaBuTZ3yOCNDyGAqbx6CUf11EYZR5hhQOH5SaENK3EnUsQ_Dwcw';
-const NOTIF_KEYS = ['pinnedFirst','pinnedRise','pinnedDrop','raidSoon','raidStarted','cgSoon','cgStarted','finalDay'];
+const NOTIF_KEYS = ['pinnedFirst','pinnedRise','pinnedDrop','warSoon','warStarted','raidSoon','raidStarted','cgSoon','cgStarted','finalDay','builderReady'];
+const COC_VILLAGE_KEY = 'meteors_coc_village_v1';
 const FB_CFG = {
   apiKey: 'AIzaSyCfG5mJsHq-0qgkgKZwfk27rKf3B_g-qqQ',
   authDomain: 'activity-tracker-481ed.firebaseapp.com',
@@ -36,8 +37,12 @@ function getNotifCountdowns() {
   const nextCg = phMs < cgStart ? cgStart : Date.UTC(y, m + 1, 22, 16, 0, 0);
   const finalAt = Date.UTC(y, m + 1, 0, 8, 0, 0), monthEnd = Date.UTC(y, m + 1, 1, 0, 0, 0);
   const isFinal = phMs >= finalAt && phMs < monthEnd;
-  const o = 8 * 3600000;
+  const o = 8 * 3600000, wb = window.clanInfoCache?.warBoard || {}, nowMs = Date.now();
+  const wStart = wb.startTime ? Date.parse(wb.startTime) : 0, wEnd = wb.endTime ? Date.parse(wb.endTime) : 0;
+  const wPrep = wb.state === 'preparation' && wStart > nowMs, wLive = wb.state === 'inWar' && wEnd > nowMs;
   return {
+    warSoon: wPrep ? { ms: wStart - nowMs, live: false, at: wStart, label: 'Battle Day starts' } : null,
+    warStarted: wLive ? { ms: wEnd - nowMs, live: true, at: wEnd, label: 'War ends' } : null,
     raidSoon: { ms: nextFriSoon - phMs, live: false, at: nextFriSoon - o, label: 'Raid starts' },
     raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive, at: (raidLive ? raidEnd : nextFri) - o, label: raidLive ? 'Raid ends' : 'Next Raid starts' },
     cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
@@ -86,7 +91,8 @@ function syncNotifCountdowns(animate = false) {
       el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const inf = el._notifInfo; if (inf && typeof showToast === 'function') showToast(`${inf.label}: ${new Date(inf.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`); };
       titleEl.appendChild(el);
     }
-    const want = masterOn && Boolean(prefs.types[k]), info = cds[k];
+    const info = cds[k], want = Boolean(info) && masterOn && Boolean(prefs.types[k]);
+    if (!info) { el.classList.add('hidden'); el._shown = false; return; }
     el._notifInfo = info;
     el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
     if (el._shown === undefined) {
@@ -147,7 +153,7 @@ async function syncPushSubscription(showFeedback = false) {
     if (base) {
       const res = await fetch(`${base}/pushTokens/${tokenKey(tok)}.json`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tok, pinnedTag: pinned?.tag || '', pinnedName: pinned?.name || '', types: prefs.types, updatedAt: Date.now() })
+        body: JSON.stringify({ token: tok, pinnedTag: pinned?.tag || '', pinnedName: pinned?.name || '', types: prefs.types, builderTimers: (prefs.types.builderReady ? getActiveBuilderTimers() : []), updatedAt: Date.now() })
       });
       if (!res.ok) throw new Error('RTDB ' + res.status);
     }
@@ -620,6 +626,96 @@ function calcPlayerProgress(pd) {
   const eqRem = eqItems.reduce((s, x) => s + Math.max(0, x.maxLevel - x.level), 0);
   return { heroRem, rushPct, heroChips, labRem, labMaxed, labTotal: labItems.length, eqRem, eqMaxed: eqItems.filter(x => x.level >= x.maxLevel).length, eqTotal: eqItems.length };
 }
+
+const V_NAMES = {
+  1000000:'Army Camp',1000001:'Town Hall',1000002:'Elixir Collector',1000003:'Elixir Storage',1000004:'Gold Mine',1000005:'Gold Storage',
+  1000006:'Barracks',1000007:'Laboratory',1000008:'Cannon',1000009:'Archer Tower',1000010:'Wall',1000011:'Wizard Tower',
+  1000012:'Air Defense',1000013:'Mortar',1000014:'Clan Castle',1000015:"Builder's Hut",1000019:'Hidden Tesla',1000020:'Spell Factory',
+  1000021:'X-Bow',1000023:'DE Drill',1000024:'DE Storage',1000026:'Dark Barracks',1000027:'Inferno Tower',1000028:'Air Sweeper',
+  1000029:'Dark Spell Factory',1000031:'Eagle Artillery',1000032:'Bomb Tower',1000034:'Builder Hall',1000059:'Workshop',
+  1000064:"B.O.B's Hut",1000067:'Scattershot',1000068:'Pet House',1000069:"B.O.B's Hut",1000070:'Blacksmith',1000071:'Hero Hall',
+  1000072:'Spell Tower',1000077:'Monolith',1000079:'Multi-Gear Tower',1000084:'Multi-Archer Tower',1000085:'Ricochet Cannon',
+  1000089:'Firespitter',1000093:'Helper Hut',1000097:'Crafted Defense',
+  12000000:'Bomb',12000001:'Spring Trap',12000002:'Giant Bomb',12000005:'Air Bomb',12000006:'Seeking Air Mine',12000008:'Skeleton Trap',12000016:'Tornado Trap',12000020:'Giga Bomb',
+  28000000:'Barbarian King',28000001:'Archer Queen',28000002:'Grand Warden',28000003:'Battle Machine',28000004:'Royal Champion',28000005:'Battle Copter',28000006:'Minion Prince',28000007:'Dragon Duke',
+  73000000:'L.A.S.S.I',73000001:'Mighty Yak',73000002:'Electro Owl',73000003:'Unicorn',73000004:'Phoenix',73000007:'Poison Lizard',73000008:'Diggy',73000009:'Frosty',73000010:'Spirit Fox',73000011:'Angry Jelly',73000016:'Sneezy',73000017:'Greedy Raven',
+  93000000:"Builder's Apprentice",93000001:'Lab Assistant',93000002:'Alchemist'
+};
+function getVillageStore() { try { return JSON.parse(localStorage.getItem(COC_VILLAGE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function getActiveBuilderTimers() {
+  const st = getVillageStore(), now = Date.now(), out = [];
+  Object.entries(st).forEach(([tag, v]) => {
+    (v?.timers || []).forEach(t => { if (t.endMs > now - 30000) out.push({ tag, acct: v.name || tag, cat: t.cat, label: t.label, endMs: t.endMs }); });
+  });
+  return out.sort((a, b) => a.endMs - b.endMs).slice(0, 25);
+}
+function fmtRem(ms) {
+  if (ms <= 0) return 'Done!';
+  const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60;
+  return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
+}
+function parseVillageExport(raw) {
+  const j = JSON.parse(String(raw || '').trim());
+  if (!j || typeof j !== 'object' || !j.tag) throw new Error('Invalid Village JSON');
+  let ts = Number(j.timestamp) || Math.floor(Date.now() / 1000);
+  if (ts > 1e12) ts = Math.floor(ts / 1000);
+  const baseMs = ts * 1000, timers = [], counts = {};
+  let huts = 0, hasBob = false, walls = 0, wallMin = 99, wallMax = 0;
+  const catOf = k => /2$/.test(k) ? (/^(units|spells|siege)/i.test(k) ? 'Star Lab' : 'Builder Base') : (/^(units|spells|siege)/i.test(k) ? 'Lab' : (/^pets/i.test(k) ? 'Pet House' : 'Builder'));
+  const scan = (arr, k) => {
+    if (!Array.isArray(arr)) return;
+    counts[k] = (counts[k] || 0) + arr.reduce((sum, x) => sum + (Number(x?.cnt) || 1), 0);
+    arr.forEach(r => {
+      if (!r || typeof r !== 'object') return;
+      const id = Number(r.data), lvl = Number(r.lvl) || 0, c = Number(r.cnt) || 1;
+      if (k === 'buildings') {
+        if (id === 1000015) huts += r.timer ? 1 : c;
+        if (id === 1000064 || id === 1000069) hasBob = true;
+        if (id === 1000010) { walls += c; wallMin = Math.min(wallMin, lvl); wallMax = Math.max(wallMax, lvl); }
+      }
+      if (Number(r.timer) > 0) {
+        const nm = V_NAMES[id] || `${k.replace(/2$/, '').replace(/_/g, ' ')} #${id}`;
+        timers.push({ cat: catOf(k), label: `${nm} Lv.${lvl + 1}`, endMs: baseMs + Number(r.timer) * 1000 });
+      }
+      if (Number(r.helper_cooldown) > 0 && k === 'helpers') {
+        timers.push({ cat: 'Helper', label: `${V_NAMES[id] || 'Helper'} Ready`, endMs: baseMs + Number(r.helper_cooldown) * 1000 });
+      }
+      if (Array.isArray(r.types)) r.types.forEach(tp => scan(tp.modules, k));
+    });
+  };
+  Object.entries(j).forEach(([k, v]) => { if (Array.isArray(v)) scan(v, k); });
+  timers.sort((a, b) => a.endMs - b.endMs);
+  const homeBusy = timers.filter(t => t.cat === 'Builder').length;
+  const totalBuilders = Math.min(6, Math.max(huts + (hasBob ? 1 : 0), homeBusy));
+  return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, totalBuilders, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', timers, counts };
+}
+function saveVillageExportFor(curTag, rawText) {
+  const err = document.getElementById('villageJsonErr');
+  if (err) err.classList.add('hidden');
+  try {
+    const parsed = parseVillageExport(rawText), st = getVillageStore();
+    const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+    if (parsed.tag !== curTag) {
+      if (err) { err.textContent = `JSON tag (${parsed.tag}) does not match ${curTag}`; err.classList.remove('hidden'); }
+      return;
+    }
+    st[curTag] = { ...parsed, name: cur?.name || curTag };
+    localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(st));
+    if (typeof syncPushSubscription === 'function') syncPushSubscription(false);
+    renderDrawerAccountPane(false);
+    if (typeof showToast === 'function') showToast(`Synced ${parsed.timers.length} upgrade timer(s)`);
+  } catch (e) {
+    if (err) { err.textContent = 'Invalid CoC Data Export JSON'; err.classList.remove('hidden'); }
+  }
+}
+async function pasteVillageFromClipboard(curTag) {
+  try {
+    const txt = await navigator.clipboard.readText();
+    if (txt && txt.trim().startsWith('{')) { saveVillageExportFor(curTag, txt); return; }
+  } catch (e) {}
+  document.getElementById('villageJsonBox')?.classList.remove('hidden');
+  document.getElementById('villageJsonInput')?.focus();
+}
 function renderDrawerAccountPane(forceFetch = false) {
   const pane = document.getElementById('drawerAccountPane');
   if (!pane) return;
@@ -650,6 +746,29 @@ function renderDrawerAccountPane(forceFetch = false) {
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
     const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
+    const vData = getVillageStore()[curTag] || null, nowMs = Date.now();
+    const vActive = vData ? (vData.timers || []).filter(t => t.endMs > nowMs) : [];
+    const vHomeBusy = vActive.filter(t => t.cat === 'Builder').length;
+    const vFree = vData ? Math.max(0, (vData.totalBuilders || 5) - vHomeBusy) : 0;
+    const vCard = vData ? `
+      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span class="font-bold text-ink dark:text-zinc-100">Builders: <span class="font-mono ${vFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${vFree > 0 ? `${vFree} Free!` : `${vHomeBusy}/${vData.totalBuilders} Busy`}</span></span>
+          <div class="flex items-center gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Update JSON</button><button type="button" onclick="const s=getVillageStore(); delete s['${escapeHtml(curTag)}']; localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(s)); syncPushSubscription(false); renderDrawerAccountPane(false);" class="text-zinc-400 hover:text-rose-500">✕</button></div>
+        </div>
+        ${vActive.length ? `<div class="space-y-1">${vActive.slice(0, 8).map(t => `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1"><span class="truncate text-ink dark:text-zinc-200"><span class="font-semibold text-zinc-400">${escapeHtml(t.cat)}:</span> ${escapeHtml(t.label)}</span><span class="font-mono font-bold text-blue-600 dark:text-sky-400 shrink-0">${fmtRem(t.endMs - nowMs)}</span></div>`).join('')}</div>` : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All timers finished!</div>`}
+        <div class="flex flex-wrap gap-1.5 pt-1 border-t border-line/60 dark:border-zinc-800 text-[9px] font-mono text-zinc-400">
+          ${vData.counts?.buildings ? `<span>Bldgs ${vData.counts.buildings}</span>` : ''}${vData.walls ? `<span>• ${vData.walls} Walls (${vData.wallRange})</span>` : ''}${vData.counts?.traps ? `<span>• Traps ${vData.counts.traps}</span>` : ''}${vData.counts?.units ? `<span>• Troops ${vData.counts.units}</span>` : ''}${vData.counts?.equipment ? `<span>• Equip ${vData.counts.equipment}</span>` : ''}
+        </div>
+      </div>` : `
+      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span class="font-semibold text-muted dark:text-zinc-400">Builders &amp; Village Timers</span>
+          <button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold active:scale-95">Paste Village JSON</button>
+        </div>
+        <div class="text-[10px] text-zinc-400">CoC → More Settings → Data Export → Copy</div>
+      </div>`;
+    const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div>`;
     const heroHtml = prog ? `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between text-[10px] font-semibold">
@@ -689,6 +808,8 @@ function renderDrawerAccountPane(forceFetch = false) {
           ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>` : ''}
         </div>
         ${heroHtml}
+        ${vCard}
+        ${vPasteBox}
       </div>
       <div class="space-y-2">
         <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">+ Add Account</button></div>
