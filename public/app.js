@@ -686,12 +686,12 @@ function renderClanHomeHub(d) {
   const warBlock = inWar ? `
     <div class="flex items-center justify-between gap-2 mb-3">
       <div class="flex items-center gap-2 min-w-0"><span class="text-xs font-bold text-ink dark:text-zinc-100 truncate">Current Clan War (${w.teamSize || 0}v${w.teamSize || 0})</span>${warArrow}</div>
-      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">${wLabel}${w.endTime ? ' • ' + fmtIsoCd(w.endTime) : ''}</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0">${wLabel}${w.endTime ? ' • ' + fmtIsoCd(w.endTime) : ''}</span>
     </div>
     <div class="grid grid-cols-2 gap-2.5 text-xs">
       <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3">
         <div class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(d.name)}</div>
-        <div class="mt-1 font-mono text-base font-extrabold text-rose-600 dark:text-rose-400">${w.clan?.stars || 0} ★</div>
+        <div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${w.clan?.stars || 0} ★</div>
         <div class="text-[11px] font-mono text-muted dark:text-zinc-400">${w.clan?.dest || 0}% • ${w.clan?.attacks || 0} hits</div>
       </div>
       ${oppClickable ? `<button type="button" onclick="viewClanInHome('${escapeHtml(w.opp.tag)}')" class="text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-3 active:scale-[0.98] transition-transform"><div class="flex items-center justify-between gap-1 font-bold text-ink dark:text-zinc-100"><span class="truncate">${escapeHtml(w.opp?.name || 'Opponent')}</span><span class="text-zinc-400 shrink-0">›</span></div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${w.opp?.stars || 0} ★</div><div class="text-[11px] font-mono text-muted dark:text-zinc-400">${w.opp?.dest || 0}% • View clan</div></button>` : `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3"><div class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(w.opp?.name || 'Opponent')}</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${w.opp?.stars || 0} ★</div><div class="text-[11px] font-mono text-muted dark:text-zinc-400">${w.opp?.dest || 0}%</div></div>`}
