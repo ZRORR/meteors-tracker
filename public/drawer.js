@@ -21,6 +21,19 @@ function fmtCdAt(ms, p = 1) {
   if (hrs > 0) return `${Math.round(hrs * p)}h ${Math.round(mins * p)}m`;
   return `${Math.round(mins * p)}m`;
 }
+function getVillageSummaryStatus(vData, nowMs = Date.now()) {
+  if (!vData) return null;
+  const active = (vData.timers || []).filter(t => t.endMs > nowMs);
+  const byCat = c => active.filter(t => t.cat === c).sort((a, b) => a.endMs - b.endMs);
+  const blds = byCat('Builder'), labs = byCat('Lab'), pets = byCat('Pet House');
+  const bFree = Math.max(0, (vData.totalBuilders || 5) - blds.length);
+  const bTxt = bFree > 0 ? `${bFree} Free` : (blds[0] ? fmtRem(blds[0].endMs - nowMs) : 'Busy');
+  const lTxt = !vData.hasLab ? '' : (labs.length === 0 ? 'Free' : fmtRem(labs[0].endMs - nowMs));
+  const pTxt = !vData.hasPetHouse ? '' : (pets.length === 0 ? 'Free' : fmtRem(pets[0].endMs - nowMs));
+  const anyFree = bFree > 0 || (vData.hasLab && labs.length === 0) || (vData.hasPetHouse && pets.length === 0);
+  const parts = [`Bld ${bTxt}`, lTxt ? `Lab ${lTxt}` : '', pTxt ? `Pet ${pTxt}` : ''].filter(Boolean);
+  return { active, bFree, blds, labs, pets, bTxt, lTxt, pTxt, anyFree, shortText: parts.join(' • ') };
+}
 function getNotifCountdowns() {
   const phMs = Date.now() + 8 * 3600000, ph = new Date(phMs);
   const y = ph.getUTCFullYear(), m = ph.getUTCMonth(), day = ph.getUTCDate(), wd = ph.getUTCDay();
@@ -47,7 +60,8 @@ function getNotifCountdowns() {
     raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive, at: (raidLive ? raidEnd : nextFri) - o, label: raidLive ? 'Raid ends' : 'Next Raid starts' },
     cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
     cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive, at: (cgLive ? cgEnd : nextCg) - o, label: cgLive ? 'Clan Games ends' : 'Next Clan Games starts' },
-    finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' }
+    finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' },
+    builderReady: (() => { const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null; const vd = cur?.tag ? getVillageStore()[cur.tag.toUpperCase()] : null; const st = getVillageSummaryStatus(vd, nowMs); if (!st) return null; const nx = st.active[0]?.endMs || (nowMs + 60000); return { ms: Math.max(0, nx - nowMs), live: st.anyFree, text: st.shortText, at: nx, label: st.active[0] ? `Next (${st.active[0].label})` : 'Village status' }; })()
   };
 }
 function animCdEl(el, ms, show) {
@@ -93,11 +107,12 @@ function syncNotifCountdowns(animate = false) {
     }
     const info = cds[k], want = Boolean(info) && masterOn && Boolean(prefs.types[k]);
     if (!info) { el.classList.add('hidden'); el._shown = false; return; }
+    if (info.text) el.textContent = info.text;
     el._notifInfo = info;
     el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
     if (el._shown === undefined) {
       el._shown = want; el._curP = want ? 1 : 0;
-      el.textContent = fmtCdAt(info.ms, 1);
+      el.textContent = info.text || fmtCdAt(info.ms, 1);
       el.classList.toggle('hidden', !want);
       el.style.opacity = want ? '1' : '0';
       return;
@@ -107,11 +122,11 @@ function syncNotifCountdowns(animate = false) {
       if (animate) animCdEl(el, info.ms, want);
       else {
         if (el._raf) { cancelAnimationFrame(el._raf); el._raf = null; }
-        el._curP = want ? 1 : 0; el.textContent = fmtCdAt(info.ms, 1);
+        el._curP = want ? 1 : 0; el.textContent = info.text || fmtCdAt(info.ms, 1);
         el.classList.toggle('hidden', !want); el.style.opacity = want ? '1' : '0'; el.style.transform = '';
       }
     } else if (want && !el._raf) {
-      el.textContent = fmtCdAt(info.ms, 1);
+      el.textContent = info.text || fmtCdAt(info.ms, 1);
     }
   });
 }
@@ -459,7 +474,7 @@ async function startNotifCocVerify() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
-    if (e.data?.type === 'VILLAGE_JSON_SYNCED' && e.data.rawJson) saveVillageExportFor(e.data.tag, e.data.rawJson);
+    if (e.data?.type === 'OPEN_VILLAGE_PASTE') { openSideDrawer(); setDrawerPage('account'); setTimeout(() => pasteVillageFromClipboard(e.data.tag || getVerifiedCocAccount()?.tag), 120); }
   });
 }
 if ('caches' in window) {
@@ -669,7 +684,7 @@ function parseVillageExport(raw) {
   let ts = Number(j.timestamp) || Math.floor(Date.now() / 1000);
   if (ts > 1e12) ts = Math.floor(ts / 1000);
   const baseMs = ts * 1000, timers = [], counts = {};
-  let huts = 0, hasBob = false, walls = 0, wallMin = 99, wallMax = 0;
+  let huts = 0, hasBob = false, hasLab = false, hasPetHouse = false, walls = 0, wallMin = 99, wallMax = 0;
   const catOf = k => /2$/.test(k) ? (/^(units|spells|siege)/i.test(k) ? 'Star Lab' : 'Builder Base') : (/^(units|spells|siege)/i.test(k) ? 'Lab' : (/^pets/i.test(k) ? 'Pet House' : 'Builder'));
   const scan = (arr, k) => {
     if (!Array.isArray(arr)) return;
@@ -680,6 +695,8 @@ function parseVillageExport(raw) {
       if (k === 'buildings') {
         if (id === 1000015) huts += r.timer ? 1 : c;
         if (id === 1000064 || id === 1000069) hasBob = true;
+        if (id === 1000007) hasLab = true;
+        if (id === 1000068) hasPetHouse = true;
         if (id === 1000010) { walls += c; wallMin = Math.min(wallMin, lvl); wallMax = Math.max(wallMax, lvl); }
       }
       if (Number(r.timer) > 0) {
@@ -696,7 +713,9 @@ function parseVillageExport(raw) {
   timers.sort((a, b) => a.endMs - b.endMs);
   const homeBusy = timers.filter(t => t.cat === 'Builder').length;
   const totalBuilders = Math.min(6, Math.max(huts + (hasBob ? 1 : 0), homeBusy));
-  return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, totalBuilders, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', timers, counts };
+  const ord = { 'Builder':1, 'Lab':2, 'Pet House':3, 'Builder Base':4, 'Star Lab':5, 'Helper':6 };
+  timers.sort((a, b) => (ord[a.cat] || 9) - (ord[b.cat] || 9) || a.endMs - b.endMs);
+  return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, totalBuilders, hasLab, hasPetHouse, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', timers, counts };
 }
 function saveVillageExportFor(curTag, rawText) {
   const err = document.getElementById('villageJsonErr');
@@ -718,6 +737,23 @@ function saveVillageExportFor(curTag, rawText) {
   }
 }
 async function startNotifVillageSync(curTag, acctName) {
+  const url = `/?pasteVillage=${encodeURIComponent(curTag)}`;
+  if ('Notification' in window && 'serviceWorker' in navigator) {
+    if (Notification.permission !== 'granted') { try { await Notification.requestPermission(); } catch (e) {} }
+    if (Notification.permission === 'granted') {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification(`Ready to paste (${acctName || curTag})`, {
+          body: 'In CoC: More Settings → Data Export → Copy, then tap here!',
+          icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: 'coc-village-prompt', renotify: true,
+          data: { kind: 'village-paste', tag: curTag, url }
+        });
+      } catch (e) {}
+    }
+  }
+  window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
+}
+async function _unusedOldVillageSync(curTag, acctName) {
   if (!('Notification' in window) || !('serviceWorker' in navigator)) { showToast('Use Paste Village JSON on this browser'); return; }
   if (Notification.permission !== 'granted') { try { await Notification.requestPermission(); } catch (e) {} }
   if (Notification.permission !== 'granted') { showToast('Allow notifications to sync from your notification bar'); return; }
@@ -771,17 +807,22 @@ function renderDrawerAccountPane(forceFetch = false) {
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
     const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
-    const vData = getVillageStore()[curTag] || null, nowMs = Date.now();
-    const vActive = vData ? (vData.timers || []).filter(t => t.endMs > nowMs) : [];
-    const vHomeBusy = vActive.filter(t => t.cat === 'Builder').length;
-    const vFree = vData ? Math.max(0, (vData.totalBuilders || 5) - vHomeBusy) : 0;
+    const vData = getVillageStore()[curTag] || null, nowMs = Date.now(), vSum = getVillageSummaryStatus(vData, nowMs);
+    const ordCat = ['Builder', 'Lab', 'Pet House', 'Builder Base', 'Star Lab', 'Helper'];
+    const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
+    const vGroupedHtml = vSorted.length ? ordCat.map(cat => {
+      const items = vSorted.filter(x => x.cat === cat); if (!items.length) return '';
+      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map(t => `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1"><span class="truncate text-ink dark:text-zinc-200">${escapeHtml(t.label)}</span><span class="font-mono font-bold text-blue-600 dark:text-sky-400 shrink-0">${fmtRem(t.endMs - nowMs)}</span></div>`).join('')}</div>`;
+    }).join('') : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All upgrades finished!</div>`;
+    const vPills = vSum ? `<div class="grid grid-cols-3 gap-1.5 text-center text-[10px]"><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Builders</div><div class="font-mono font-bold ${vSum.bFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.bTxt}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Lab</div><div class="font-mono font-bold ${vSum.lTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.lTxt || '—'}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Pet House</div><div class="font-mono font-bold ${vSum.pTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.pTxt || '—'}</div></div></div>` : '';
     const vCard = vData ? `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2 text-[10px]">
-          <span class="font-bold text-ink dark:text-zinc-100">Builders: <span class="font-mono ${vFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${vFree > 0 ? `${vFree} Free!` : `${vHomeBusy}/${vData.totalBuilders} Busy`}</span></span>
-          <div class="flex items-center gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Update JSON</button><button type="button" onclick="const s=getVillageStore(); delete s['${escapeHtml(curTag)}']; localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(s)); syncPushSubscription(false); renderDrawerAccountPane(false);" class="text-zinc-400 hover:text-rose-500">✕</button></div>
+          <span class="font-bold text-ink dark:text-zinc-100">Village Timers</span>
+          <div class="flex items-center gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Paste JSON</button><button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open CoC</button><button type="button" onclick="const s=getVillageStore(); delete s['${escapeHtml(curTag)}']; localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(s)); syncPushSubscription(false); renderDrawerAccountPane(false);" class="text-zinc-400 hover:text-rose-500">✕</button></div>
         </div>
-        ${vActive.length ? `<div class="space-y-1">${vActive.slice(0, 8).map(t => `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1"><span class="truncate text-ink dark:text-zinc-200"><span class="font-semibold text-zinc-400">${escapeHtml(t.cat)}:</span> ${escapeHtml(t.label)}</span><span class="font-mono font-bold text-blue-600 dark:text-sky-400 shrink-0">${fmtRem(t.endMs - nowMs)}</span></div>`).join('')}</div>` : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All timers finished!</div>`}
+        ${vPills}
+        <div class="space-y-2">${vGroupedHtml}</div>
         <div class="flex flex-wrap gap-1.5 pt-1 border-t border-line/60 dark:border-zinc-800 text-[9px] font-mono text-zinc-400">
           ${vData.counts?.buildings ? `<span>Bldgs ${vData.counts.buildings}</span>` : ''}${vData.walls ? `<span>• ${vData.walls} Walls (${vData.wallRange})</span>` : ''}${vData.counts?.traps ? `<span>• Traps ${vData.counts.traps}</span>` : ''}${vData.counts?.units ? `<span>• Troops ${vData.counts.units}</span>` : ''}${vData.counts?.equipment ? `<span>• Equip ${vData.counts.equipment}</span>` : ''}
         </div>
@@ -791,8 +832,8 @@ function renderDrawerAccountPane(forceFetch = false) {
           <span class="font-semibold text-muted dark:text-zinc-400">Builders &amp; Village Timers</span>
           <button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold active:scale-95">Paste Village JSON</button>
         </div>
-        <div class="flex items-center justify-between gap-2 text-[10px]"><span class="text-zinc-400">More Settings → Data Export → Copy</span><a href="https://link.clashofclans.com/en?action=OpenMoreSettings" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline shrink-0">Open In-Game ↗</a></div>
-        <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="w-full py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync via Notification</button>
+        <div class="text-[10px] text-zinc-400">Settings → More Settings → Data Export → Copy</div>
+        <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="w-full py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync</button>
       </div>`;
     const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div>`;
     const heroHtml = prog ? `
@@ -843,7 +884,7 @@ function renderDrawerAccountPane(forceFetch = false) {
           <input id="addCocInput" type="text" oninput="onAddCocInput(this.value)" placeholder="Player Tag" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
           <div id="addCocSuggestions" class="hidden space-y-1 max-h-24 overflow-y-auto"></div>
           <input id="addCocApiToken" type="text" placeholder="In-game API Token" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
-          <div class="flex items-center justify-between gap-2 px-0.5 text-[10px]"><span class="text-muted dark:text-zinc-400">Settings → More Settings → API Token</span><a href="https://link.clashofclans.com/en?action=OpenMoreSettings" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline shrink-0">Open In-Game ↗</a></div>
+          <div class="px-0.5 text-[10px] text-muted dark:text-zinc-400">Settings → More Settings → API Token</div>
           <div id="addCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
           <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
         </form>
@@ -853,3 +894,11 @@ function renderDrawerAccountPane(forceFetch = false) {
     pane.innerHTML = `<div class="rounded-2xl bg-rose-500/10 p-3.5 text-xs font-mono text-rose-400">Account load error: ${escapeHtml(err?.message || String(err))}</div>`;
   }
 }
+
+(() => {
+  const pv = new URLSearchParams(window.location.search).get('pasteVillage');
+  if (pv) {
+    try { history.replaceState(null, '', '/'); } catch (e) {}
+    window.addEventListener('DOMContentLoaded', () => setTimeout(() => { openSideDrawer(); setDrawerPage('account'); setTimeout(() => pasteVillageFromClipboard(pv), 160); }, 250));
+  }
+})();

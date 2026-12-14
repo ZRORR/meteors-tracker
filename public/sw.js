@@ -31,6 +31,7 @@ async function handleSwCocVerify(data, apiTok) {
     actions: [{ action: 'verify-token', type: 'text', title: 'Retry API Token', placeholder: 'Paste API Token here' }]
   });
   try {
+    await self.registration.showNotification(`Verifying ${data.name || data.tag}...`, { body: 'Checking your API token with Clash of Clans...', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: 'coc-verify-prompt' });
     const res = await fetch(data.verifyUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tag: data.tag, token: apiTok })
@@ -84,9 +85,13 @@ self.addEventListener('notificationclick', (event) => {
   }
   const url = d.url || '/';
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
       for (const c of list) {
-        if (c.url.includes('activity-tracker-481ed') && 'focus' in c) return c.focus();
+        if (c.url.includes('activity-tracker-481ed') && 'focus' in c) {
+          await c.focus();
+          if (d.kind === 'village-paste') c.postMessage({ type: 'OPEN_VILLAGE_PASTE', tag: d.tag });
+          return c;
+        }
       }
       return clients.openWindow(url);
     })
