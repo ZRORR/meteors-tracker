@@ -388,7 +388,10 @@ function setDrawerPage(page) {
 function openSideDrawer() {
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
-  clearTimeout(drawerCloseTimer); syncDrawerControls(); if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(true); d.classList.remove('hidden');
+  clearTimeout(drawerCloseTimer);
+  try { syncDrawerControls(); } catch (e) { console.warn(e); }
+  try { if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(true); } catch (e) {}
+  d.classList.remove('hidden');
   document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
@@ -933,53 +936,6 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     window.addEventListener('DOMContentLoaded', () => setTimeout(() => { openSideDrawer(); setDrawerPage('account'); setTimeout(() => pasteVillageFromClipboard(pv), 160); }, 250));
   }
 })();
-
-const RECENT_CLANS_KEY = 'meteors_recent_clans_v1';
-function getRecentClans() { try { const a = JSON.parse(localStorage.getItem(RECENT_CLANS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function saveRecentClan(d) {
-  if (!d || !d.tag) return;
-  const tag = String(d.tag).toUpperCase();
-  const next = [{ tag, name: d.name || tag, level: d.level || 0, members: d.members || 0, badge: d.badge || '' }, ...getRecentClans().filter(x => x.tag !== tag)].slice(0, 6);
-  try { localStorage.setItem(RECENT_CLANS_KEY, JSON.stringify(next)); } catch (e) {}
-  renderDrawerRecentClans();
-}
-function clearRecentClanSearches() {
-  try { localStorage.removeItem(RECENT_CLANS_KEY); } catch (e) {}
-  renderDrawerRecentClans();
-}
-function removeRecentClan(tag) {
-  const next = getRecentClans().filter(x => x.tag !== String(tag || '').toUpperCase());
-  try { localStorage.setItem(RECENT_CLANS_KEY, JSON.stringify(next)); } catch (e) {}
-  renderDrawerRecentClans();
-}
-function renderDrawerRecentClans() {
-  const box = document.getElementById('drawerRecentClans'), clr = document.getElementById('drawerRecentClearBtn');
-  if (!box) return;
-  const list = getRecentClans();
-  if (clr) clr.classList.toggle('hidden', !list.length);
-  box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.map(c => `<div class="flex items-center justify-between gap-1.5 rounded-xl bg-white dark:bg-zinc-900 px-2.5 py-1.5"><button type="button" onclick="openClanFromSearch('${escapeHtml(c.tag)}')" class="flex items-center gap-2 min-w-0 flex-1 text-left active:scale-[0.99]"><span class="font-bold text-[11px] text-ink dark:text-zinc-100 truncate">${escapeHtml(c.name)}</span><span class="font-mono text-[10px] text-zinc-400 shrink-0">${escapeHtml(c.tag)}</span></button><button type="button" onclick="removeRecentClan('${escapeHtml(c.tag)}')" aria-label="Remove" class="text-[10px] text-zinc-400 hover:text-rose-500 px-1">✕</button></div>`).join('');
-}
-function openClanFromSearch(tag) {
-  if (typeof closeSideDrawer === 'function') closeSideDrawer();
-  if (typeof viewClanInHome === 'function') viewClanInHome(tag);
-}
-function submitDrawerClanSearch(e) {
-  e.preventDefault();
-  const inp = document.getElementById('drawerClanSearchInput'), raw = inp?.value.trim() || '';
-  const m = raw.match(/tag=([0-9A-Z]+)/i);
-  const tag = '#' + String(m ? m[1] : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
-  if (tag.length < 4) { if (typeof showToast === 'function') showToast('Enter a valid Clan #Tag'); return; }
-  if (inp) inp.value = '';
-  openClanFromSearch(tag);
-}
-function openClanSearchInDrawer() {
-  openSideDrawer();
-  setTimeout(() => document.getElementById('drawerClanSearchInput')?.focus(), 220);
-}
-const _origSyncDr = syncDrawerControls;
-syncDrawerControls = function () { _origSyncDr(); renderDrawerRecentClans(); };
-renderDrawerRecentClans();
 
 const RECENT_CLANS_KEY = 'meteors_recent_clans_v1';
 function getRecentClans() { try { const a = JSON.parse(localStorage.getItem(RECENT_CLANS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
