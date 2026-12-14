@@ -79,6 +79,10 @@ async function initClanboardView(force = false) {
   if (m && (force || !sheetCache[m])) {
     try { const players = parseLeaderboardTable(await fetchGoogleSheetTab(m)); sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length }; } catch (e) {}
   }
+  if (m && sheetCache[m]?.players?.length && typeof syncSharedDailyDeltas === 'function') {
+    const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (force || !sharedSnapshotCache[node]?.weekendBaseline) await syncSharedDailyDeltas(m, sheetCache[m].players, force);
+  }
   renderClanboard();
 }
 function setClanboardTab(t, opts = {}) { prevCbTab = clanboardTab; clanboardTab = t; clanboardFilter = 'all'; try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {} if (!opts.skipUrl && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'clanboard', cbTab: t, replace: Boolean(opts.replace) }); renderClanboard({ animateTab: true }); }
@@ -185,17 +189,36 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   (d.memberList || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   (curS.members || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   sheetRows.forEach(r => { if (!roster.has(r.tag.toUpperCase())) roster.set(r.tag.toUpperCase(), { tag: r.tag, name: r.name }); });
+  const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const wbSnap = (typeof sharedSnapshotCache !== 'undefined' && sharedSnapshotCache[mNode]?.weekendBaseline) || null;
   const curFilter = (!canCopy && clanboardFilter === 'diff') ? 'all' : clanboardFilter;
   const full = Array.from(roster.values()).map(p => {
     const k = p.tag.toUpperCase(), cm = curMap.get(k), sh = sheetMap.get(k);
-    return { ...p, hits: cm ? cm.attacks : 0, limit: cm ? cm.limit : 6, wkndGold: cm ? cm.loot : 0, apiMonthGold: monthTotals.get(k) || 0, sheetGold: sh ? sh.raidRaw : 0 };
+    const hits = cm ? cm.attacks : 0, limit = cm ? cm.limit : 6, wkndGold = cm ? cm.loot : 0;
+    const apiMonthGold = monthTotals.get(k) || 0, sheetGold = sh ? sh.raidRaw : 0;
+    const prevApi = Math.max(0, apiMonthGold - wkndGold);
+    const snapKey = (wbSnap && typeof toFirebaseKey === 'function') ? toFirebaseKey(sh ? sh.tag : p.tag, sh ? sh.name : p.name) : '';
+    const baseGold = (snapKey && wbSnap[snapKey] && typeof wbSnap[snapKey].raidRaw === 'number') ? wbSnap[snapKey].raidRaw : null;
+    let recGold;
+    if (baseGold !== null && sheetGold > baseGold) {
+      recGold = sheetGold + Math.max(0, wkndGold - (sheetGold - baseGold));
+    } else if (sheetGold === apiMonthGold) {
+      recGold = sheetGold;
+    } else if (sheetGold < apiMonthGold && prevApi > 0 && sheetGold <= prevApi) {
+      recGold = Math.max(apiMonthGold, sheetGold + wkndGold);
+    } else if (prevApi === 0 && sheetGold > 0 && wkndGold > 0) {
+      recGold = sheetGold + wkndGold;
+    } else {
+      recGold = Math.max(apiMonthGold, sheetGold);
+    }
+    return { ...p, hits, limit, wkndGold, apiMonthGold, sheetGold, recGold };
   }).sort((a, b) => b.apiMonthGold - a.apiMonthGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
-  const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || p.apiMonthGold > p.sheetGold));
+  const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || p.recGold > p.sheetGold));
   const maxedHits = full.filter(p => p.hits >= p.limit && p.hits > 0).length, needHits = full.filter(p => !p.hits || p.hits < p.limit).length;
-  const totalGold = full.reduce((s, p) => s + Math.max(p.apiMonthGold, p.sheetGold), 0);
+  const totalGold = full.reduce((s, p) => s + p.recGold, 0);
   const stats = [['Month Gold', `${(totalGold / 1000).toFixed(0)}k`, 'text-amber-600 dark:text-amber-400'], ['6/6 Done', String(maxedHits), 'text-emerald-600 dark:text-emerald-400'], ['Needs Hits', String(needHits), 'text-ink dark:text-zinc-100']];
   const trs = list.length ? list.map(p => {
-    const recGold = Math.max(p.apiMonthGold, p.sheetGold), diff = p.apiMonthGold - p.sheetGold, z = recGold <= 0, pts = Number((recGold / 1250).toFixed(2));
+    const recGold = p.recGold, diff = recGold - p.sheetGold, z = recGold <= 0, pts = Number((recGold / 1250).toFixed(2));
     const copyCol = z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 tabular-nums">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[145px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="text-[10px] font-mono ${p.hits >= 6 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${p.hits}/${p.limit} hits • Wknd ${p.wkndGold.toLocaleString()}</div></td><td class="py-2.5 px-1.5 text-right font-mono whitespace-nowrap tabular-nums"><div class="text-xs font-bold ${z ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'}">${pts.toFixed(2)}</div><div class="text-[10px] text-zinc-400">${canCopy && diff > 0 ? `<span class="text-emerald-600 dark:text-emerald-400">+${diff.toLocaleString()}</span>` : 'pts'}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono text-zinc-400 tabular-nums">Sheet: ${p.sheetGold.toLocaleString()}</div></td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-10 text-center text-xs text-muted dark:text-zinc-400">No raid data found.</td></tr>`;
