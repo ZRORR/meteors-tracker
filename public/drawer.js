@@ -656,14 +656,35 @@ const V_NAMES = {
   1000006:'Barracks',1000007:'Laboratory',1000008:'Cannon',1000009:'Archer Tower',1000010:'Wall',1000011:'Wizard Tower',
   1000012:'Air Defense',1000013:'Mortar',1000014:'Clan Castle',1000015:"Builder's Hut",1000019:'Hidden Tesla',1000020:'Spell Factory',
   1000021:'X-Bow',1000023:'DE Drill',1000024:'DE Storage',1000026:'Dark Barracks',1000027:'Inferno Tower',1000028:'Air Sweeper',
-  1000029:'Dark Spell Factory',1000031:'Eagle Artillery',1000032:'Bomb Tower',1000034:'Builder Hall',1000059:'Workshop',
-  1000064:"B.O.B's Hut",1000067:'Scattershot',1000068:'Pet House',1000069:"B.O.B's Hut",1000070:'Blacksmith',1000071:'Hero Hall',
-  1000072:'Spell Tower',1000077:'Monolith',1000079:'Multi-Gear Tower',1000084:'Multi-Archer Tower',1000085:'Ricochet Cannon',
+  1000029:'Dark Spell Factory',1000031:'Eagle Artillery',1000032:'Bomb Tower',1000034:'Builder Hall',1000046:'Star Laboratory',
+  1000048:'BB Archer Tower',1000049:'Reinforcement Camp',1000050:'Firecrackers',1000051:'Guard Post',1000052:'Mega Tesla',
+  1000054:'Air Bombs',1000055:'Crusher',1000056:'Roaster',1000057:'Giant Cannon',1000058:'Gem Mine',1000059:'Workshop',
+  1000063:'Lava Launcher',1000064:"B.O.B's Hut",1000065:'B.O.B Control',1000067:'Scattershot',1000068:'Pet House',
+  1000069:"B.O.B's Hut",1000070:'Blacksmith',1000071:'Hero Hall',1000072:'Spell Tower',1000077:'Monolith',1000078:"O.T.T.O's Outpost",
+  1000079:'Multi-Gear Tower',1000081:'BB X-Bow',1000082:'Healing Hut',1000084:'Multi-Archer Tower',1000085:'Ricochet Cannon',
   1000089:'Firespitter',1000093:'Helper Hut',1000097:'Crafted Defense',
-  12000000:'Bomb',12000001:'Spring Trap',12000002:'Giant Bomb',12000005:'Air Bomb',12000006:'Seeking Air Mine',12000008:'Skeleton Trap',12000016:'Tornado Trap',12000020:'Giga Bomb',
-  28000000:'Barbarian King',28000001:'Archer Queen',28000002:'Grand Warden',28000003:'Battle Machine',28000004:'Royal Champion',28000005:'Battle Copter',28000006:'Minion Prince',28000007:'Dragon Duke',
-  73000000:'L.A.S.S.I',73000001:'Mighty Yak',73000002:'Electro Owl',73000003:'Unicorn',73000004:'Phoenix',73000007:'Poison Lizard',73000008:'Diggy',73000009:'Frosty',73000010:'Spirit Fox',73000011:'Angry Jelly',73000016:'Sneezy',73000017:'Greedy Raven',
-  93000000:"Builder's Apprentice",93000001:'Lab Assistant',93000002:'Alchemist'
+  12000000:'Bomb',12000001:'Spring Trap',12000002:'Giant Bomb',12000005:'Air Bomb',12000006:'Seeking Air Mine',
+  12000008:'Skeleton Trap',12000010:'BB Spring Trap',12000011:'Push Trap',12000013:'BB Mine',12000014:'Mega Mine',
+  12000016:'Tornado Trap',12000020:'Giga Bomb',
+  28000000:'Barbarian King',28000001:'Archer Queen',28000002:'Grand Warden',28000003:'Battle Machine',
+  28000004:'Royal Champion',28000005:'Battle Copter',28000006:'Minion Prince',28000007:'Dragon Duke',
+  73000000:'L.A.S.S.I',73000001:'Electro Owl',73000002:'Mighty Yak',73000003:'Unicorn',73000004:'Phoenix',
+  73000007:'Poison Lizard',73000008:'Diggy',73000009:'Frosty',73000010:'Spirit Fox',73000011:'Angry Jelly',
+  73000016:'Sneezy',73000017:'Greedy Raven',
+  93000000:"Builder's Apprentice",93000001:'Lab Assistant',93000002:'Alchemist',
+  4000000:'Barbarian',4000001:'Archer',4000002:'Goblin',4000003:'Giant',4000004:'Wall Breaker',4000005:'Balloon',
+  4000006:'Wizard',4000007:'Healer',4000008:'Dragon',4000009:'P.E.K.K.A',4000010:'Minion',4000011:'Hog Rider',
+  4000012:'Valkyrie',4000013:'Golem',4000015:'Witch',4000017:'Lava Hound',4000022:'Bowler',4000023:'Baby Dragon',
+  4000024:'Miner',4000031:'Raged Barbarian',4000032:'Sneaky Archer',4000033:'Beta Minion',4000034:'Boxer Giant',
+  4000035:'Bomber',4000036:'Cannon Cart',4000037:'Drop Ship',4000038:'Power P.E.K.K.A',4000041:'Night Witch',
+  4000051:'Wall Wrecker',4000052:'Battle Blimp',4000053:'Yeti',4000058:'Ice Golem',4000059:'Electro Dragon',
+  4000062:'Stone Slammer',4000065:'Dragon Rider',4000075:'Siege Barracks',4000082:'Headhunter',4000087:'Log Launcher',
+  4000091:'Flame Flinger',4000092:'Battle Drill',4000095:'Electro Titan',4000097:'Apprentice Warden',4000106:'Hog Glider',
+  4000109:'Ruin Witch',4000110:'Root Rider',4000123:'Druid',4000126:'Electrofire Wizard',4000132:'Thrower',
+  4000135:'Troop Launcher',4000150:'Furnace',4000177:'Meteor Golem',4000188:'Sky Wagon',
+  26000000:'Lightning Spell',26000001:'Healing Spell',26000002:'Rage Spell',26000003:'Jump Spell',26000005:'Freeze Spell',
+  26000009:'Poison Spell',26000010:'Earthquake Spell',26000011:'Haste Spell',26000016:'Clone Spell',26000017:'Skeleton Spell',
+  26000028:'Bat Spell',26000035:'Invisibility Spell',26000053:'Recall Spell',26000070:'Overgrowth Spell',26000098:'Revive Spell'
 };
 function getVillageStore() { try { return JSON.parse(localStorage.getItem(COC_VILLAGE_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function getActiveBuilderTimers() {
@@ -812,14 +833,14 @@ function renderDrawerAccountPane(forceFetch = false) {
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
     const vGroupedHtml = vSorted.length ? ordCat.map(cat => {
       const items = vSorted.filter(x => x.cat === cat); if (!items.length) return '';
-      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map(t => `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1"><span class="truncate text-ink dark:text-zinc-200">${escapeHtml(t.label)}</span><span class="font-mono font-bold text-blue-600 dark:text-sky-400 shrink-0">${fmtRem(t.endMs - nowMs)}</span></div>`).join('')}</div>`;
+      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-blue-50/80 dark:bg-zinc-800 border border-blue-200/70 dark:border-zinc-700' : 'bg-zinc-50/70 dark:bg-zinc-800/40 opacity-55'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-600 dark:text-zinc-400'}">${escapeHtml(t.label)}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-400'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
     }).join('') : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All upgrades finished!</div>`;
     const vPills = vSum ? `<div class="grid grid-cols-3 gap-1.5 text-center text-[10px]"><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Builders</div><div class="font-mono font-bold ${vSum.bFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.bTxt}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Lab</div><div class="font-mono font-bold ${vSum.lTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.lTxt || '—'}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Pet House</div><div class="font-mono font-bold ${vSum.pTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.pTxt || '—'}</div></div></div>` : '';
     const vCard = vData ? `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2 text-[10px]">
           <span class="font-bold text-ink dark:text-zinc-100">Village Timers</span>
-          <div class="flex items-center gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Paste JSON</button><button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open CoC</button><button type="button" onclick="const s=getVillageStore(); delete s['${escapeHtml(curTag)}']; localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(s)); syncPushSubscription(false); renderDrawerAccountPane(false);" class="text-zinc-400 hover:text-rose-500">✕</button></div>
+          <div class="flex items-center gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Paste JSON</button><button type="button" onclick="const s=getVillageStore(); delete s['${escapeHtml(curTag)}']; localStorage.setItem(COC_VILLAGE_KEY, JSON.stringify(s)); syncPushSubscription(false); renderDrawerAccountPane(false);" class="text-zinc-400 hover:text-rose-500">✕</button></div>
         </div>
         ${vPills}
         <div class="space-y-2">${vGroupedHtml}</div>
