@@ -752,7 +752,7 @@ async function viewClanInHome(tag, opts = {}) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) { if (typeof showToast === 'function') showToast('Could not load clan'); }
 }
-let homeSubTab = 'home', _homeScrollTmr = null;
+let homeSubTab = 'home';
 const HOME_TABS = ['home', 'clan', 'events'];
 function syncHomeTabPill() {
   const bar = document.getElementById('homeSubTabBar');
@@ -763,39 +763,59 @@ function syncHomeTabPill() {
   });
 }
 function syncHomeTrackHeight(instant = false) {
-  const tr = document.getElementById('homeSwipeTrack'), pane = tr?.querySelector(`[data-home-pane="${homeSubTab}"]`);
-  if (!tr || !pane) return;
-  tr.style.transition = instant ? 'none' : 'height 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
-  tr.style.height = pane.offsetHeight + 'px';
-  if (instant) { void tr.offsetHeight; tr.style.transition = ''; }
+  const wrap = document.getElementById('homeSwipeWrap'), tr = document.getElementById('homeSwipeTrack');
+  const pane = tr?.querySelector(`[data-home-pane="${homeSubTab}"]`);
+  if (!wrap || !pane) return;
+  wrap.style.transition = instant ? 'none' : 'height 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+  wrap.style.height = pane.offsetHeight + 'px';
+  if (instant) { void wrap.offsetHeight; wrap.style.transition = ''; }
 }
 function setHomeSubTab(tab, instant = false) {
   homeSubTab = HOME_TABS.includes(tab) ? tab : 'home';
-  syncHomeTabPill(instant);
+  syncHomeTabPill();
+  const tr = document.getElementById('homeSwipeTrack'), idx = HOME_TABS.indexOf(homeSubTab);
+  if (tr) {
+    tr.style.transition = instant ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)';
+    tr.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
+    if (instant) { void tr.offsetWidth; tr.style.transition = ''; }
+  }
   syncHomeTrackHeight(instant);
-  const tr = document.getElementById('homeSwipeTrack');
-  if (tr) tr.scrollTo({ left: HOME_TABS.indexOf(homeSubTab) * tr.clientWidth, behavior: instant ? 'auto' : 'smooth' });
+  const pane = tr?.querySelector(`[data-home-pane="${homeSubTab}"]`);
+  if (!instant && pane && window.scrollY > pane.offsetHeight + 100) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function onHomeSwipeScroll(tr) {
-  clearTimeout(_homeScrollTmr);
-  _homeScrollTmr = setTimeout(() => {
-    const idx = Math.max(0, Math.min(2, Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth))));
-    if (HOME_TABS[idx] !== homeSubTab) {
-      homeSubTab = HOME_TABS[idx];
-      syncHomeTabPill();
-      syncHomeTrackHeight();
-      const pane = tr.querySelector(`[data-home-pane="${homeSubTab}"]`);
-      if (pane && window.scrollY > pane.offsetHeight + 80) window.scrollTo({ top: 0, behavior: 'smooth' });
+function initHomeSwipeTouch() {
+  const wrap = document.getElementById('homeSwipeWrap'), tr = document.getElementById('homeSwipeTrack');
+  if (!wrap || !tr || wrap._swipeBound) return;
+  wrap._swipeBound = true;
+  let sx = 0, sy = 0, dx = 0, mode = null;
+  wrap.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; mode = null;
+  }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if (mode === 'v' || e.touches.length !== 1) return;
+    const cx = e.touches[0].clientX - sx, cy = e.touches[0].clientY - sy;
+    if (!mode) {
+      if (Math.abs(cx) < 10 && Math.abs(cy) < 10) return;
+      mode = Math.abs(cx) > Math.abs(cy) * 1.15 ? 'h' : 'v';
+      if (mode === 'h') tr.style.transition = 'none';
     }
-  }, 55);
+    if (mode === 'h') {
+      const idx = HOME_TABS.indexOf(homeSubTab);
+      dx = (idx === 0 && cx > 0) || (idx === 2 && cx < 0) ? cx * 0.22 : cx;
+      tr.style.transform = `translate3d(calc(-${idx * 100}% + ${dx}px), 0, 0)`;
+    }
+  }, { passive: true });
+  const end = () => {
+    if (mode !== 'h') return;
+    const idx = HOME_TABS.indexOf(homeSubTab);
+    setHomeSubTab(dx < -48 && idx < 2 ? HOME_TABS[idx + 1] : (dx > 48 && idx > 0 ? HOME_TABS[idx - 1] : homeSubTab), false);
+    mode = null; dx = 0;
+  };
+  wrap.addEventListener('touchend', end, { passive: true });
+  wrap.addEventListener('touchcancel', end, { passive: true });
 }
-window.addEventListener('resize', () => {
-  if (currentMainView !== 'home') return;
-  syncHomeTabPill(true);
-  const tr = document.getElementById('homeSwipeTrack');
-  if (tr) tr.scrollLeft = HOME_TABS.indexOf(homeSubTab) * tr.clientWidth;
-  syncHomeTrackHeight(true);
-});
+window.addEventListener('resize', () => { if (currentMainView === 'home') setHomeSubTab(homeSubTab, true); });
 function renderClanHomeHub(d) {
   const hub = document.getElementById('homeLiveHub'), fb = document.getElementById('homeEmptyFallback');
   if (!hub || !d || !d.name) return;
@@ -833,7 +853,8 @@ function renderClanHomeHub(d) {
   const fmtAt = ts => ts ? new Date(ts).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
   const evCards = [['Clan War', owIn ? `${owLbl} • ${fmtIsoCd(ow.endTime)}` : 'No active war', ow.endTime ? fmtAt(Date.parse(ow.endTime)) : '24/7 wars', ow.state === 'inWar'], ['Raid Weekend', cds?.raidStarted?.live ? `Live • ${fCd(cds.raidStarted.ms)}` : (cds ? `In ${fCd(cds.raidStarted.ms)}` : '—'), cds ? fmtAt(cds.raidStarted.at) : 'Fridays 3 PM PHT', Boolean(cds?.raidStarted?.live)], ['Clan Games', cds?.cgStarted?.live ? `Live • ${fCd(cds.cgStarted.ms)}` : (cds ? `In ${fCd(cds.cgStarted.ms)}` : '—'), cds ? fmtAt(cds.cgStarted.at) : '22nd monthly', Boolean(cds?.cgStarted?.live)], ['Season Reset', cds?.finalDay?.live ? `Final Day • ${fCd(cds.finalDay.ms)}` : (cds ? `In ${fCd(cds.finalDay.ms)}` : '—'), cds ? fmtAt(cds.finalDay.at) : 'Month-end', Boolean(cds?.finalDay?.live)]];
   const eventsSlide = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">${evCards.map(([t, v, sub, live]) => `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple"><div class="flex items-center justify-between text-xs"><span class="font-bold text-ink dark:text-zinc-100">${t}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${live ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${live ? 'Live' : 'Upcoming'}</span></div><div class="mt-2 font-mono text-lg font-extrabold text-ink dark:text-zinc-100">${v}</div><div class="mt-1 text-[11px] text-muted dark:text-zinc-400">${sub}</div></div>`).join('')}</div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-3"><div class="flex items-center justify-between"><span class="text-xs font-bold text-ink dark:text-zinc-100">Gold Pass Scoring Guide</span><button type="button" onclick="openRulesModal()" class="text-xs font-semibold text-blue-600 dark:text-sky-400 hover:underline">Full Rules ›</button></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5"><div class="font-bold text-ink dark:text-zinc-100">Regular Wars</div><div class="font-mono text-[11px] text-rose-600 dark:text-rose-400 mt-0.5">2 or 1 pt / ★</div><p class="text-[11px] text-muted dark:text-zinc-400 mt-1">Mirror/above = 2 pts/★. CWL excluded.</p></div><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5"><div class="font-bold text-ink dark:text-zinc-100">Clan Games</div><div class="font-mono text-[11px] text-ink dark:text-zinc-200 mt-0.5">Score ÷ 100</div><p class="text-[11px] text-muted dark:text-zinc-400 mt-1">4,000 pts = 40.00 leaderboard pts.</p></div><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5"><div class="font-bold text-ink dark:text-zinc-100">Capital Raids</div><div class="font-mono text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">Gold ÷ 1,250</div><p class="text-[11px] text-muted dark:text-zinc-400 mt-1">25,000 looted = 20.00 pts.</p></div></div></div>`;
-  hub.innerHTML = `<div id="homeSubTabBar" class="flex items-center gap-4 px-1"><button type="button" data-home-tab="home" onclick="setHomeSubTab('home')">Home</button><button type="button" data-home-tab="clan" onclick="setHomeSubTab('clan')">${isOwn ? 'Clan' : escapeHtml(d.name)}</button><button type="button" data-home-tab="events" onclick="setHomeSubTab('events')">Events</button></div><div id="homeSwipeTrack" onscroll="onHomeSwipeScroll(this)" class="flex items-start overflow-x-auto overflow-y-hidden snap-x snap-mandatory scroll-smooth no-scrollbar"><div data-home-pane="home" class="w-full shrink-0 snap-start space-y-4 sm:space-y-5">${homeDashCard}${homePulse}${homeQuickActions}</div><div data-home-pane="clan" class="w-full shrink-0 snap-start space-y-4 sm:space-y-5">${clanSlide}</div><div data-home-pane="events" class="w-full shrink-0 snap-start space-y-4 sm:space-y-5">${eventsSlide}</div></div>`;
+  hub.innerHTML = `<div id="homeSubTabBar" class="flex items-center gap-4 px-1"><button type="button" data-home-tab="home" onclick="setHomeSubTab('home')">Home</button><button type="button" data-home-tab="clan" onclick="setHomeSubTab('clan')">${isOwn ? 'Clan' : escapeHtml(d.name)}</button><button type="button" data-home-tab="events" onclick="setHomeSubTab('events')">Events</button></div><div id="homeSwipeWrap" class="overflow-hidden"><div id="homeSwipeTrack" class="flex items-start will-change-transform"><div data-home-pane="home" class="w-full shrink-0 space-y-4 sm:space-y-5">${homeDashCard}${homePulse}${homeQuickActions}</div><div data-home-pane="clan" class="w-full shrink-0 space-y-4 sm:space-y-5">${clanSlide}</div><div data-home-pane="events" class="w-full shrink-0 space-y-4 sm:space-y-5">${eventsSlide}</div></div></div>`;
+  initHomeSwipeTouch();
   requestAnimationFrame(() => setHomeSubTab(homeSubTab, true));
 }
 window.verifiedTagsSet = new Set();

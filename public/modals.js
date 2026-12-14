@@ -409,6 +409,14 @@
                   <button type="button" onclick="refreshCurrentSheet(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 active:scale-95">Sync</button>
                 </div>
 
+                <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-2">
+                  <form onsubmit="submitDrawerClanSearch(event)" class="flex items-center gap-1.5">
+                    <input id="drawerClanSearchInput" type="text" placeholder="Search Clan #Tag or link..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+                    <button type="submit" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Go</button>
+                  </form>
+                  <div id="drawerRecentClans" class="hidden space-y-1"></div>
+                  <button id="drawerRecentClearBtn" type="button" onclick="clearRecentClanSearches()" class="hidden w-full text-center text-[10px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white pt-0.5">Clear recent</button>
+                </div>
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">CoC Account</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5">
@@ -439,17 +447,7 @@
                   </div>
                 </div>
 
-                <div class="space-y-2">
-                  <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Clan Search</span><button id="drawerRecentClearBtn" type="button" onclick="clearRecentClanSearches()" class="hidden text-[10px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white">Clear</button></div>
-                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-2">
-                    <form onsubmit="submitDrawerClanSearch(event)" class="flex items-center gap-1.5">
-                      <input id="drawerClanSearchInput" type="text" placeholder="Clan #Tag or CoC link..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
-                      <button type="submit" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Go</button>
-                    </form>
-                    <div id="drawerRecentClans" class="hidden space-y-1"></div>
-                  </div>
-                </div>
-                <div class="space-y-2">
+                                <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Menu</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
                     <button id="drawerNavHome" type="button" onclick="switchMainView('home'); closeSideDrawer();" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
