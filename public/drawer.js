@@ -174,8 +174,6 @@ async function syncPushSubscription(showFeedback = false) {
     }
     localStorage.setItem(FCM_TOKEN_KEY, tok);
     if (showFeedback && typeof showToast === 'function') showToast('Push alerts active!');
-    if (pt !== null && sw) { const na = document.getElementById('drawerAcctsSection'); if (na) { const d = na.getBoundingClientRect().top - pt; if (Math.abs(d) > 2) sw.scrollTop += d; } }
-    if (gentle && pane.animate) { try { pane.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
   } catch (err) {
     if (showFeedback && typeof showToast === 'function') showToast('Could not enable alerts on this browser');
   }
@@ -835,7 +833,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     const donVal = Number(pd?.donations ?? m?.don ?? 0), recVal = Number(pd?.donationsReceived ?? m?.rec ?? 0);
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
-    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '', ach = n => (pd?.achievements || []).find(a => a.name === n)?.value, cwlStars = ach('War League Legend'), lifeDon = ach('Friend in Need'), equipChips = (pd?.heroes || []).filter(h => h.village === 'home' && h.equipment?.length).map(h => `<div class="text-[10px] text-zinc-600 dark:text-zinc-300 truncate"><span class="font-mono font-bold text-ink dark:text-zinc-100">${HERO_ABBR[h.name] || h.name.slice(0,2)}:</span> ${h.equipment.map(e => `${escapeHtml(e.name)} <span class="text-zinc-400">${e.level}</span>`).join(', ')}</div>`).join('');
+    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
     const vData = getVillageStore()[curTag] || null, nowMs = Date.now(), vSum = getVillageSummaryStatus(vData, nowMs);
     const ordCat = ['Builder', 'Lab', 'Pet House', 'Builder Base', 'Star Lab', 'Helper'];
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
@@ -876,7 +874,6 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           <span>Lab: ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
           <span>Equip: ${prog.eqRem} left</span>
         </div>
-        ${equipChips ? `<div class="pt-1 border-t border-line/60 dark:border-zinc-800 space-y-0.5">${equipChips}</div>` : ''}
       </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
     const acctsHtml = list.map(a => {
       const aTag = String(a.tag).toUpperCase(), isAct = aTag === curTag, am = ml.find(x => String(x?.tag || '').toUpperCase() === aTag), axp = am?.xp || a.xp || 0;
@@ -902,7 +899,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donated / Received</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${(m || pd) ? `${donVal.toLocaleString()} <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Attack / Def Wins</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${pd ? `${pd.attackWins ?? 0} <span class="text-zinc-400">/</span> ${pd.defenseWins ?? 0}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/${wbLim}` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
-          ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>${cwlStars !== undefined ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">All-Time CWL ★</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${cwlStars.toLocaleString()} ★</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Lifetime Donated</div><div class="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">${(lifeDon ?? 0).toLocaleString()}</div></div>` : ''}` : ''}
+          ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>` : ''}
         </div>
         ${heroHtml}
         ${vCard}
@@ -921,6 +918,8 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         </form>
         <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
       </div>`;
+    if (pt !== null && sw) { const na = document.getElementById('drawerAcctsSection'); if (na) { const d = na.getBoundingClientRect().top - pt; if (Math.abs(d) > 2) sw.scrollTop += d; } }
+    if (gentle && pane.animate) { try { pane.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
   } catch (err) {
     pane.innerHTML = `<div class="rounded-2xl bg-rose-500/10 p-3.5 text-xs font-mono text-rose-400">Account load error: ${escapeHtml(err?.message || String(err))}</div>`;
   }
