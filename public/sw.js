@@ -54,11 +54,32 @@ async function handleSwCocVerify(data, apiTok) {
     });
   } catch (e) { return retry('Verification Error', 'Could not reach server — reply to retry.'); }
 }
+async function handleSwVillageJson(data, rawJson) {
+  try {
+    const j = JSON.parse(rawJson);
+    if (!j || !j.tag) throw new Error("Missing tag");
+    const norm = "#" + String(j.tag).replace(/^#+/, "").toUpperCase();
+    if (data.tag && norm !== String(data.tag).toUpperCase()) {
+      return self.registration.showNotification("Wrong Account JSON", { body: `JSON is for ${norm}, expected ${data.tag}.`, icon: "/icon-192.png?v=2", badge: "/icon-192.png?v=2", tag: "coc-village-prompt" });
+    }
+    const cache = await caches.open("coc-auth");
+    await cache.put("/__coc_village", new Response(JSON.stringify({ tag: norm, rawJson }), { headers: { "Content-Type": "application/json" } }));
+    const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of list) c.postMessage({ type: "VILLAGE_JSON_SYNCED", tag: norm, rawJson });
+    return self.registration.showNotification("Village Timers Synced!", { body: `Updated timers for ${data.name || norm}. Tap to view.`, icon: "/icon-192.png?v=2", badge: "/icon-192.png?v=2", tag: "coc-village-prompt", data: { url: "/" } });
+  } catch (e) {
+    return self.registration.showNotification("Could Not Read JSON", { body: "Reply may have been cut off — tap to open app and use Paste Village JSON.", icon: "/icon-192.png?v=2", badge: "/icon-192.png?v=2", tag: "coc-village-prompt", data: { url: "/" } });
+  }
+}
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const d = event.notification.data || {};
   if (d.kind === 'coc-verify' && event.reply && event.reply.trim()) {
     event.waitUntil(handleSwCocVerify(d, event.reply.trim()));
+    return;
+  }
+  if (d.kind === 'village-json' && event.reply && event.reply.trim()) {
+    event.waitUntil(handleSwVillageJson(d, event.reply.trim()));
     return;
   }
   const url = d.url || '/';

@@ -459,6 +459,7 @@ async function startNotifCocVerify() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
+    if (e.data?.type === 'VILLAGE_JSON_SYNCED' && e.data.rawJson) saveVillageExportFor(e.data.tag, e.data.rawJson);
   });
 }
 if ('caches' in window) {
@@ -467,8 +468,14 @@ if ('caches' in window) {
     const acc = await r.json().catch(() => null);
     await c.delete('/__coc_verified');
     if (acc?.tag) applyVerifiedCocAccount(acc);
-  })).catch(() => {});
-}
+  }));
+  c.match('/__coc_village').then(async r => {
+    if (!r) return;
+    const d = await r.json().catch(() => null);
+    await c.delete('/__coc_village');
+    if (d?.tag && d?.rawJson) saveVillageExportFor(d.tag, d.rawJson);
+  });
+}).catch(() => {});
 const COC_ACCOUNTS_KEY = 'meteors_coc_accounts_v1';
 function getVerifiedAccountsList() {
   let list = [];
@@ -708,6 +715,22 @@ function saveVillageExportFor(curTag, rawText) {
     if (err) { err.textContent = 'Invalid CoC Data Export JSON'; err.classList.remove('hidden'); }
   }
 }
+async function startNotifVillageSync(curTag, acctName) {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) { showToast('Use Paste Village JSON on this browser'); return; }
+  if (Notification.permission !== 'granted') { try { await Notification.requestPermission(); } catch (e) {} }
+  if (Notification.permission !== 'granted') { showToast('Allow notifications to sync from your notification bar'); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(`Update Village JSON (${acctName || curTag})`, {
+      body: 'CoC → More Settings → Data Export → Copy, then reply here.',
+      icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2',
+      tag: 'coc-village-prompt', renotify: true, requireInteraction: true,
+      data: { kind: 'village-json', tag: curTag, name: acctName || curTag },
+      actions: [{ action: 'paste-village', type: 'text', title: 'Paste Village JSON', placeholder: 'Paste Data Export JSON here' }]
+    });
+    window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
+  } catch (e) { showToast('Notification reply not supported on this browser'); }
+}
 async function pasteVillageFromClipboard(curTag) {
   try {
     const txt = await navigator.clipboard.readText();
@@ -766,7 +789,8 @@ function renderDrawerAccountPane(forceFetch = false) {
           <span class="font-semibold text-muted dark:text-zinc-400">Builders &amp; Village Timers</span>
           <button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold active:scale-95">Paste Village JSON</button>
         </div>
-        <div class="text-[10px] text-zinc-400">CoC → More Settings → Data Export → Copy</div>
+        <div class="flex items-center justify-between gap-2 text-[10px]"><span class="text-zinc-400">More Settings → Data Export → Copy</span><a href="https://link.clashofclans.com/en?action=OpenMoreSettings" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline shrink-0">Open In-Game ↗</a></div>
+        <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="w-full py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync via Notification</button>
       </div>`;
     const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex justify-end gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div>`;
     const heroHtml = prog ? `
