@@ -174,6 +174,8 @@ async function syncPushSubscription(showFeedback = false) {
     }
     localStorage.setItem(FCM_TOKEN_KEY, tok);
     if (showFeedback && typeof showToast === 'function') showToast('Push alerts active!');
+    if (pt !== null && sw) { const na = document.getElementById('drawerAcctsSection'); if (na) { const d = na.getBoundingClientRect().top - pt; if (Math.abs(d) > 2) sw.scrollTop += d; } }
+    if (gentle && pane.animate) { try { pane.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
   } catch (err) {
     if (showFeedback && typeof showToast === 'function') showToast('Could not enable alerts on this browser');
   }
@@ -413,8 +415,8 @@ if (navigator.permissions && navigator.permissions.query) {
 const _cv = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
 if (_cv?.tag) { const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, ''); if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(_cv.tag.toUpperCase())}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: _cv.tag.toUpperCase(), name: _cv.name || '', verifiedAt: _cv.verifiedAt || Date.now() }) }).catch(() => {}); }
 
-function _resolveTagInput() {
-  const raw = document.getElementById('drawerCocInput')?.value.trim() || '';
+function _resolveTagInput(inputId = 'drawerCocInput') {
+  const raw = document.getElementById(inputId)?.value.trim() || '';
   const exact = _cocRosterPool().find(p => p.name.toLowerCase() === raw.toLowerCase());
   const norm = '#' + String(exact ? exact.tag : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
   const found = _cocRosterPool().find(p => p.tag.toUpperCase() === norm);
@@ -433,13 +435,13 @@ function applyVerifiedCocAccount(acc) {
   syncDrawerControls(); syncPushSubscription(false);
   if (typeof showToast === 'function') showToast(`Verified & linked ${acc.name || acc.tag}`);
 }
-async function sendCocVerifyNotification(askPerm) {
-  const errEl = document.getElementById('drawerCocError');
+async function sendCocVerifyNotification(askPerm, inputId = 'drawerCocInput', errId = 'drawerCocError') {
+  const errEl = document.getElementById(errId);
   if (errEl) errEl.classList.add('hidden');
-  const { norm, name } = _resolveTagInput();
+  const { norm, name } = _resolveTagInput(inputId);
   if (norm.length < 4) {
     if (askPerm && errEl) { errEl.textContent = 'Enter your Player Tag first.'; errEl.classList.remove('hidden'); }
-    document.getElementById('drawerCocInput')?.focus();
+    document.getElementById(inputId)?.focus();
     return false;
   }
   if (!('Notification' in window) || !('serviceWorker' in navigator)) {
@@ -470,8 +472,8 @@ async function sendCocVerifyNotification(askPerm) {
   }
 }
 function onOpenInGameVerifyClick() { sendCocVerifyNotification(false); }
-async function startNotifCocVerify() {
-  if (await sendCocVerifyNotification(true)) window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer');
+async function startNotifCocVerify(inputId = 'drawerCocInput', errId = 'drawerCocError') {
+  if (await sendCocVerifyNotification(true, inputId, errId)) { await new Promise(r => setTimeout(r, 450)); window.open('https://link.clashofclans.com/en?action=OpenMoreSettings', '_blank', 'noopener,noreferrer'); }
 }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
@@ -524,7 +526,7 @@ function applyVerifiedCocAccount(acc) {
   if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
   if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
   if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
-  syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane();
+  syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane(false, true);
   if (typeof showToast === 'function') showToast(`Verified & linked ${norm.name}`);
 }
 function setActiveCocAccount(tag) {
@@ -696,6 +698,7 @@ function getActiveBuilderTimers() {
   });
   return out.sort((a, b) => a.endMs - b.endMs).slice(0, 25);
 }
+function fmtTimerLabel(lbl) { return String(lbl || '').replace(/^(?:buildings|guardians|traps|units|spells|siege_machines|heroes|pets)\s+#(\d+)/i, (m, id) => V_NAMES[Number(id)] || m); }
 function fmtRem(ms) {
   if (ms <= 0) return 'Done!';
   const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60;
@@ -801,10 +804,12 @@ async function pasteVillageFromClipboard(curTag) {
   document.getElementById('villageJsonBox')?.classList.remove('hidden');
   document.getElementById('villageJsonInput')?.focus();
 }
-function renderDrawerAccountPane(forceFetch = false) {
+function openGiveawayFromAccount(tag){const rs=currentRows.length?currentRows:getSheetMapForBoard().rows,t=String(tag||'').toUpperCase(),f=rs.find(r=>String(r?.tag||'').toUpperCase()===t);closeSideDrawer();if(f&&typeof openPlayerModal==='function'){const el=[...rs].filter(r=>!r.isAlt).sort((a,b)=>b.totalPts-a.totalPts||b.warPts-a.warPts||a.name.localeCompare(b.name));setTimeout(()=>openPlayerModal(f,f.isAlt?0:el.findIndex(r=>String(r?.tag||'').toUpperCase()===t)+1),160);}else switchMainView('tracker');}
+function renderDrawerAccountPane(forceFetch = false, gentle = false) {
   const pane = document.getElementById('drawerAccountPane');
   if (!pane) return;
   pane.classList.remove('hidden');
+  const sw = pane.parentElement, pa = document.getElementById('drawerAcctsSection'), pt = (sw && pa && sw.scrollTop > 24) ? pa.getBoundingClientRect().top : null;
   try {
     const list = getVerifiedAccountsList(), cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : list[0];
     if (!cur || !cur.tag) { setDrawerPage('main'); return; }
@@ -830,13 +835,13 @@ function renderDrawerAccountPane(forceFetch = false) {
     const donVal = Number(pd?.donations ?? m?.don ?? 0), recVal = Number(pd?.donationsReceived ?? m?.rec ?? 0);
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
-    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
+    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '', ach = n => (pd?.achievements || []).find(a => a.name === n)?.value, cwlStars = ach('War League Legend'), lifeDon = ach('Friend in Need'), equipChips = (pd?.heroes || []).filter(h => h.village === 'home' && h.equipment?.length).map(h => `<div class="text-[10px] text-zinc-600 dark:text-zinc-300 truncate"><span class="font-mono font-bold text-ink dark:text-zinc-100">${HERO_ABBR[h.name] || h.name.slice(0,2)}:</span> ${h.equipment.map(e => `${escapeHtml(e.name)} <span class="text-zinc-400">${e.level}</span>`).join(', ')}</div>`).join('');
     const vData = getVillageStore()[curTag] || null, nowMs = Date.now(), vSum = getVillageSummaryStatus(vData, nowMs);
     const ordCat = ['Builder', 'Lab', 'Pet House', 'Builder Base', 'Star Lab', 'Helper'];
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
     const vGroupedHtml = vSorted.length ? ordCat.map(cat => {
       const items = vSorted.filter(x => x.cat === cat); if (!items.length) return '';
-      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/40 dark:opacity-55'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-400'}">${escapeHtml(t.label)}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-400'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
+      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/40 dark:opacity-55'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-400'}">${escapeHtml(fmtTimerLabel(t.label))}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-400'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
     }).join('') : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All upgrades finished!</div>`;
     const vPills = vSum ? `<div class="grid grid-cols-3 gap-1.5 text-center text-[10px]"><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Builders</div><div class="font-mono font-bold ${vSum.bFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.bTxt}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Lab</div><div class="font-mono font-bold ${vSum.lTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.lTxt || '—'}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Pet House</div><div class="font-mono font-bold ${vSum.pTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.pTxt || '—'}</div></div></div>` : '';
     const vCard = vData ? `
@@ -871,6 +876,7 @@ function renderDrawerAccountPane(forceFetch = false) {
           <span>Lab: ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
           <span>Equip: ${prog.eqRem} left</span>
         </div>
+        ${equipChips ? `<div class="pt-1 border-t border-line/60 dark:border-zinc-800 space-y-0.5">${equipChips}</div>` : ''}
       </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
     const acctsHtml = list.map(a => {
       const aTag = String(a.tag).toUpperCase(), isAct = aTag === curTag, am = ml.find(x => String(x?.tag || '').toUpperCase() === aTag), axp = am?.xp || a.xp || 0;
@@ -891,18 +897,18 @@ function renderDrawerAccountPane(forceFetch = false) {
         </div>
         <div class="grid grid-cols-2 gap-2 text-left tabular-nums">
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">TH • War Stars</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'} <span class="text-amber-600 dark:text-amber-400">${pd?.warStars !== undefined ? `• ${pd.warStars}★` : ''}</span></div></div>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Giveaway Rank</div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></div>
+          <button type="button" onclick="openGiveawayFromAccount('${escapeHtml(curTag)}')" class="text-left rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/80 px-3 py-2.5 active:scale-[0.98]"><div class="flex items-center justify-between text-[10px] font-medium text-muted dark:text-zinc-400"><span>Giveaway Rank</span><span>›</span></div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></button>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Trophies</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${trophies.toLocaleString()}${pd?.bestTrophies ? ` <span class="text-[10px] text-zinc-400">(Best ${pd.bestTrophies.toLocaleString()})</span>` : ''}</div>${league ? `<div class="text-[10px] text-zinc-400 truncate">${escapeHtml(league)}</div>` : ''}</div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donated / Received</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${(m || pd) ? `${donVal.toLocaleString()} <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Attack / Def Wins</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${pd ? `${pd.attackWins ?? 0} <span class="text-zinc-400">/</span> ${pd.defenseWins ?? 0}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/${wbLim}` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
-          ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>` : ''}
+          ${pd ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Builder Base</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">BH${pd.builderHallLevel ?? '—'} • ${(pd.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Capital Gold Total</div><div class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 mt-0.5">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div>${cwlStars !== undefined ? `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">All-Time CWL ★</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${cwlStars.toLocaleString()} ★</div></div><div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Lifetime Donated</div><div class="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">${(lifeDon ?? 0).toLocaleString()}</div></div>` : ''}` : ''}
         </div>
         ${heroHtml}
         ${vCard}
         ${vPasteBox}
       </div>
-      <div class="space-y-2">
+      <div id="drawerAcctsSection" class="space-y-2">
         <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">+ Add Account</button></div>
         <form id="addAcctForm" onsubmit="submitAddCocAccount(event)" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2">
           <input id="addCocInput" type="text" oninput="onAddCocInput(this.value)" placeholder="Player Tag" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
@@ -911,6 +917,7 @@ function renderDrawerAccountPane(forceFetch = false) {
           <div class="px-0.5 text-[10px] text-muted dark:text-zinc-400">Settings → More Settings → API Token</div>
           <div id="addCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
           <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
+          <button type="button" onclick="startNotifCocVerify('addCocInput', 'addCocError')" class="w-full py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold active:scale-[0.98]">Open CoC &amp; Verify via Notification</button>
         </form>
         <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
       </div>`;
