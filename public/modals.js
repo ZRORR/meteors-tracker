@@ -383,7 +383,7 @@
             <div id="drawerMainHeader" class="min-w-0">
               <div>
                 <div class="text-[15px] font-extrabold tracking-tight text-ink dark:text-zinc-100 leading-tight truncate">Meteors Pass</div>
-                <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL • Copy</button>
+                <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL</button>
               </div>
             </div>
             <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
@@ -480,7 +480,7 @@
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
                     <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-                      <div><div class="font-bold text-ink dark:text-zinc-100">Push Alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Instant alerts • 1m check</div></div>
+                      <div><div class="font-bold text-ink dark:text-zinc-100">Push Alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Pin an account for rank alerts</div></div>
                       <input id="notifMasterToggle" type="checkbox" onchange="onNotifMasterToggle(this.checked)" class="sr-only peer" />
                       <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 relative shrink-0"></div>
                     </label>

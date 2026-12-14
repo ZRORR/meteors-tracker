@@ -176,7 +176,7 @@ function syncNotifControls(animateCd = false) {
   if (subGroup) { subGroup.classList.toggle('opacity-45', !on); subGroup.classList.toggle('pointer-events-none', !on); }
   const _pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
   const _sub = master?.closest('label')?.querySelector('.text-muted');
-  if (_sub) _sub.textContent = _pin?.name ? `Instant alerts • 1m check • Watching: ${_pin.name}` : 'Instant alerts • 1m check • Pin an account for rank alerts';
+  if (_sub) _sub.textContent = _pin?.name ? `Watching: ${_pin.name}` : 'Pin an account for rank alerts';
   ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => { const lb = document.querySelector(`[data-notif-key="${k}"]`)?.closest('label'); if (lb) { lb.classList.remove('opacity-50'); lb.classList.toggle('opacity-35', !_pin); lb.classList.toggle('pointer-events-none', !_pin); lb.classList.toggle('cursor-not-allowed', !_pin); } });
   syncNotifCountdowns(animateCd);
   if (badge) {
@@ -671,7 +671,7 @@ function renderDrawerAccountPane(forceFetch = false) {
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
-              <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)} • Copy</button>
+              <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)}</button>
               ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open in CoC ↗</a>` : ''}
             </div>
             ${roleBadges ? `<div class="flex flex-wrap gap-1 mt-1.5">${roleBadges}</div>` : ''}
