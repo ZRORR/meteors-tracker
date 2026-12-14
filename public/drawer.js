@@ -61,10 +61,10 @@ function getNotifCountdowns() {
     cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
     cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive, at: (cgLive ? cgEnd : nextCg) - o, label: cgLive ? 'Clan Games ends' : 'Next Clan Games starts' },
     finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' },
-    builderReady: (() => { const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null; const vd = cur?.tag ? getVillageStore()[cur.tag.toUpperCase()] : null; const st = getVillageSummaryStatus(vd, nowMs); if (!st) return null; const nx = st.active[0]?.endMs || (nowMs + 60000); return { ms: Math.max(0, nx - nowMs), live: st.anyFree, text: st.shortText, at: nx, label: st.active[0] ? `Next (${st.active[0].label})` : 'Village status' }; })()
+    builderReady: (() => { const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null; const vd = cur?.tag ? getVillageStore()[cur.tag.toUpperCase()] : null; const st = getVillageSummaryStatus(vd, nowMs); if (!st) return null; const pool = st.active.filter(t => t.cat === 'Builder' || t.cat === 'Lab' || t.cat === 'Pet House'); const lowest = [...(pool.length ? pool : st.active)].sort((a, b) => a.endMs - b.endMs)[0] || null; const tagMap = { 'Builder': 'Bld ', 'Lab': 'Lab ', 'Pet House': 'Pet ', 'Builder Base': 'BB ', 'Star Lab': 'Star Lab ', 'Helper': 'Helper ' }; const prefix = lowest ? (tagMap[lowest.cat] || '') : ''; const ms = lowest ? Math.max(0, lowest.endMs - nowMs) : 0; const nx = lowest ? lowest.endMs : (nowMs + 60000); return { ms, prefix, live: st.anyFree, text: lowest ? (prefix + fmtCdAt(ms, 1)) : 'Free', at: nx, label: lowest ? `Next (${lowest.label})` : 'All builders & upgrades free' }; })()
   };
 }
-function animCdEl(el, ms, show) {
+function animCdEl(el, ms, show, prefix = '', staticText = '') {
   if (el._raf) { cancelAnimationFrame(el._raf); el._raf = null; }
   const startP = el._curP ?? (show ? 0 : 1), endP = show ? 1 : 0;
   if (show) el.classList.remove('hidden');
@@ -74,14 +74,14 @@ function animCdEl(el, ms, show) {
     const e = show ? (1 - Math.pow(1 - raw, 3.5)) : (raw * raw);
     const p = startP + (endP - startP) * e;
     el._curP = p;
-    el.textContent = fmtCdAt(ms, p);
+    el.textContent = staticText && ms <= 0 ? staticText : (prefix + fmtCdAt(ms, p));
     el.style.opacity = show ? Math.min(1, raw * 1.6).toFixed(3) : Math.max(0, 1 - raw * 1.1).toFixed(3);
     el.style.transform = `translateY(${(6 * (1 - p)).toFixed(2)}px)`;
     if (raw < 1) { el._raf = requestAnimationFrame(step); }
     else {
       el._raf = null; el._curP = endP;
       if (!show) { el.classList.add('hidden'); el.style.transform = ''; }
-      else { el.textContent = fmtCdAt(ms, 1); el.style.opacity = '1'; el.style.transform = ''; }
+      else { el.textContent = staticText || (prefix + fmtCdAt(ms, 1)); el.style.opacity = '1'; el.style.transform = ''; }
     }
   };
   el._raf = requestAnimationFrame(step);
@@ -109,7 +109,7 @@ function syncNotifCountdowns(animate = false) {
     if (!info) { el.classList.add('hidden'); el._shown = false; return; }
     if (info.text) el.textContent = info.text;
     el._notifInfo = info;
-    el.className = `text-[11px] font-mono font-medium ${info.text ? 'basis-full leading-tight' : 'whitespace-nowrap'} cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
+    el.className = `text-[11px] font-mono font-medium whitespace-nowrap cursor-pointer hover:underline ${info.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'}`;
     if (el._shown === undefined) {
       el._shown = want; el._curP = want ? 1 : 0;
       el.textContent = info.text || fmtCdAt(info.ms, 1);
@@ -119,7 +119,7 @@ function syncNotifCountdowns(animate = false) {
     }
     if (want !== el._shown) {
       el._shown = want;
-      if (animate) animCdEl(el, info.ms, want);
+      if (animate) animCdEl(el, info.ms, want, info.prefix || '', info.text || '');
       else {
         if (el._raf) { cancelAnimationFrame(el._raf); el._raf = null; }
         el._curP = want ? 1 : 0; el.textContent = info.text || fmtCdAt(info.ms, 1);
