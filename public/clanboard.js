@@ -98,7 +98,7 @@ function ensureWarRushData(members) {
   }
 }
 function rushToneCls(v) {
-  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
+  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500');
 }
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
@@ -121,8 +121,8 @@ function renderWarBoard(d, canCopy) {
     if (isPrep) {
       const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
       const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
-      const rSub = rv !== undefined ? `<div class="text-[10px] font-mono font-normal text-zinc-400 dark:text-zinc-500">${rv}% rushed</div>` : '';
-      const orTxt = orv !== undefined ? ` • <span class="${rushToneCls(orv)}">${orv}% rushed</span>` : '';
+      const rSub = rv !== undefined ? `<div class="text-[10px] font-mono font-normal text-zinc-400 dark:text-zinc-500">${rv === 0 ? 'Maxed' : `${rv}% rushed`}</div>` : '';
+      const orTxt = orv !== undefined ? ` • <span class="${rushToneCls(orv)}">${orv === 0 ? 'Maxed' : `${orv}% rushed`}</span>` : '';
       const mirror = m.oppTh ? `vs TH${m.oppTh}${orTxt}` : `vs #${m.pos}`;
       return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${mirror}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap font-mono tabular-nums"><div class="text-xs font-bold text-ink dark:text-zinc-200">${mTh ? `TH${mTh}` : 'Ready'}</div>${rSub}</td></tr>`;
     }
