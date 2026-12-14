@@ -380,9 +380,12 @@
         <div class="drawer-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
         <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-            <div id="drawerMainHeader" class="min-w-0">
-              <div class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">Meteors Pass</div>
-              <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white">#88Q2PUGL • Copy</button>
+            <div id="drawerMainHeader" class="flex items-center gap-2.5 min-w-0">
+              <span role="img" aria-hidden="true" style="background-image: url('/icon-192.png?v=2');" class="w-9 h-9 rounded-xl shadow-xs border border-black/5 dark:border-white/10 bg-cover bg-center shrink-0 block"></span>
+              <div class="min-w-0">
+                <div class="text-[15px] font-extrabold tracking-tight text-ink dark:text-zinc-100 leading-tight truncate">Meteors Pass</div>
+                <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL • Copy</button>
+              </div>
             </div>
             <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
               <button type="button" onclick="setDrawerPage('main')" aria-label="Back" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-ink dark:text-zinc-100 active:scale-90 transition-transform">
@@ -395,10 +398,10 @@
 
           <div class="flex-1 overflow-hidden relative">
             <div id="drawerTrack" class="flex w-[200%] h-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-4 space-y-5 text-xs">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-3.5 space-y-4 text-xs">
                 <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2.5 min-w-0">
-                    <span id="drawerSyncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                    <span id="drawerStatusIcon" class="w-[18px] h-[18px] flex items-center justify-center shrink-0 text-amber-500"></span>
                     <div class="min-w-0">
                       <div id="mobileSyncText" class="font-semibold text-ink dark:text-zinc-100 truncate">Syncing sheet...</div>
                       <div id="lastUpdatedLabel" class="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">Checking Google Sheet</div>

@@ -523,92 +523,64 @@ function setSyncStatus(state, text) {
   if (dDot) dDot.className = dot.className;
 }
 
-const ICON_WARN = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>';
-const ICON_OFFLINE = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18" /></svg>';
-const ICON_CHECK = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>';
+const SVG_SHIELD = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.97-3.05 9.18-7 10.5C8.05 20.18 5 15.97 5 11V6l7-3z"/><path data-draw="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12.2l2 2 4-4.2"/></svg>';
+const SVG_OFFLINE = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
+const SVG_UNSLASH = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-unslash="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
+const SVG_WARN = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126z"/><path data-draw="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15.75h.008v.008H12v-.008z"/></svg>';
 
-function setConnectionBanner(show, message, variant = 'error') {
-  const pill = document.getElementById('connStatusPill');
-  const icon = document.getElementById('connStatusIcon');
-  const glow = document.getElementById('connGlowBg');
-  if (!pill || !icon) return;
-
-  const roseGlow = 'pointer-events-none absolute inset-0 bg-gradient-to-r from-rose-500/25 via-rose-500/12 via-45% to-transparent to-75% dark:from-rose-500/30 dark:via-rose-500/15 dark:via-45% dark:to-transparent dark:to-75% transition-all duration-300 ease-out';
-  const greenGlow = 'pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/25 via-emerald-500/12 via-45% to-transparent to-75% dark:from-emerald-500/30 dark:via-emerald-500/15 dark:via-45% dark:to-transparent dark:to-75% transition-all duration-300 ease-out';
-  const expandedBase = 'relative z-10 inline-flex items-center justify-center py-2 max-w-[36px] opacity-100 translate-x-0 overflow-hidden px-2.5 transition-all duration-300 ease-out cursor-pointer';
-  const collapsedBase = 'relative z-10 inline-flex items-center justify-center py-2 max-w-0 opacity-0 translate-x-2 overflow-hidden px-0 transition-all duration-300 ease-out pointer-events-none';
-
-  clearTimeout(connHideTimer);
-  if (message) {
-    pill.dataset.msg = message;
-    pill.title = message;
-    pill.setAttribute('aria-label', message);
-  }
-
-  if (show && variant === 'online') {
-    pill.dataset.active = 'false';
-    pill.dataset.tone = 'online';
-    pill.dataset.kind = 'check';
-    icon.innerHTML = ICON_CHECK;
-    if (icon.animate) {
-      icon.animate(
-        [
-          { transform: 'scale(0.45) rotate(-16deg)', opacity: 0 },
-          { transform: 'scale(1.15) rotate(0deg)', opacity: 1, offset: 0.65 },
-          { transform: 'scale(1) rotate(0deg)', opacity: 1 }
-        ],
-        { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
-      const path = icon.querySelector('path');
-      if (path && path.animate) {
-        path.style.strokeDasharray = '28';
-        path.animate(
-          [{ strokeDashoffset: 28 }, { strokeDashoffset: 0 }],
-          { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-        );
-      }
+let curConnKind = '';
+function renderConnSvg(el, kind, animateIt = true) {
+  if (!el) return;
+  el.innerHTML = kind === 'offline' ? SVG_OFFLINE : (kind === 'online' ? SVG_UNSLASH : (kind === 'warn' ? SVG_WARN : SVG_SHIELD));
+  if (!animateIt || !el.animate) return;
+  if (kind === 'online') {
+    const slash = el.querySelector('[data-unslash]');
+    if (slash && slash.animate) {
+      slash.style.strokeDasharray = '30';
+      slash.animate([{ strokeDashoffset: 0, opacity: 1 }, { strokeDashoffset: -30, opacity: 0 }], { duration: 360, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'forwards' });
     }
-    pill.className = `${expandedBase} text-emerald-600 dark:text-emerald-400`;
-    if (glow) glow.className = `${greenGlow} opacity-100`;
-    connHideTimer = setTimeout(() => {
-      setConnectionBanner(false);
-    }, 1600);
+    el.animate([{ transform: 'scale(0.85)' }, { transform: 'scale(1.12)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(0.22,1,0.36,1)' });
     return;
   }
-
-  if (show) {
-    const wasActive = pill.dataset.active === 'true';
-    const nextKind = !navigator.onLine ? 'offline' : 'warn';
-    pill.dataset.active = 'true';
-    pill.dataset.tone = 'error';
-    if (!wasActive || pill.dataset.kind !== nextKind) {
-      pill.dataset.kind = nextKind;
-      icon.innerHTML = nextKind === 'offline' ? ICON_OFFLINE : ICON_WARN;
-      if (icon.animate) {
-        icon.animate(
-          [{ transform: 'scale(0.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-          { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-        );
-      }
-    }
-    pill.className = `${expandedBase} text-rose-600 dark:text-rose-400`;
-    if (glow) glow.className = `${roseGlow} opacity-100`;
-    return;
-  }
-
-  pill.dataset.active = 'false';
-  pill.dataset.kind = '';
-  const isOnlineTone = pill.dataset.tone === 'online';
-  pill.className = `${collapsedBase} ${isOnlineTone ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
-  if (glow) glow.className = `${isOnlineTone ? greenGlow : roseGlow} opacity-0`;
+  el.animate([{ transform: 'scale(0.8)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+  el.querySelectorAll('[data-draw]').forEach((path, idx) => {
+    const len = typeof path.getTotalLength === 'function' ? Math.ceil(path.getTotalLength()) || 48 : 48;
+    path.style.strokeDasharray = String(len);
+    path.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: idx === 0 ? 340 : 240, delay: idx * 140, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'both' });
+  });
 }
-
+function syncDrawerStatusIcon(animateIt = true) {
+  const ds = document.getElementById('drawerStatusIcon');
+  if (!ds) return;
+  const kind = curConnKind || 'shield';
+  const col = kind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (kind === 'warn' ? 'text-orange-500 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400');
+  ds.className = `w-[18px] h-[18px] flex items-center justify-center shrink-0 transition-colors duration-200 ${col}`;
+  renderConnSvg(ds, kind, animateIt);
+}
+function setConnectionBanner(show, message, variant = 'error') {
+  const pill = document.getElementById('connStatusPill'), icon = document.getElementById('connStatusIcon');
+  if (!pill || !icon) return;
+  clearTimeout(connHideTimer);
+  const nextKind = show ? (variant === 'online' ? 'online' : (!navigator.onLine ? 'offline' : 'warn')) : 'shield';
+  const msg = message || (nextKind === 'shield' ? 'Connected & Live' : (nextKind === 'online' ? 'Back online' : (nextKind === 'offline' ? 'No internet connection' : 'Connection error')));
+  pill.dataset.msg = msg; pill.title = msg; pill.setAttribute('aria-label', msg);
+  pill.dataset.active = show && variant !== 'online' ? 'true' : 'false';
+  const tone = nextKind === 'offline' ? 'text-rose-600 dark:text-rose-400' : (nextKind === 'warn' ? 'text-orange-500 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400');
+  pill.className = `inline-flex items-center justify-center w-9 h-9 rounded-xl ${tone} [@media(hover:hover)]:hover:bg-zinc-100/80 [@media(hover:hover)]:dark:hover:bg-zinc-800/80 active:scale-[0.94] transition-colors duration-200 shrink-0`;
+  const changed = curConnKind !== nextKind;
+  curConnKind = nextKind;
+  if (changed) {
+    renderConnSvg(icon, nextKind, true);
+    syncDrawerStatusIcon(true);
+  }
+  if (nextKind === 'online') {
+    connHideTimer = setTimeout(() => setConnectionBanner(false, 'Connected & Live', 'ok'), 1200);
+  }
+}
 function syncOfflineBanner() {
   setSyncStatus('template', !navigator.onLine ? 'Offline' : 'Connection Error');
   const mSync = document.getElementById('mobileSyncText');
-  if (mSync) {
-    mSync.textContent = !navigator.onLine ? 'Offline' : 'Connection Error';
-  }
+  if (mSync) mSync.textContent = !navigator.onLine ? 'Offline' : 'Connection Error';
   setConnectionBanner(true, !navigator.onLine ? 'No internet connection' : 'Connection error', 'error');
 }
 
@@ -1169,6 +1141,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (!navigator.onLine) {
     hasConnectionError = true;
     syncOfflineBanner();
+  } else {
+    setConnectionBanner(false, 'Connected & Live', 'ok');
   }
 
   if (route.view !== 'tracker') {

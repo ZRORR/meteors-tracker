@@ -363,7 +363,7 @@ function setDrawerPage(page) {
 function openSideDrawer() {
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
-  clearTimeout(drawerCloseTimer); syncDrawerControls(); d.classList.remove('hidden');
+  clearTimeout(drawerCloseTimer); syncDrawerControls(); if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(true); d.classList.remove('hidden');
   document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
