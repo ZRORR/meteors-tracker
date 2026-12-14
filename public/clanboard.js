@@ -65,9 +65,41 @@ function onCgDraftInput(inp, tag, fallbackVal) {
   btn.dataset.copyVal = n; btn.classList.toggle('hidden', n <= 0);
   btn.textContent = `${n} (${(n / 100).toFixed(2)}) ❐`;
 }
+window.warRushCache = window.warRushCache || {};
+window.warRushPending = window.warRushPending || new Set();
+function ensureWarRushData(members) {
+  if (!COC_VERIFY_URL || !members?.length) return;
+  const need = [];
+  members.forEach(m => {
+    [m.tag, m.oppTag].forEach(t => {
+      const k = String(t || '').trim().toUpperCase();
+      if (k && k !== '#—' && window.warRushCache[k] === undefined && !window.warRushPending.has(k)) need.push(k);
+    });
+  });
+  const uniq = [...new Set(need)];
+  if (!uniq.length) return;
+  uniq.forEach(k => window.warRushPending.add(k));
+  for (let i = 0; i < uniq.length; i += 30) {
+    const batch = uniq.slice(i, i + 30);
+    fetch(`${COC_VERIFY_URL}?rushTags=${encodeURIComponent(batch.join(','))}`, { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(res => {
+        if (res && typeof res === 'object') Object.entries(res).forEach(([k, v]) => { window.warRushCache[k.toUpperCase()] = v; });
+      })
+      .catch(() => {})
+      .finally(() => {
+        batch.forEach(k => window.warRushPending.delete(k));
+        if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'war') renderClanboard();
+      });
+  }
+}
+function rushToneCls(v) {
+  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
+}
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
+  if (isPrep && all.length) ensureWarRushData(all);
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'] : ['Regular', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200']);
   const maxOrd = m => Math.max(0, ...(m.attacks || []).map(a => a.order || 0));
@@ -83,8 +115,12 @@ function renderWarBoard(d, canCopy) {
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
     if (isPrep) {
-      const mirror = m.oppTh ? `Mirror #${m.pos} (TH${m.oppTh})` : `Mirror #${m.pos}`;
-      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${mirror}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-ink dark:text-zinc-200">${mTh ? `TH${mTh}` : 'Ready'}</span></td></tr>`;
+      const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
+      const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
+      const rTxt = rv !== undefined ? `<span class="ml-1.5 font-semibold ${rushToneCls(rv)}">${rv}%</span>` : '';
+      const orTxt = orv !== undefined ? ` • <span class="font-semibold ${rushToneCls(orv)}">${orv}% rushed</span>` : '';
+      const mirror = m.oppTh ? `Mirror #${m.pos} (TH${m.oppTh}${orTxt})` : `Mirror #${m.pos}`;
+      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${mirror}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap font-mono text-xs font-bold text-ink dark:text-zinc-200 tabular-nums">${mTh ? `TH${mTh}` : 'Ready'}${rTxt}</td></tr>`;
     }
     const c = calcWarMemberPts(m, all), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
     const oh = curFilter === 'recent' ? [...c.hits].sort((a, b) => (b.order || 0) - (a.order || 0)) : c.hits;
@@ -97,7 +133,7 @@ function renderWarBoard(d, canCopy) {
   }).join('') : `<tr><td colspan="3" class="py-10 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
   const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],['recent','Recent'],['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
   const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'War Board'}</span>${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400">${st}${wb.endTime && !isPrep ? ' • ' + fmtIsoCd(wb.endTime) : ''}</span></div>${fBtns}</div>`;
-  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">${isPrep ? 'Player / Mirror' : 'Player / Hits'}</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${isPrep ? 'TH' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">${isPrep ? 'Player / Mirror' : 'Player / Hits'}</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${isPrep ? 'TH / Rush' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { bar, tbl, stats, footer: `Showing ${list.length} of ${all.length} war members${isPrep ? ' • War CC fills not exposed by CoC API' : ''}` };
 }
 function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
