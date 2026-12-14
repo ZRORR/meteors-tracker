@@ -194,6 +194,33 @@ function renderWarBoard(d, canCopy) {
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">${isPrep ? 'Player / Matchup' : 'Player / Hits'}</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${isPrep ? 'TH' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { bar, tbl, stats, footer: `Showing ${list.length} of ${all.length} war members` };
 }
+const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
+async function takeRaidSnapshot() {
+  if (typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
+  const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const m = getClanboardMonth();
+  if (typeof showToast === 'function') showToast('Snapshotting season raids...');
+  try {
+    const res = await fetch(COC_VERIFY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'raidSnapshot', month: m, tag: v?.tag || '' })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      if (typeof showToast === 'function') showToast(data.error || 'Snapshot failed');
+      return;
+    }
+    const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
+    window.raidHistoryCache = window.raidHistoryCache || {};
+    if (data.history) window.raidHistoryCache[node] = data.history;
+    else await initClanboardView(true);
+    renderClanboard();
+    if (typeof showToast === 'function') showToast(`Saved ${m} raid snapshot!`);
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Snapshot error');
+  }
+}
 function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
@@ -205,19 +232,37 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   });
   const seasons = Array.from(mergedByWk.values()).sort((a, b) => String(b.startTime || '').localeCompare(String(a.startTime || '')));
   const monthSeasons = seasons.filter(s => s.startTime ? sameMonthIso(s.startTime, month) : sameMonthIso(s.endTime, month));
-  const curS = monthSeasons[0] || {}, curMap = new Map((curS.members || []).map(m => [m.tag.toUpperCase(), m])), monthTotals = new Map();
+  const curS = monthSeasons[0] || {}, curWk = String(curS.startTime || '').slice(0, 10);
+  const curMap = new Map((curS.members || []).map(m => [m.tag.toUpperCase(), m])), monthTotals = new Map();
   monthSeasons.forEach(s => (s.members || []).forEach(m => monthTotals.set(m.tag.toUpperCase(), (monthTotals.get(m.tag.toUpperCase()) || 0) + (m.loot || 0))));
+  const baseMap = histMap._baseline || {}, wkEntry = curWk ? baseMap.weekends?.[curWk] : null;
+  const settled = baseMap.settled || null, preWk = baseMap.preWeekend || null;
   const roster = new Map();
   (d.memberList || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   (curS.members || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   sheetRows.forEach(r => { if (!roster.has(r.tag.toUpperCase())) roster.set(r.tag.toUpperCase(), { tag: r.tag, name: r.name }); });
   const curFilter = (!canCopy && clanboardFilter === 'diff') ? 'all' : clanboardFilter;
   const full = Array.from(roster.values()).map(p => {
-    const k = p.tag.toUpperCase(), cm = curMap.get(k), sh = sheetMap.get(k);
+    const k = p.tag.toUpperCase(), pk = cbFbK(p.tag), cm = curMap.get(k), sh = sheetMap.get(k);
     const hits = cm ? cm.attacks : 0, limit = cm ? cm.limit : 6, wkndGold = cm ? cm.loot : 0;
     const apiMonthGold = monthTotals.get(k) || 0, sheetGold = sh ? sh.raidRaw : 0, prevApi = Math.max(0, apiMonthGold - wkndGold);
-    const recGold = apiMonthGold;
-    return { ...p, hits, limit, wkndGold, prevApi, apiMonthGold, sheetGold, recGold };
+    let prevGold = prevApi;
+    if (wkEntry?.sheet && !wkEntry.partialZeroOnly) {
+      prevGold = wkEntry.sheet[pk] !== undefined ? Number(wkEntry.sheet[pk]) : prevApi;
+    } else if (settled?.sheet) {
+      if (curWk && settled.wk === curWk) {
+        if (settled.sheet[pk] !== undefined) {
+          const sv = Number(settled.sheet[pk]) || 0;
+          prevGold = sv >= wkndGold ? (sv - wkndGold) : sv;
+        }
+      } else {
+        prevGold = settled.sheet[pk] !== undefined ? Number(settled.sheet[pk]) : Math.max(prevApi, sheetGold);
+      }
+    } else if (preWk?.sheet && (!curWk || (preWk.lastEndedWk && preWk.lastEndedWk !== curWk))) {
+      prevGold = preWk.sheet[pk] !== undefined ? Number(preWk.sheet[pk]) : Math.max(prevApi, sheetGold);
+    }
+    const recGold = prevGold + wkndGold;
+    return { ...p, hits, limit, wkndGold, prevApi: prevGold, apiMonthGold, sheetGold, recGold };
   }).sort((a, b) => b.recGold - a.recGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
   const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || (p.recGold > 0 && p.recGold !== p.sheetGold)));
   const maxedHits = full.filter(p => p.hits >= p.limit && p.hits > 0).length, needHits = full.filter(p => !p.hits || p.hits < p.limit).length;
@@ -227,11 +272,12 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
     const recGold = p.recGold, z = recGold <= 0, pts = Number((recGold / 1250).toFixed(2)), ptsDiff = Number((pts - (p.sheetGold / 1250)).toFixed(2));
     const copyCol = z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 tabular-nums">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
     const subTxt = p.prevApi > 0 ? `${p.hits}/${p.limit} hits • Prev ${p.prevApi.toLocaleString()} + Wknd ${p.wkndGold.toLocaleString()}` : `${p.hits}/${p.limit} hits • Wknd ${p.wkndGold.toLocaleString()}`;
-    const diffHtml = canCopy && ptsDiff > 0 ? `<span class="text-emerald-600 dark:text-emerald-400">+${ptsDiff.toFixed(2)} pts</span>` : (canCopy && ptsDiff < 0 ? `<span class="text-amber-600 dark:text-amber-400">${ptsDiff.toFixed(2)} pts</span>` : 'pts');
+    const diffHtml = canCopy && ptsDiff >= 0.01 ? `<span class="text-emerald-600 dark:text-emerald-400">+${ptsDiff.toFixed(2)} pts</span>` : (canCopy && ptsDiff <= -0.01 ? `<span class="text-amber-600 dark:text-amber-400">${ptsDiff.toFixed(2)} pts</span>` : 'pts');
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[145px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="text-[10px] font-mono ${p.hits >= 6 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${subTxt}</div></td><td class="py-2.5 px-1.5 text-right font-mono whitespace-nowrap tabular-nums"><div class="text-xs font-bold ${z ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'}">${pts.toFixed(2)}</div><div class="text-[10px] text-zinc-400">${diffHtml}</div></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}<div class="text-[10px] font-mono text-zinc-400 tabular-nums">Sheet: ${p.sheetGold.toLocaleString()}</div></td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-10 text-center text-xs text-muted dark:text-zinc-400">No raid data found.</td></tr>`;
   const rTabs = [['all','All'],['todo','Needs Hits'], ...(canCopy ? [['diff','Changes']] : [])];
-  const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Raid Board (${monthSeasons.length} wknd)</span><div class="inline-flex gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
+  const snapBtn = canCopy ? `<button type="button" onclick="takeRaidSnapshot()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 active:scale-95">Snapshot</button>` : '';
+  const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Raid Board (${monthSeasons.length} wknd)</span><div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}${snapBtn}</div></div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 px-1.5 text-right">Pts</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">Total Gold</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { bar, tbl, stats, footer: `Showing ${list.length} of ${full.length} raiders` };
 }
