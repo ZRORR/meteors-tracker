@@ -409,10 +409,10 @@
                   <button type="button" onclick="refreshCurrentSheet(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 active:scale-95">Sync</button>
                 </div>
 
-                <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-2">
-                  <form onsubmit="submitDrawerClanSearch(event)" class="flex items-center gap-1.5">
-                    <input id="drawerClanSearchInput" type="text" placeholder="Search Clan #Tag or link..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
-                    <button type="submit" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Go</button>
+                <div class="space-y-1.5">
+                  <form onsubmit="submitDrawerClanSearch(event)" class="relative">
+                    <input id="drawerClanSearchInput" type="text" placeholder="Search Clan #Tag or link..." autocomplete="off" class="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-transparent focus:border-blue-500 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none" />
+                    <button type="submit" aria-label="Search clan" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xl text-zinc-500 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 flex items-center justify-center active:scale-90 transition-transform"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg></button>
                   </form>
                   <div id="drawerRecentClans" class="hidden space-y-1"></div>
                   <button id="drawerRecentClearBtn" type="button" onclick="clearRecentClanSearches()" class="hidden w-full text-center text-[10px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white pt-0.5">Clear recent</button>
