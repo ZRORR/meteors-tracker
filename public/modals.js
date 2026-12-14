@@ -378,7 +378,7 @@
       <!-- Slide-Over Side Drawer -->
       <div id="sideDrawer" role="dialog" aria-modal="true" aria-label="Menu & Settings" class="fixed inset-0 z-50 hidden">
         <div class="drawer-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
-        <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
+        <aside class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] sm:max-w-[390px] lg:max-w-[440px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
             <div id="drawerMainHeader" class="min-w-0">
               <div>
@@ -439,6 +439,16 @@
                   </div>
                 </div>
 
+                <div class="space-y-2">
+                  <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Clan Search</span><button id="drawerRecentClearBtn" type="button" onclick="clearRecentClanSearches()" class="hidden text-[10px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white">Clear</button></div>
+                  <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-2">
+                    <form onsubmit="submitDrawerClanSearch(event)" class="flex items-center gap-1.5">
+                      <input id="drawerClanSearchInput" type="text" placeholder="Clan #Tag or CoC link..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
+                      <button type="submit" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-semibold shrink-0 active:scale-95">Go</button>
+                    </form>
+                    <div id="drawerRecentClans" class="hidden space-y-1"></div>
+                  </div>
+                </div>
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Menu</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
