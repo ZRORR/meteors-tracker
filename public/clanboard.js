@@ -392,15 +392,31 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
       </div>
       <div class="pt-1 border-t border-line/50 dark:border-zinc-700/50 flex items-center justify-between gap-1 text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
         <span class="truncate">${p.prevApi > 0 ? `P:${p.prevApi.toLocaleString()} • W:${p.wkndGold.toLocaleString()}` : `Wknd ${p.wkndGold.toLocaleString()}`}</span>
-        ${diffPill || `<span class="shrink-0 text-zinc-400">S:${p.sheetGold.toLocaleString()}</span>`}
+        ${diffPill || (p.recGold > 0 && p.recGold === p.sheetGold ? '<span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400" title="Matches Sheet">✓</span>' : `<span class="shrink-0 text-zinc-400">S:${p.sheetGold.toLocaleString()}</span>`)}
       </div>
     </div>`;
   }).join('')}</div>` : `<div class="py-10 text-center text-xs text-muted dark:text-zinc-400">No raid data found.</div>`;
   const rTabs = [['all','All'],['todo','Needs Hits'], ...(canCopy ? [['diff','Changes']] : [])];
+  const getRaidStatusHtml = () => {
+    const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+    const fCd = ms => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '';
+    const isLive = curS.state === 'ongoing' || Boolean(cds?.raidStarted?.live);
+    if (isLive) {
+      const endCd = curS.endTime ? fmtIsoCd(curS.endTime) : (cds?.raidStarted?.live ? fCd(cds.raidStarted.ms) : '');
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 whitespace-nowrap">Live${endCd ? ' • ' + endCd : ''}</span>`;
+    }
+    const nextCd = cds?.raidStarted ? fCd(cds.raidStarted.ms) : '';
+    const st = curS.state === 'ended' ? 'Ended' : (monthSeasons.length ? 'Idle' : 'Soon');
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">${st}${nextCd ? ' • Next ' + nextCd : ''}</span>`;
+  };
+  window._cbRaidStatusFn = getRaidStatusHtml;
   const bar = `<div class="space-y-2 text-xs">
     <div class="flex items-center justify-between gap-2">
-      <span class="font-bold text-ink dark:text-zinc-100">Raid Board (${monthSeasons.length} wknd)</span>
-      <button type="button" onclick="openRaidSnapshotsModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 active:scale-95">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="font-bold text-ink dark:text-zinc-100 whitespace-nowrap">Raid Board (${monthSeasons.length} wknd)</span>
+        <span id="cbRaidStatusPill">${getRaidStatusHtml()}</span>
+      </div>
+      <button type="button" onclick="openRaidSnapshotsModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 active:scale-95 shrink-0">
         <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         <span>Snapshots</span>
       </button>
@@ -493,3 +509,5 @@ function renderClanboard(opts = {}) {
   }
 }
 window.addEventListener('resize', () => { if (currentMainView === 'clanboard') syncCbTabPill(true); });
+
+window._cbRaidTimer = window._cbRaidTimer || setInterval(() => { if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'raid') { const el = document.getElementById('cbRaidStatusPill'); if (el && window._cbRaidStatusFn) el.innerHTML = window._cbRaidStatusFn(); } }, 30000);

@@ -276,7 +276,7 @@ html.theme-transitioning *::after {
 
 html.drawer-open { overflow: hidden; overscroll-behavior: none; }
 .drawer-backdrop { opacity: 0; transition: opacity 0.24s ease; }
-.drawer-panel { transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+.drawer-panel { transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
 #sideDrawer.is-open .drawer-backdrop { opacity: 1; }
 #sideDrawer.is-open .drawer-panel { transform: translateX(0); }
 .modal-backdrop, .drawer-backdrop { touch-action: none; }
