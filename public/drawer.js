@@ -176,7 +176,7 @@ function syncNotifControls(animateCd = false) {
   if (subGroup) { subGroup.classList.toggle('opacity-45', !on); subGroup.classList.toggle('pointer-events-none', !on); }
   const _pin = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
   const _sub = master?.closest('label')?.querySelector('.text-muted');
-  if (_sub) _sub.textContent = _pin?.name ? `Checks every 30m • Watching: ${_pin.name}` : 'Checks every 30m • Pin an account for rank alerts';
+  if (_sub) _sub.textContent = _pin?.name ? `Instant alerts • 1m check • Watching: ${_pin.name}` : 'Instant alerts • 1m check • Pin an account for rank alerts';
   ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => { const lb = document.querySelector(`[data-notif-key="${k}"]`)?.closest('label'); if (lb) { lb.classList.remove('opacity-50'); lb.classList.toggle('opacity-35', !_pin); lb.classList.toggle('pointer-events-none', !_pin); lb.classList.toggle('cursor-not-allowed', !_pin); } });
   syncNotifCountdowns(animateCd);
   if (badge) {
