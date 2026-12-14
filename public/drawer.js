@@ -463,19 +463,21 @@ if ('serviceWorker' in navigator) {
   });
 }
 if ('caches' in window) {
-  caches.open('coc-auth').then(c => c.match('/__coc_verified').then(async r => {
-    if (!r) return;
-    const acc = await r.json().catch(() => null);
-    await c.delete('/__coc_verified');
-    if (acc?.tag) applyVerifiedCocAccount(acc);
-  }));
-  c.match('/__coc_village').then(async r => {
-    if (!r) return;
-    const d = await r.json().catch(() => null);
-    await c.delete('/__coc_village');
-    if (d?.tag && d?.rawJson) saveVillageExportFor(d.tag, d.rawJson);
-  });
-}).catch(() => {});
+  caches.open('coc-auth').then(async c => {
+    const rv = await c.match('/__coc_verified');
+    if (rv) {
+      const acc = await rv.json().catch(() => null);
+      await c.delete('/__coc_verified');
+      if (acc?.tag) applyVerifiedCocAccount(acc);
+    }
+    const rj = await c.match('/__coc_village');
+    if (rj) {
+      const d = await rj.json().catch(() => null);
+      await c.delete('/__coc_village');
+      if (d?.tag && d?.rawJson) saveVillageExportFor(d.tag, d.rawJson);
+    }
+  }).catch(() => {});
+}
 const COC_ACCOUNTS_KEY = 'meteors_coc_accounts_v1';
 function getVerifiedAccountsList() {
   let list = [];
