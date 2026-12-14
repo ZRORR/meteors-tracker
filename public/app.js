@@ -1153,6 +1153,15 @@ window.addEventListener('online', () => {
 
 let hasResolvedDefaultTab = false;
 window.addEventListener('DOMContentLoaded', async () => {
+  const _logo = document.getElementById('headerLogoLink');
+  if (_logo) {
+    _logo.style.overflow = 'hidden'; _logo.style.maxWidth = (_logo.offsetWidth || 36) + 'px';
+    setTimeout(() => {
+      _logo.style.transition = 'max-width 0.38s cubic-bezier(0.22,1,0.36,1), margin-right 0.38s cubic-bezier(0.22,1,0.36,1), opacity 0.28s ease, transform 0.38s cubic-bezier(0.22,1,0.36,1)';
+      _logo.style.maxWidth = '0px'; _logo.style.marginRight = '0px'; _logo.style.opacity = '0'; _logo.style.transform = 'translateX(-14px) scale(0.85)';
+      setTimeout(() => _logo.classList.add('hidden'), 400);
+    }, 650);
+  }
   restoreFilterPrefsToUI();
 
   const route = typeof getRouteState === 'function' ? getRouteState() : { view: 'home', monthSlug: '', player: '' };

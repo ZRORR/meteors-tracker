@@ -833,9 +833,8 @@ function applySplitView(enabled) {
   const pinnedActionsWrap = document.getElementById('pinnedActionsWrap');
   const splitBtn = document.getElementById('splitViewBtn');
 
-  const maxWClass = activeSplit
-    ? 'max-w-6xl lg:max-w-[1440px]'
-    : 'max-w-6xl';
+  const isWide = activeSplit || (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard');
+  const maxWClass = isWide ? 'max-w-6xl lg:max-w-[1440px]' : 'max-w-6xl';
 
   if (headerInner) {
     headerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2.5 sm:gap-3 transition-[max-width] duration-300 ease-out`;
