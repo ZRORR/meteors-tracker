@@ -214,7 +214,10 @@ function renderWarBoard(d, canCopy) {
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2">
       <div class="flex items-center justify-between gap-2 text-xs">
         <span class="font-bold text-ink dark:text-zinc-100">Roster Power</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${(() => { const dAvg = Math.round((ourSum - oppSum) / all.length); const dc = dAvg > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (dAvg < 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'); return `<span class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold tabular-nums ${dc}">(${dAvg > 0 ? '+' : ''}${dAvg})</span>`; })()}
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span>
+        </div>
       </div>
       <div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex">
         <div class="h-full bg-blue-600 dark:bg-zinc-100 transition-[width] duration-300" style="width:${ourPct.toFixed(1)}%"></div>
