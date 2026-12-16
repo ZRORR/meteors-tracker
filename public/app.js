@@ -780,7 +780,8 @@ function openClanboardTab(tab, opts = {}) {
 }
 async function viewClanInHome(tag, opts = {}) {
   const _tgt = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
-  if (_tgt.length >= 4) homeSubTab = _tgt === '#88Q2PUGL' ? 'home' : 'clan';
+  if (opts.subTab) homeSubTab = opts.subTab;
+  else if (_tgt.length >= 4) homeSubTab = _tgt === '#88Q2PUGL' ? 'home' : 'clan';
   const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
   if (norm.length < 4 || norm === '#88Q2PUGL') {
     window.viewedClanTag = '#88Q2PUGL'; window.viewedClanName = '';
@@ -826,17 +827,19 @@ function viewPlayerInProfile(tag, name = '') {
   else { window.viewedProfileTag = norm; window.viewedProfileName = name || norm; }
   homeSubTab = 'profile';
   if (currentMainView !== 'home') switchMainView('home');
-  else { const d = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache; if (d) renderClanHomeHub(d, true); }
+  else { if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: 'profile', profileTag: window.viewedProfileTag || '' }); const d = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache; if (d) renderClanHomeHub(d, true); }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function clearViewedProfile() {
   window.viewedProfileTag = ''; window.viewedProfileName = '';
+  if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: 'profile', profileTag: '' });
   const d = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache;
   if (d) renderClanHomeHub(d, true);
 }
 let homeSubTab = 'home';
-function setHomeSubTab(tab) {
+function setHomeSubTab(tab, opts = {}) {
   homeSubTab = ['home', 'profile', 'clan', 'events'].includes(tab) ? tab : 'home';
+  if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: homeSubTab, profileTag: window.viewedProfileTag || '' });
   if (window.clanInfoCache) renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, true);
 }
 function switchHomeProfileAccount(tag) {
@@ -1366,7 +1369,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (route.view !== 'tracker') {
     if (route.view === 'clanboard' && route.cbTab && typeof clanboardTab !== 'undefined') clanboardTab = route.cbTab;
-    if (route.view === 'home' && route.clan) viewClanInHome(route.clan, { replaceHistory: true });
+    if (route.view === 'home') { if (route.profile) { window.viewedProfileTag = route.profile; window.viewedProfileName = route.profile; } const initSub = ['home','profile','clan','events'].includes(route.homeTab) ? route.homeTab : (route.clan ? 'clan' : 'home'); if (route.clan) viewClanInHome(route.clan, { replaceHistory: true, subTab: initSub }); else { homeSubTab = initSub; switchMainView('home', { replaceHistory: true }); } }
     else switchMainView(route.view === 'clanboard' ? 'clanboard' : 'home', { replaceHistory: true });
   }
 
@@ -1422,7 +1425,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   window.addEventListener('popstate', () => {
     const r = getRouteState();
-    if (r.view === 'clanboard') { if (r.cbTab && typeof clanboardTab !== 'undefined') clanboardTab = r.cbTab; switchMainView('clanboard', { skipHistory: true }); } else if (r.view === 'home') { if (r.clan) viewClanInHome(r.clan, { skipHistory: true }); else viewClanInHome('#88Q2PUGL', { skipHistory: true }); }
+    if (r.view === 'clanboard') { if (r.cbTab && typeof clanboardTab !== 'undefined') clanboardTab = r.cbTab; switchMainView('clanboard', { skipHistory: true }); } else if (r.view === 'home') { window.viewedProfileTag = r.profile || ''; window.viewedProfileName = r.profile || ''; const tgtSub = ['home','profile','clan','events'].includes(r.homeTab) ? r.homeTab : (r.clan ? 'clan' : 'home'); if (r.clan) viewClanInHome(r.clan, { skipHistory: true, subTab: tgtSub }); else viewClanInHome('#88Q2PUGL', { skipHistory: true, subTab: tgtSub }); }
     else switchTab(resolveTab(r.monthSlug), { skipHistory: true });
   });
 

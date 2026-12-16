@@ -723,6 +723,8 @@ function getRouteState() {
   const u = getUrlParamsState();
   const params = new URLSearchParams(window.location.search);
   const clan = (params.get('clan') || '').trim();
+  const homeTab = (params.get('htab') || '').trim().toLowerCase();
+  const profile = (params.get('profile') || '').trim().toUpperCase();
   const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   let view = 'home', monthSlug = '', cbTab = '';
   if (parts[0] === 'clanboard') {
@@ -735,15 +737,22 @@ function getRouteState() {
     view = 'tracker';
     monthSlug = u.month.toLowerCase().replace(/\s+/g, '-');
   }
-  return { view, monthSlug, player: u.player, cbTab, clan };
+  return { view, monthSlug, player: u.player, cbTab, clan, homeTab, profile };
 }
 function updateUrlMonth(monthName, opts = {}) {
   try {
     const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
     let path = '/';
     if (view === 'home') {
-      const ct = opts.clanTag || (typeof window.viewedClanTag === 'string' ? window.viewedClanTag : '');
-      if (ct && ct.toUpperCase() !== '#88Q2PUGL') path = `/?clan=${encodeURIComponent(ct.toUpperCase())}`;
+      const sp = new URLSearchParams();
+      const ct = opts.clanTag !== undefined ? opts.clanTag : (typeof window.viewedClanTag === 'string' ? window.viewedClanTag : '');
+      const ht = opts.homeTab !== undefined ? opts.homeTab : (typeof homeSubTab === 'string' ? homeSubTab : 'home');
+      const pt = opts.profileTag !== undefined ? opts.profileTag : (typeof window.viewedProfileTag === 'string' ? window.viewedProfileTag : '');
+      if (ct && ct.toUpperCase() !== '#88Q2PUGL') sp.set('clan', ct.toUpperCase());
+      if (ht && ht !== 'home') sp.set('htab', ht);
+      if (ht === 'profile' && pt) sp.set('profile', pt.toUpperCase());
+      const qs = sp.toString();
+      path = qs ? `/?${qs}` : '/';
     } else if (view === 'clanboard') {
       const t = opts.cbTab || (typeof clanboardTab !== 'undefined' ? clanboardTab : 'war');
       path = `/clanboard/${cbTabToSlug(t)}`;
