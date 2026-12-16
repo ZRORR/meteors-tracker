@@ -218,12 +218,19 @@ function openPlayerModal(player, eligibleRank, initialPerfSection = '') {
   const openCocBtn = document.getElementById('modalOpenCocBtn');
   if (openCocBtn) {
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(player.tag) : '';
-    if (cocUrl) {
-      openCocBtn.href = cocUrl;
-      openCocBtn.classList.remove('hidden');
-    } else {
-      openCocBtn.removeAttribute('href');
-      openCocBtn.classList.add('hidden');
+    if (cocUrl) { openCocBtn.href = cocUrl; openCocBtn.classList.remove('hidden'); }
+    else { openCocBtn.removeAttribute('href'); openCocBtn.classList.add('hidden'); }
+    let profBtn = document.getElementById('modalProfileBtn');
+    if (!profBtn && openCocBtn.parentElement) {
+      profBtn = document.createElement('button');
+      profBtn.id = 'modalProfileBtn'; profBtn.type = 'button';
+      profBtn.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-sky-300 active:scale-95 transition-transform duration-150';
+      profBtn.textContent = 'Profile';
+      openCocBtn.parentElement.insertBefore(profBtn, openCocBtn);
+    }
+    if (profBtn) {
+      if (cocUrl) { profBtn.classList.remove('hidden'); profBtn.onclick = () => { closeModal('playerModal'); if (typeof viewPlayerInProfile === 'function') viewPlayerInProfile(player.tag, player.name); }; }
+      else profBtn.classList.add('hidden');
     }
   }
 
