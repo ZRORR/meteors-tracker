@@ -240,6 +240,7 @@ function onNotifSubChange(key, checked) {
 }
 
 function _cocRosterPool() {
+  if (typeof isCocAccountLocked === 'function' && !isCocAccountLocked()) return [];
   const map = new Map();
   (window.clanInfoCache?.memberList || []).forEach(m => map.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name, th: m.th }));
   (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => {
@@ -363,10 +364,12 @@ function syncDrawerControls() {
     el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
   const isAuthed = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
-  ['drawerSyncCard','drawerSearchWrap','drawerMenuSection','drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed));
-  document.getElementById('drawerHeaderClanTag')?.classList.toggle('hidden', !isAuthed);
+  ['drawerSyncCard','drawerSearchWrap','drawerMenuSection'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
+  ['drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed));
+  document.querySelector('#drawerSyncCard button')?.classList.toggle('hidden', !isAuthed);
+  if (nt) nt.classList.toggle('hidden', !isAuthed);
   const isExtClan = typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL';
-  if (nb) nb.classList.toggle('hidden', isExtClan);
+  if (nb) nb.classList.toggle('hidden', !isAuthed || isExtClan);
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
   const _ht = nh?.querySelector('span > span');
   if (_ht) { const _vc = typeof window.viewedClanTag === 'string' && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanName; _ht.textContent = _vc ? `Home / ${window.viewedClanName}` : 'Home'; _ht.classList.add('truncate'); nh.querySelector('span')?.classList.add('min-w-0'); }
@@ -377,7 +380,8 @@ function syncDrawerControls() {
   if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
   if (gr) gr.classList.toggle('opacity-45', !splitOn);
   if (ls) ls.className = isOv ? 'hidden' : 'hidden lg:block space-y-2';
-  if (sb) { sb.classList.toggle('hidden', isOv); sb.hidden = isOv; } if (rb) { rb.classList.toggle('hidden', isOv); rb.hidden = isOv; }
+  const hideT = !isAuthed || isOv;
+  if (sb) { sb.classList.toggle('hidden', hideT); sb.hidden = hideT; } if (rb) { rb.classList.toggle('hidden', hideT); rb.hidden = hideT; }
   syncNotifControls();
 }
 

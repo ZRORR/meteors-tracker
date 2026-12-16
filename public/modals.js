@@ -380,12 +380,7 @@
         <div class="drawer-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeSideDrawer()"></div>
         <aside id="sideDrawerPanel" class="drawer-panel fixed top-0 right-0 bottom-0 w-[86vw] max-w-[340px] sm:max-w-[390px] lg:max-w-[440px] bg-white dark:bg-zinc-900 shadow-2xl flex flex-col">
           <div class="px-5 h-16 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-            <div id="drawerMainHeader" class="min-w-0">
-              <div>
-                <div class="text-[15px] font-extrabold tracking-tight text-ink dark:text-zinc-100 leading-tight truncate">Meteors Pass</div>
-                <button id="drawerHeaderClanTag" type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL</button>
-              </div>
-            </div>
+            <div id="drawerMainHeader" class="min-w-0"></div>
             <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
               <button type="button" onclick="onDrawerSubBack()" aria-label="Back" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-ink dark:text-zinc-100 active:scale-90 transition-transform">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>

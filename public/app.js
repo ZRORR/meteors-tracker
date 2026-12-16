@@ -1,54 +1,65 @@
 function isAuthGateActive() { return !(typeof isCocAccountLocked === 'function' && isCocAccountLocked()); }
+function submitGuestClanSearch(e) {
+  e.preventDefault();
+  const raw = document.getElementById('guestClanInput')?.value.trim() || '', m = raw.match(/tag=([0-9A-Z]+)/i);
+  const tag = '#' + String(m ? m[1] : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (tag.length < 4) { if (typeof showToast === 'function') showToast('Enter a valid Clan #Tag'); return; }
+  viewClanInHome(tag);
+}
+function renderGuestHomeHub(animateBody = false) {
+  const hub = document.getElementById('homeLiveHub'), fb = document.getElementById('homeEmptyFallback');
+  if (!hub) return;
+  if (typeof setHomeLoadingState === 'function') setHomeLoadingState(false, false);
+  if (fb) fb.classList.add('hidden');
+  revealSiteFooter(); hub.classList.remove('hidden');
+  const extTag = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' ? window.viewedClanTag : '', extClan = extTag ? window.viewedClanCache?.[extTag] : null;
+  if (homeSubTab === 'clan' && extClan) { renderClanHomeHub(extClan, animateBody); return; }
+  const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null, fCd = ms => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '—';
+  const fmtAt = ts => ts ? new Date(ts).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  const botUrl = 'https://discord.com/oauth2/authorize?client_id=1582732508900892806&scope=bot%20applications.commands';
+  const homeBody = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 shadow-apple space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4"><div class="flex items-center gap-3.5 min-w-0"><span role="img" aria-label="App icon" style="background-image:url('/icon-192.png?v=2');" class="w-12 h-12 rounded-2xl border border-black/5 dark:border-white/10 shrink-0 bg-cover bg-center block"></span><div class="min-w-0"><h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">Clash of Clans Companion</h2><p class="text-xs text-muted dark:text-zinc-400 mt-0.5">Link your CoC account or search any clan #Tag.</p></div></div><div class="flex flex-wrap gap-2 shrink-0"><button type="button" onclick="openSideDrawer(); toggleDrawerSignupForm(true);" class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Link CoC Account</button><a href="${botUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Add App to Discord ↗</a></div></div></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3"><button type="button" onclick="setHomeSubTab('events')" class="text-left rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple active:scale-[0.98]"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Ranked Battles</div><div class="mt-1 text-sm sm:text-base font-extrabold text-ink dark:text-zinc-100">${cds?.rankedStarted?.live ? 'Live Now' : (cds ? fCd(cds.rankedStarted.ms) : '—')}</div><div class="mt-0.5 font-mono text-[11px] text-muted dark:text-zinc-400">Tue 1 AM PHT</div></button><button type="button" onclick="setHomeSubTab('events')" class="text-left rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple active:scale-[0.98]"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Raid Weekend</div><div class="mt-1 text-sm sm:text-base font-extrabold text-ink dark:text-zinc-100">${cds?.raidStarted?.live ? 'Live Now' : (cds ? fCd(cds.raidStarted.ms) : '—')}</div><div class="mt-0.5 font-mono text-[11px] text-muted dark:text-zinc-400">Fri 3 PM PHT</div></button><button type="button" onclick="setHomeSubTab('events')" class="text-left rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple active:scale-[0.98]"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Clan Games</div><div class="mt-1 text-sm sm:text-base font-extrabold text-ink dark:text-zinc-100">${cds?.cgStarted?.live ? 'Live Now' : (cds ? fCd(cds.cgStarted.ms) : '—')}</div><div class="mt-0.5 font-mono text-[11px] text-muted dark:text-zinc-400">22nd Monthly</div></button></div>`;
+  let profileBody = '';
+  if (homeSubTab === 'profile') {
+    const pTag = window.viewedProfileTag ? String(window.viewedProfileTag).toUpperCase() : '';
+    if (!pTag) profileBody = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-8 shadow-apple text-center space-y-3"><div class="text-base font-extrabold text-ink dark:text-zinc-100">No CoC Account Linked</div><p class="text-xs text-muted dark:text-zinc-400 max-w-sm mx-auto">Verify your account or search a clan to inspect any player.</p><button type="button" onclick="openSideDrawer(); toggleDrawerSignupForm(true);" class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Link CoC Account</button></div>`;
+    else {
+      const pd = window.cocPlayerDetailsCache?.[pTag]?.data || null;
+      if (!pd && typeof fetchCocPlayerDetails === 'function') fetchCocPlayerDetails(pTag).then(res => { if (res && currentMainView === 'home' && homeSubTab === 'profile') renderGuestHomeHub(false); });
+      const pName = pd?.name || window.viewedProfileName || pTag, pLeague = pd?.leagueTier?.name || pd?.league?.name || '', pLeagueIcon = pd?.leagueTier?.iconUrls?.large || pd?.leagueTier?.iconUrls?.small || pd?.league?.iconUrls?.small || '', pUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(pTag) : '';
+      profileBody = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 shadow-apple flex flex-col sm:flex-row sm:items-center justify-between gap-4"><div class="flex items-center gap-3.5 min-w-0"><div class="w-12 h-12 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0"><span class="text-[9px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-sm font-extrabold leading-tight">${pd?.expLevel || '—'}</span></div><div class="min-w-0"><h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">${escapeHtml(pName)}</h2><div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted dark:text-zinc-400"><span class="font-mono">${escapeHtml(pTag)}</span>${pd?.clan?.name ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${escapeHtml(pd.clan.name)}</span>` : ''}</div></div></div><div class="flex flex-wrap items-center gap-2 shrink-0">${pLeagueIcon ? `<div class="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 text-xs font-bold text-ink dark:text-zinc-100"><img src="${escapeHtml(pLeagueIcon)}" alt="" class="w-6 h-6 object-contain" /><span>${escapeHtml(pLeague || 'League')}</span></div>` : ''}${pUrl ? `<a href="${pUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-2xl bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold active:scale-95">Open in CoC ↗</a>` : ''}</div></div>${pd ? `<div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 tabular-nums"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">TH • War Stars</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">TH${pd.townHallLevel || '—'} <span class="text-amber-600 dark:text-amber-400">• ${pd.warStars ?? 0}★</span></div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Trophies</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${(pd.trophies ?? 0).toLocaleString()}</div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Donations</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${(pd.donations ?? 0).toLocaleString()} / ${(pd.donationsReceived ?? 0).toLocaleString()}</div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Capital Gold</div><div class="mt-1 font-mono text-base font-extrabold text-amber-600 dark:text-amber-400">${(pd.clanCapitalContributions ?? 0).toLocaleString()}</div></div></div>` : ''}`;
+    }
+  }
+  const clanBody = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-6 sm:p-8 shadow-apple max-w-lg mx-auto text-center space-y-4"><h2 class="text-lg font-extrabold text-ink dark:text-zinc-100">Search Any Clash of Clans Clan</h2><p class="text-xs text-muted dark:text-zinc-400">Enter a Clan #Tag to view its War Status, Capital League, and Roster—or link your account to load your clan automatically.</p><form onsubmit="submitGuestClanSearch(event)" class="flex gap-2"><input id="guestClanInput" type="text" placeholder="Clan #Tag (e.g. #2R22GCPP8)" autocomplete="off" class="flex-1 px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans focus:outline-none focus:border-blue-500" /><button type="submit" class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95 shrink-0">Search</button></form></div>`;
+  const evCards = [['Ranked Battles', cds?.rankedStarted?.live ? `Live  ${fCd(cds.rankedStarted.ms)}` : (cds ? `In ${fCd(cds.rankedStarted.ms)}` : '—'), cds ? fmtAt(cds.rankedStarted.at) : 'Tue 1 AM PHT', Boolean(cds?.rankedStarted?.live)], ['Raid Weekend', cds?.raidStarted?.live ? `Live  ${fCd(cds.raidStarted.ms)}` : (cds ? `In ${fCd(cds.raidStarted.ms)}` : '—'), cds ? fmtAt(cds.raidStarted.at) : 'Fridays 3 PM PHT', Boolean(cds?.raidStarted?.live)], ['Clan Games', cds?.cgStarted?.live ? `Live  ${fCd(cds.cgStarted.ms)}` : (cds ? `In ${fCd(cds.cgStarted.ms)}` : '—'), cds ? fmtAt(cds.cgStarted.at) : '22nd monthly', Boolean(cds?.cgStarted?.live)], ['Season Reset', cds?.finalDay?.live ? `Final Day  ${fCd(cds.finalDay.ms)}` : (cds ? `In ${fCd(cds.finalDay.ms)}` : '—'), cds ? fmtAt(cds.finalDay.at) : 'Month-end', Boolean(cds?.finalDay?.live)]];
+  const eventsBody = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">${evCards.map(([t, v, sub, live]) => `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple"><div class="flex items-center justify-between text-xs"><span class="font-bold text-ink dark:text-zinc-100">${t}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${live ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${live ? 'Live' : 'Upcoming'}</span></div><div class="mt-2 font-mono text-lg font-extrabold text-ink dark:text-zinc-100">${v}</div><div class="mt-1 text-[11px] text-muted dark:text-zinc-400">${sub}</div></div>`).join('')}</div>`;
+  const tabCls = t => `px-0.5 py-0.5 text-xs transition-colors duration-150 ${homeSubTab === t ? 'font-bold text-ink dark:text-zinc-100' : 'font-medium text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'}`;
+  const profTabLabel = window.viewedProfileTag ? ('Profile / ' + escapeHtml(window.cocPlayerDetailsCache?.[window.viewedProfileTag]?.data?.name || window.viewedProfileName || window.viewedProfileTag)) : 'Profile';
+  const clanTabLabel = extClan ? escapeHtml(extClan.name) : 'Clan';
+  const bodyHtml = homeSubTab === 'profile' ? profileBody : (homeSubTab === 'clan' ? clanBody : (homeSubTab === 'events' ? eventsBody : homeBody));
+  hub.innerHTML = `<div class="flex items-center gap-4 px-1"><button type="button" onclick="setHomeSubTab('home')" class="${tabCls('home')}">Home</button><button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${profTabLabel}</button><button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${clanTabLabel}</button><button type="button" onclick="setHomeSubTab('events')" class="${tabCls('events')}">Events</button></div><div id="homeTabBody" class="space-y-4 sm:space-y-5">${bodyHtml}</div>`;
+  if (animateBody) { const el = document.getElementById('homeTabBody'); if (el?.animate) try { el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 200, easing: 'cubic-bezier(0.22,1,0.36,1)' }); } catch (e) {} }
+}
 function syncAuthGateUI() {
   const locked = isAuthGateActive();
-  document.getElementById('headerGuestTitle')?.classList.toggle('hidden', !locked);
-  document.getElementById('headerBrandLink')?.classList.toggle('hidden', locked);
   document.getElementById('headerTagDesktop')?.classList.toggle('hidden', locked);
   document.getElementById('headerTagMobile')?.classList.toggle('hidden', locked);
   document.getElementById('syncStatusBadge')?.classList.toggle('hidden', locked);
   document.getElementById('footerClanLink')?.classList.toggle('hidden', locked);
-  const hs = document.getElementById('headerSubtitle');
+  document.getElementById('footerClanDot')?.classList.toggle('hidden', locked);
+  const hs = document.getElementById('headerSubtitle'), fc = document.getElementById('footerClanName');
   if (hs) hs.textContent = locked ? 'Clash of Clans Companion' : 'Monthly Gold Pass Tracker';
-  const fc = document.getElementById('footerClanName');
   if (fc) fc.textContent = locked ? 'Meteors Pass' : 'mEtEorsClashed5';
   if (locked) {
-    document.getElementById('trackerControlsRow')?.classList.add('hidden');
-    document.getElementById('overviewSection')?.classList.add('hidden');
-    document.getElementById('leaderboardSection')?.classList.add('hidden');
-    document.getElementById('clanboardSection')?.classList.add('hidden');
+    currentMainView = 'home';
+    ['trackerControlsRow','overviewSection','leaderboardSection','clanboardSection'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
     document.getElementById('homeSection')?.classList.remove('hidden');
-    document.getElementById('homeEmptyFallback')?.classList.add('hidden');
-    const hub = document.getElementById('homeLiveHub');
-    if (hub) {
-      hub.classList.remove('hidden');
-      hub.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-6 sm:p-8 shadow-apple max-w-lg mx-auto mt-6 text-center space-y-4">
-        <div class="w-12 h-12 rounded-2xl mx-auto bg-cover bg-center border border-black/5 dark:border-white/10" style="background-image:url('/icon-192.png?v=2')"></div>
-        <div>
-          <h2 class="text-xl font-extrabold tracking-tight text-ink dark:text-zinc-100">Link Your Clash of Clans Account</h2>
-          <p class="mt-1.5 text-xs sm:text-sm text-muted dark:text-zinc-400">Verify with your Player #Tag and in-game API Token to access clan dashboards, profiles, and tools.</p>
-        </div>
-        <div class="flex flex-col sm:flex-row gap-2 justify-center pt-1">
-          <button type="button" onclick="openSideDrawer(); toggleDrawerSignupForm(true);" class="px-5 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Link CoC Account</button>
-          <a href="https://discord.com/oauth2/authorize?client_id=1582732508900892806&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-ink dark:text-zinc-100 text-xs font-semibold active:scale-95">Add App to Discord ↗</a>
-        </div>
-        <div class="pt-3 border-t border-line/70 dark:border-zinc-800 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-muted dark:text-zinc-400">
-          <button type="button" onclick="openRulesModal()" class="hover:text-ink dark:hover:text-white font-medium">Rules</button>
-          <span>•</span>
-          <button type="button" onclick="openModalEl('privacyModal')" class="hover:text-ink dark:hover:text-white font-medium">Privacy &amp; Policy</button>
-          <span>•</span>
-          <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white font-medium">Supercell Fan Content Policy</a>
-          <span>•</span>
-          <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white font-medium">Join Discord</a>
-        </div>
-      </div>`;
-    }
-    if (typeof revealSiteFooter === 'function') revealSiteFooter();
+    renderGuestHomeHub(false); setSyncStatus('live', 'Connected');
+    const ms = document.getElementById('mobileSyncText'), lu = document.getElementById('lastUpdatedLabel');
+    if (ms) ms.textContent = 'Connected & Ready';
+    if (lu) lu.textContent = 'Link account to sync your clan';
   } else {
-    if (window.clanInfoCache) {
-      if (currentMainView === 'home') renderClanHomeHub(window.clanInfoCache);
-    } else {
-      loadClanHomeInfo();
-    }
+    if (window.clanInfoCache) { if (currentMainView === 'home') renderClanHomeHub(window.clanInfoCache); }
+    else loadClanHomeInfo();
   }
   if (typeof syncDrawerControls === 'function') syncDrawerControls();
 }
@@ -839,6 +850,7 @@ async function viewClanInHome(tag, opts = {}) {
   const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
   if (norm.length < 4 || norm === '#88Q2PUGL') {
     window.viewedClanTag = '#88Q2PUGL'; window.viewedClanName = '';
+    if (isAuthGateActive()) { renderGuestHomeHub(true); return; }
     if (currentMainView !== 'home') return switchMainView('home', opts);
     if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); else loadClanHomeInfo();
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: '', replace: Boolean(opts.replaceHistory) });
@@ -847,7 +859,7 @@ async function viewClanInHome(tag, opts = {}) {
     return;
   }
   window.viewedClanTag = norm;
-  if (currentMainView !== 'home') switchMainView('home', { skipHistory: true });
+  if (currentMainView !== 'home' && !isAuthGateActive()) switchMainView('home', { skipHistory: true });
   if (window.viewedClanCache[norm]) {
     const d = window.viewedClanCache[norm];
     window.viewedClanName = d.name || norm;
@@ -880,8 +892,8 @@ function viewPlayerInProfile(tag, name = '') {
   if (ownTag && norm === ownTag) { window.viewedProfileTag = ''; window.viewedProfileName = ''; }
   else { window.viewedProfileTag = norm; window.viewedProfileName = name || norm; }
   homeSubTab = 'profile';
-  if (currentMainView !== 'home') switchMainView('home');
-  else { if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: 'profile', profileTag: window.viewedProfileTag || '' }); const d = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache; if (d) renderClanHomeHub(d, true); }
+  if (currentMainView !== 'home' && !isAuthGateActive()) switchMainView('home');
+  else { if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: 'profile', profileTag: window.viewedProfileTag || '' }); if (isAuthGateActive()) renderGuestHomeHub(true); else { const d = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache; if (d) renderClanHomeHub(d, true); } }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function clearViewedProfile() {
@@ -894,7 +906,8 @@ let homeSubTab = 'home';
 function setHomeSubTab(tab, opts = {}) {
   homeSubTab = ['home', 'profile', 'clan', 'events'].includes(tab) ? tab : 'home';
   if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: homeSubTab, profileTag: window.viewedProfileTag || '' });
-  if (window.clanInfoCache) renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, true);
+  if (isAuthGateActive()) renderGuestHomeHub(true);
+  else if (window.clanInfoCache) renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, true);
 }
 function switchHomeProfileAccount(tag) {
   if (typeof setActiveCocAccount === 'function') setActiveCocAccount(tag);
@@ -930,7 +943,7 @@ function renderClanHomeHub(d, animateBody = false) {
     const ri = rMap[m.role] || rMap.member, vb = (isOwn && typeof isTagVerified === 'function' && isTagVerified(m.tag)) ? '<svg class="w-3.5 h-3.5 shrink-0 inline-block ml-1" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
     return `<button type="button" onclick="viewPlayerInProfile('${escapeHtml(m.tag)}', '${escapeHtml(m.name)}')" class="w-full text-left px-4 py-2.5 md:rounded-2xl md:bg-zinc-50/80 md:dark:bg-zinc-800/45 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 md:border md:border-line/50 md:dark:border-zinc-800 flex items-center justify-between gap-2 text-xs active:scale-[0.99] transition-transform"><div class="flex items-center gap-2.5 min-w-0"><span class="w-5 text-[11px] font-mono font-bold text-zinc-400 shrink-0">${i + 1}</span><div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(m.name)}</span>${vb}</div><div class="flex items-center gap-1.5 mt-0.5"><span class="px-1.5 py-[1px] rounded text-[9px] font-semibold ${ri[1]}">${ri[0]}</span><span class="font-mono text-[10px] text-zinc-400">TH${m.th}  ${(m.don || 0).toLocaleString()} / ${(m.rec || 0).toLocaleString()}</span></div></div></div><span class="inline-flex items-center gap-1.5 shrink-0 tabular-nums">${m.leagueIcon ? `<img src="${escapeHtml(m.leagueIcon)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="font-mono text-xs font-bold text-amber-700 dark:text-amber-300">${(m.trophies || 0).toLocaleString()}</span></span></button>`;
   }).join('');
-  const ctaBtn = isOwn ? `<div class="flex flex-wrap gap-2 self-start sm:self-center shrink-0"><button type="button" onclick="openClanSearchInDrawer()" class="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Search Clan</button><button type="button" onclick="switchMainView('tracker')" class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Giveaway Tracker →</button></div>` : `<div class="flex flex-wrap gap-2 self-start sm:self-center shrink-0"><button type="button" onclick="openClanSearchInDrawer()" class="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Search</button><button type="button" onclick="viewClanInHome('#88Q2PUGL')" class="px-4 py-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">← mEtEorsClashed5</button></div>`;
+  const ctaBtn = isOwn ? `<div class="flex flex-wrap gap-2 self-start sm:self-center shrink-0"><button type="button" onclick="openClanSearchInDrawer()" class="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Search Clan</button><button type="button" onclick="switchMainView('tracker')" class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Giveaway Tracker →</button></div>` : `<div class="flex flex-wrap gap-2 self-start sm:self-center shrink-0"><button type="button" onclick="openClanSearchInDrawer()" class="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Search</button>${!isAuthGateActive() ? `<button type="button" onclick="viewClanInHome('#88Q2PUGL')" class="px-4 py-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">← mEtEorsClashed5</button>` : `<button type="button" onclick="window.viewedClanTag='#88Q2PUGL'; window.viewedClanName=''; setHomeSubTab('home');" class="px-4 py-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">← Home</button>`}</div>`;
   const evBox = (t, v, c, tab) => isOwn ? `<button type="button" onclick="openClanboardTab('${tab}')" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-2.5 active:scale-95"><div class="text-[10px] text-muted dark:text-zinc-400 inline-flex items-center gap-0.5"><span>${t}</span><span>›</span></div><div class="font-mono font-bold mt-0.5 ${c}">${v}</div></button>` : `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="text-[10px] text-muted dark:text-zinc-400">${t}</div><div class="font-mono font-bold mt-0.5 ${c}">${v}</div></div>`;
   const clanBody = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 shadow-apple space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4"><div class="flex items-center gap-3.5 min-w-0">${d.badge ? `<span role="img" aria-label="Clan badge" style="background-image: url('${escapeHtml(d.badge)}');" class="w-12 h-12 sm:w-14 sm:h-14 shrink-0 bg-contain bg-center bg-no-repeat block pointer-events-none select-none"></span>` : ''}<div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">${escapeHtml(d.name)}</h2><span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">Lvl ${d.level || 1}</span></div><div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted dark:text-zinc-400"><button type="button" onclick="copyText('${escapeHtml(d.tag)}')" class="font-mono hover:text-ink dark:hover:text-white">${escapeHtml(d.tag)}</button><span>${d.members || 0}/50 Members</span><span>${escapeHtml(d.warLeague || '')}</span></div></div></div>${ctaBtn}</div>${d.description ? `<p class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">${escapeHtml(d.description)}</p>` : ''}</div><div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple">${warBlock}</div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-3"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-ink dark:text-zinc-100">Capital &amp; Upcoming Events</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">CH ${d.capitalHall || 0}  ${escapeHtml(d.capitalLeague || '')}</span></div><div class="grid grid-cols-3 gap-2 text-center text-xs">${evBox('Raid Wknd', cds ? fCd(cds.raidStarted.ms) : '—', cds?.raidStarted?.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-100', 'raid')}${evBox('Clan Games', cds ? fCd(cds.cgStarted.ms) : '—', cds?.cgStarted?.live ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-100', 'cg')}${evBox('Last Raid', `${((d.raid?.loot || 0) / 1000).toFixed(0)}k`, 'text-amber-700 dark:text-amber-400', 'raid')}</div></div></div><div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-3"><div class="text-xs font-bold text-ink dark:text-zinc-100">Town Hall Roster (${d.members || 0}/50)</div><div class="flex flex-wrap gap-1.5">${thPills || '<span class="text-xs text-muted">No roster data</span>'}</div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-2.5"><div class="text-xs font-bold text-ink dark:text-zinc-100">Top Season Donators</div><div class="space-y-1.5">${topDon.map((m, i) => `<button type="button" onclick="viewPlayerInProfile('${escapeHtml(m.tag)}', '${escapeHtml(m.name)}')" class="w-full text-left flex items-center justify-between text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-2 active:scale-[0.99] transition-transform"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(m.name)} <span class="text-[10px] text-zinc-400">TH${m.th}</span></span><span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${(m.don || 0).toLocaleString()}</span></button>`).join('')}</div></div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><div class="px-5 py-3.5 border-b border-line dark:border-zinc-800 flex items-center justify-between text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Members (${rosterSorted.length})</span><span class="text-[11px] text-muted dark:text-zinc-400">Donated / Received  Trophies</span></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 divide-y md:divide-y-0 divide-zinc-100 dark:divide-zinc-800/80 md:gap-2.5 md:p-4">${membersRows || '<div class="p-6 text-center text-xs text-muted col-span-full">No members</div>'}</div></div>`;
   const fmtAt = ts => ts ? new Date(ts).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
@@ -1049,7 +1062,7 @@ async function loadClanHomeInfo(force = false) {
   setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
-  if (isAuthGateActive()) { syncAuthGateUI(); return; }
+  if (isAuthGateActive() && view !== 'home') { syncAuthGateUI(); return; }
   currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
   const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard';
   const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection');
@@ -1430,10 +1443,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (isAuthGateActive()) { syncAuthGateUI(); }
-  else { loadClanHomeInfo(); }
-  loadVerifiedAccounts();
-  if (typeof loadNotifHistory === 'function') loadNotifHistory();
-  window._overviewPreload = (async () => {
+  else { loadClanHomeInfo(); loadVerifiedAccounts(); }
+  if (!isAuthGateActive() && typeof loadNotifHistory === 'function') loadNotifHistory();
+  window._overviewPreload = isAuthGateActive() ? Promise.resolve() : (async () => {
     try {
       const overviewTable = await fetchGoogleSheetTab('Overview');
       const summaries = parseOverviewStandings(overviewTable);
@@ -1463,7 +1475,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       currentTab = getDefaultMonth();
       hasResolvedDefaultTab = true;
     }
-    const defM = getDefaultMonth();
+    const defM = isAuthGateActive() ? '' : getDefaultMonth();
     if (defM && defM !== 'Overview' && !sheetCache[defM]) {
       fetchGoogleSheetTab(defM).then(tbl => {
         const pl = parseLeaderboardTable(tbl);
