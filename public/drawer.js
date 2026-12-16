@@ -375,6 +375,12 @@ function syncDrawerControls() {
 function setDrawerPage(page) {
   if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
   const isSub = page === 'settings' || page === 'account';
+  const isAcct = page === 'account';
+  const panel = document.getElementById('sideDrawerPanel');
+  if (panel) {
+    ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isAcct));
+    ['w-[86vw]','max-w-[340px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isAcct));
+  }
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
   if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
@@ -681,11 +687,11 @@ const V_NAMES = {
   4000006:'Wizard',4000007:'Healer',4000008:'Dragon',4000009:'P.E.K.K.A',4000010:'Minion',4000011:'Hog Rider',
   4000012:'Valkyrie',4000013:'Golem',4000015:'Witch',4000017:'Lava Hound',4000022:'Bowler',4000023:'Baby Dragon',
   4000024:'Miner',4000031:'Raged Barbarian',4000032:'Sneaky Archer',4000033:'Beta Minion',4000034:'Boxer Giant',
-  4000035:'Bomber',4000036:'Cannon Cart',4000037:'Drop Ship',4000038:'Power P.E.K.K.A',4000041:'Night Witch',
+  4000035:'Bomber',4000036:'Power P.E.K.K.A',4000037:'Cannon Cart',4000038:'Drop Ship',4000041:'Baby Dragon',4000042:'Night Witch',4000070:'Hog Glider',
   4000051:'Wall Wrecker',4000052:'Battle Blimp',4000053:'Yeti',4000058:'Ice Golem',4000059:'Electro Dragon',
   4000062:'Stone Slammer',4000065:'Dragon Rider',4000075:'Siege Barracks',4000082:'Headhunter',4000087:'Log Launcher',
-  4000091:'Flame Flinger',4000092:'Battle Drill',4000095:'Electro Titan',4000097:'Apprentice Warden',4000106:'Hog Glider',
-  4000109:'Ruin Witch',4000110:'Root Rider',4000123:'Druid',4000126:'Electrofire Wizard',4000132:'Thrower',
+  4000091:'Flame Flinger',4000092:'Battle Drill',4000095:'Electro Titan',4000097:'Apprentice Warden',4000106:'Electrofire Wizard',
+  4000109:'Ruin Witch',4000110:'Root Rider',4000123:'Druid',4000132:'Thrower',
   4000135:'Troop Launcher',4000150:'Furnace',4000177:'Meteor Golem',4000188:'Sky Wagon',
   26000000:'Lightning Spell',26000001:'Healing Spell',26000002:'Rage Spell',26000003:'Jump Spell',26000005:'Freeze Spell',
   26000009:'Poison Spell',26000010:'Earthquake Spell',26000011:'Haste Spell',26000016:'Clone Spell',26000017:'Skeleton Spell',
