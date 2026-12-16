@@ -11,15 +11,20 @@ try {
     appId: "1:865562172175:web:ec70ba1421c07ea2e07c7a"
   });
   const messaging = firebase.messaging();
+  async function recordSwNotif(d) {
+    try {
+      const cache = await caches.open('meteors-notifs');
+      const prev = await cache.match('/__notif_log');
+      const arr = prev ? (await prev.json().catch(() => [])) : [];
+      const item = { id: (d.tag || 'alert') + '-' + Date.now(), title: d.title || 'mEtEorsClashed5', body: d.body || 'New activity update!', tag: d.tag || 'meteors-alert', url: d.url || '/', acctTag: d.acctTag || '', ts: Date.now() };
+      await cache.put('/__notif_log', new Response(JSON.stringify([item, ...(Array.isArray(arr) ? arr : [])].slice(0, 40)), { headers: { 'Content-Type': 'application/json' } }));
+      const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const c of list) c.postMessage({ type: 'NOTIF_RECEIVED', item });
+    } catch (e) {}
+  }
   messaging.onBackgroundMessage((payload) => {
     const d = payload.data || payload.notification || {};
-    return self.registration.showNotification(d.title || 'mEtEorsClashed5', {
-      body: d.body || 'New activity update!',
-      icon: '/icon-192.png?v=2',
-      badge: '/icon-192.png?v=2',
-      tag: d.tag || 'meteors-alert',
-      data: { url: d.url || '/' }
-    });
+    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'mEtEorsClashed5', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: d.tag || 'meteors-alert', data: { url: d.url || '/' } })]);
   });
 } catch (e) {}
 

@@ -1,78 +1,142 @@
-
 const UNREAD_SEEN_KEY = 'meteors_unread_seen_v1';
+const NOTIF_SEEN_ACCT_KEY = 'meteors_notif_seen_acct_v1';
 window._trackerPushUpdatedAt = 0;
-function _readSeenMap() {
-  try { return JSON.parse(localStorage.getItem(UNREAD_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; }
+window.notifHistoryCache = { rtdb: {}, sw: [], fetchedAt: 0 };
+
+function _readSeenMap() { try { return JSON.parse(localStorage.getItem(UNREAD_SEEN_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function _writeSeenMap(m) { try { localStorage.setItem(UNREAD_SEEN_KEY, JSON.stringify(m)); } catch (e) {} }
+function getNotifSeenMap() { try { return JSON.parse(localStorage.getItem(NOTIF_SEEN_ACCT_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function getActiveWatchTag() {
+  const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const p = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+  return String(v?.tag || p?.tag || '').trim().toUpperCase();
 }
-function _writeSeenMap(m) {
-  try { localStorage.setItem(UNREAD_SEEN_KEY, JSON.stringify(m)); } catch (e) {}
+function isAcctInClan(tag) {
+  const t = String(tag || '').trim().toUpperCase(), ml = window.clanInfoCache?.memberList;
+  if (!t || !Array.isArray(ml) || !ml.length) return true;
+  return ml.some(m => String(m?.tag || '').toUpperCase() === t);
+}
+function markAccountNotifsSeen(tag, includeClan = true) {
+  const m = getNotifSeenMap(), now = Date.now();
+  if (tag) m[String(tag).toUpperCase()] = now;
+  if (includeClan) m._CLAN = now;
+  try { localStorage.setItem(NOTIF_SEEN_ACCT_KEY, JSON.stringify(m)); } catch (e) {}
+  if (tag && String(tag).toUpperCase() === getActiveWatchTag()) markViewSeen('settings');
+  else syncUnreadIndicators();
+}
+async function loadNotifHistory(force = false) {
+  const now = Date.now();
+  if (!force && window.notifHistoryCache.fetchedAt && (now - window.notifHistoryCache.fetchedAt < 45000)) return window.notifHistoryCache;
+  const tasks = [];
+  if ('caches' in window) {
+    tasks.push(caches.open('meteors-notifs').then(c => c.match('/__notif_log')).then(r => r ? r.json() : []).then(a => { window.notifHistoryCache.sw = Array.isArray(a) ? a : []; }).catch(() => {}));
+  }
+  const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
+  if (base) {
+    tasks.push(fetch(base + '/notifHistory.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d === 'object') window.notifHistoryCache.rtdb = d; }).catch(() => {}));
+  }
+  await Promise.all(tasks);
+  window.notifHistoryCache.fetchedAt = Date.now();
+  syncUnreadIndicators();
+  return window.notifHistoryCache;
+}
+function getAlertsForAccount(tag, opts = {}) {
+  const t = String(tag || '').trim().toUpperCase();
+  const includeClan = opts.includeClan !== false && (!t || isAcctInClan(t));
+  const now = Date.now(), cutoff = now - 7 * 86400000;
+  const fbK = s => String(s || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
+  const map = new Map();
+  const pushIt = (it, isClan) => {
+    if (!it || !it.ts || it.ts < cutoff) return;
+    const k = (it.tag || it.id || (it.title + '|' + Math.floor(it.ts / 60000))) + '|' + (it.acctTag || (isClan ? '_CLAN' : t));
+    if (!map.has(k)) map.set(k, { ...it, isClan });
+  };
+  const rtdb = window.notifHistoryCache?.rtdb || {};
+  if (t && Array.isArray(rtdb[fbK(t)])) rtdb[fbK(t)].forEach(x => pushIt({ ...x, acctTag: t }, false));
+  if (includeClan && Array.isArray(rtdb._CLAN)) rtdb._CLAN.forEach(x => pushIt({ ...x, acctTag: '_CLAN' }, true));
+  (window.notifHistoryCache?.sw || []).forEach(x => {
+    const xt = String(x.acctTag || '').toUpperCase();
+    if (t && xt === t) pushIt(x, false);
+    else if (includeClan && (!xt || xt === '_CLAN')) pushIt(x, true);
+  });
+  if (t && typeof getVillageStore === 'function') {
+    const vd = getVillageStore()[t];
+    (vd?.timers || []).forEach(tm => {
+      if (tm && tm.endMs <= now && now - tm.endMs < 48 * 3600000) {
+        const lbl = typeof fmtTimerLabel === 'function' ? fmtTimerLabel(tm.label) : tm.label;
+        const bTag = 'bld-' + tm.endMs + '-' + String(tm.label || '').replace(/[^a-zA-Z0-9]/g, '');
+        pushIt({ id: bTag, tag: bTag, title: (tm.cat || 'Builder') + ' Ready!', body: lbl + ' finished on ' + (vd.name || t) + '.', url: './', acctTag: t, ts: tm.endMs }, false);
+      }
+    });
+  }
+  return Array.from(map.values()).sort((a, b) => b.ts - a.ts);
+}
+function getUnreadCountForAccount(tag, includeClan = false) {
+  const t = String(tag || '').trim().toUpperCase(), seen = getNotifSeenMap();
+  const aS = Number(seen[t] || 0), cS = Number(seen._CLAN || 0);
+  return getAlertsForAccount(t, { includeClan }).filter(it => it.ts > (it.isClan ? cS : aS)).length;
+}
+function getAnyOtherAccountUnread(activeTag) {
+  const cur = String(activeTag || '').trim().toUpperCase();
+  const list = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+  return list.some(a => { const t = String(a?.tag || '').toUpperCase(); return t && t !== cur && getUnreadCountForAccount(t, false) > 0; });
 }
 function getClanboardSig() {
-  const d = window.clanInfoCache;
-  if (!d) return '';
+  const d = window.clanInfoCache; if (!d) return '';
   const w = d.war || {}, r = d.raid || {};
   return [w.state, w.teamSize, w.clan?.stars, w.clan?.attacks, w.opp?.stars, r.state, r.loot, r.raids, r.districts].join(':');
 }
 function getTrackerSig() {
-  const ov = (overviewSummaries || []).map(s => `${s.month}:${s.topSpot}:${s.points}`).join('|');
+  const ov = (overviewSummaries || []).map(s => s.month + ':' + s.topSpot + ':' + s.points).join('|');
   const pushTs = window._trackerPushUpdatedAt || 0;
-  const rowsSig = currentRows.length ? `${currentTab}:${currentRows.reduce((s, p) => s + (p.totalPts || 0), 0).toFixed(2)}` : '';
+  const rowsSig = currentRows.length ? (currentTab + ':' + currentRows.reduce((s, p) => s + (p.totalPts || 0), 0).toFixed(2)) : '';
   return [ov, pushTs, rowsSig].filter(Boolean).join('#');
 }
 function getMissedNotifSig() {
+  const curTag = getActiveWatchTag(), inClan = !curTag || isAcctInClan(curTag);
+  const seen = getNotifSeenMap(), aS = curTag ? Number(seen[curTag] || 0) : 0, cS = Number(seen._CLAN || 0);
+  const sigs = getAlertsForAccount(curTag, { includeClan: inClan }).filter(it => it.ts > (it.isClan ? cS : aS)).slice(0, 15).map(it => (it.tag || it.id || it.ts) + ':' + it.ts);
   const prefs = typeof getNotifPrefs === 'function' ? getNotifPrefs() : { enabled: false };
-  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-  const pushOn = Boolean(prefs.enabled && perm === 'granted');
-  const missed = [];
-  if (!pushOn) {
-    const wb = window.clanInfoCache?.warBoard || {};
-    if (wb.state === 'preparation' || wb.state === 'inWar') missed.push(`war:${wb.state}:${wb.startTime || wb.oppName || ''}`);
-    const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
-    if (cds?.raidStarted?.live) missed.push(`raid:${cds.raidStarted.at}`);
-    if (cds?.cgStarted?.live) missed.push(`cg:${cds.cgStarted.at}`);
-    if (cds?.finalDay?.live) missed.push(`final:${cds.finalDay.at}`);
+  const pushOn = Boolean(prefs.enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  if (!pushOn && inClan) {
+    const wb = window.clanInfoCache?.warBoard || {}, cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+    if (wb.state === 'preparation' || wb.state === 'inWar') sigs.push('war:' + wb.state + ':' + (wb.startTime || wb.oppName || ''));
+    if (cds?.raidStarted?.live) sigs.push('raid:' + cds.raidStarted.at);
+    if (cds?.cgStarted?.live) sigs.push('cg:' + cds.cgStarted.at);
+    if (cds?.finalDay?.live) sigs.push('final:' + cds.finalDay.at);
   }
-  const st = typeof getVillageStore === 'function' ? getVillageStore() : {};
-  const now = Date.now();
-  Object.values(st).forEach(v => (v?.timers || []).forEach(t => {
-    if (t && t.endMs <= now && now - t.endMs < 7 * 86400000) missed.push(`bld:${t.endMs}`);
-  }));
-  return missed.join('|');
+  return sigs.join('|');
 }
 function markViewSeen(kind) {
   const s = _readSeenMap();
   if (kind === 'clanboard') { const sig = getClanboardSig(); if (sig) s.cbSig = sig; }
   if (kind === 'tracker') { const sig = getTrackerSig(); if (sig) s.trkSig = sig; }
   if (kind === 'settings') { s.notifSig = getMissedNotifSig(); }
-  _writeSeenMap(s);
-  syncUnreadIndicators();
+  _writeSeenMap(s); syncUnreadIndicators();
 }
 function syncUnreadIndicators() {
-  const s = _readSeenMap();
-  const cbSig = getClanboardSig(), trkSig = getTrackerSig(), notifSig = getMissedNotifSig();
+  const s = _readSeenMap(), cbSig = getClanboardSig(), trkSig = getTrackerSig(), notifSig = getMissedNotifSig();
   if (cbSig && s.cbSig === undefined) s.cbSig = cbSig;
   if (trkSig && s.trkSig === undefined) s.trkSig = trkSig;
   if (currentMainView === 'clanboard' && cbSig) s.cbSig = cbSig;
   if (currentMainView === 'tracker' && trkSig) s.trkSig = trkSig;
   _writeSeenMap(s);
-
   const cbNew = Boolean(cbSig && s.cbSig && cbSig !== s.cbSig && currentMainView !== 'clanboard');
   const trkNew = Boolean(trkSig && s.trkSig && trkSig !== s.trkSig && currentMainView !== 'tracker');
   const setNew = Boolean(notifSig && notifSig !== (s.notifSig || ''));
-
+  const curTag = getActiveWatchTag(), curUnread = curTag ? getUnreadCountForAccount(curTag, isAcctInClan(curTag)) > 0 : setNew;
   document.getElementById('drawerClanboardUnread')?.classList.toggle('hidden', !cbNew);
   document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
   document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
+  document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
+  document.getElementById('drawerAcctUnreadDot')?.classList.toggle('hidden', !getAnyOtherAccountUnread(curTag));
   document.getElementById('menuUnreadDot')?.classList.toggle('hidden', !(cbNew || trkNew || setNew));
 }
 async function checkTrackerPushTimestamp() {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
   const m = typeof getDefaultMonth === 'function' ? getDefaultMonth() : '';
   if (!base || !m || m === 'Overview') return;
-  try {
-    const r = await fetch(`${base}/pushState/${encodeURIComponent(m.replace(/[^a-zA-Z0-9_-]/g, '_'))}/updatedAt.json`, { cache: 'no-store' });
-    if (r.ok) { const ts = await r.json(); if (typeof ts === 'number') { window._trackerPushUpdatedAt = ts; syncUnreadIndicators(); } }
-  } catch (e) {}
+  try { const r = await fetch(base + '/pushState/' + encodeURIComponent(m.replace(/[^a-zA-Z0-9_-]/g, '_')) + '/updatedAt.json', { cache: 'no-store' }); if (r.ok) { const ts = await r.json(); if (typeof ts === 'number') { window._trackerPushUpdatedAt = ts; syncUnreadIndicators(); } } } catch (e) {}
 }
 
 /* --- START OF FILE app.js --- */
@@ -1244,6 +1308,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   loadClanHomeInfo();
   loadVerifiedAccounts();
+  if (typeof loadNotifHistory === 'function') loadNotifHistory();
   window._overviewPreload = (async () => {
     try {
       const overviewTable = await fetchGoogleSheetTab('Overview');

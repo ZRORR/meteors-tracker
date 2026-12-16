@@ -372,45 +372,62 @@ function syncDrawerControls() {
   syncNotifControls();
 }
 
+let _notifReturnPage = 'account', _notifViewTag = '', isManageAccounts = false, pendingRemoveTag = '';
+function onDrawerSubBack() {
+  if (!document.getElementById('drawerNotifPane')?.classList.contains('hidden')) setDrawerPage(_notifReturnPage === 'settings' ? 'settings' : 'account');
+  else setDrawerPage('main');
+}
+function openRecentNotifsPane(fromPage = 'account', tag = '') {
+  _notifReturnPage = fromPage === 'settings' ? 'settings' : 'account';
+  _notifViewTag = tag ? String(tag).toUpperCase() : (typeof getActiveWatchTag === 'function' ? getActiveWatchTag() : '');
+  setDrawerPage('notifs');
+}
 function setDrawerPage(page) {
   if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
-  const isSub = page === 'settings' || page === 'account';
-  const isAcct = page === 'account';
+  if (page === 'main') { isManageAccounts = false; pendingRemoveTag = ''; }
+  const isSub = page === 'settings' || page === 'account' || page === 'notifs';
+  const isFull = page === 'account' || (page === 'notifs' && _notifReturnPage === 'account');
   const panel = document.getElementById('sideDrawerPanel');
   if (panel) {
-    ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isAcct));
-    ['w-[86vw]','max-w-[340px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isAcct));
+    ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isFull));
+    ['w-[86vw]','max-w-[340px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isFull));
   }
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
+  if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
   if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSub);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSub);
   document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
   document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
+  document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
   const st = document.getElementById('drawerSubTitle');
-  if (st) st.textContent = page === 'account' ? 'Your Accounts' : 'Settings';
+  if (st) st.textContent = page === 'account' ? 'Your Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
 }
 function openSideDrawer() {
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
   clearTimeout(drawerCloseTimer);
-  try { syncDrawerControls(); } catch (e) { console.warn(e); }
+  clearTimeout(window._unreadCollapseTimer);
+  document.querySelectorAll('.unread-pill').forEach(el => el.classList.remove('is-collapsed'));
+  try { syncDrawerControls(); } catch (e) {}
   try { if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(true); } catch (e) {}
+  if (typeof loadNotifHistory === 'function') loadNotifHistory().then(() => { if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators(); if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(false); });
   d.classList.remove('hidden');
   document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
+  window._unreadCollapseTimer = setTimeout(() => { document.querySelectorAll('.unread-pill:not(.hidden)').forEach(el => el.classList.add('is-collapsed')); }, 950);
 }
-
 function closeSideDrawer() {
   const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
+  clearTimeout(window._unreadCollapseTimer);
   d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
   clearInterval(drawerCdTimer); drawerCdTimer = null;
   clearTimeout(drawerCloseTimer); drawerCloseTimer = setTimeout(() => d.classList.add('hidden'), 260);
 }
 
-try { const m = getFcm(); if (m) m.onMessage((p) => { const d = p.data || p.notification || {}; if (typeof showToast === 'function') showToast(d.title ? `${d.title}: ${d.body || ''}` : (d.body || 'New update!')); }); } catch (e) {}
+try { const m = getFcm(); if (m) m.onMessage((p) => { const d = p.data || p.notification || {}; if (typeof showToast === 'function') showToast(d.title ? `${d.title}: ${d.body || ''}` : (d.body || 'New update!')); if (typeof loadNotifHistory === 'function') setTimeout(() => loadNotifHistory(true), 600); }); } catch (e) {}
 syncDrawerControls();
 if (getNotifPrefs().enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') syncPushSubscription(false);
 
@@ -485,6 +502,7 @@ async function startNotifCocVerify(inputId = 'drawerCocInput', errId = 'drawerCo
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
+    if (e.data?.type === 'NOTIF_RECEIVED' && typeof loadNotifHistory === 'function') loadNotifHistory(true);
     if (e.data?.type === 'OPEN_VILLAGE_PASTE') { openSideDrawer(); setDrawerPage('account'); setTimeout(() => pasteVillageFromClipboard(e.data.tag || getVerifiedCocAccount()?.tag), 120); }
   });
 }
@@ -521,8 +539,9 @@ function saveVerifiedAccountsList(list) { try { localStorage.setItem(COC_ACCOUNT
 function applyVerifiedCocAccount(acc) {
   if (!acc || !acc.tag) return;
   const norm = { tag: acc.tag.toUpperCase(), name: acc.name || acc.tag, xp: acc.xp || 0, th: acc.th || 0, verifiedAt: acc.verifiedAt || Date.now() };
-  const list = getVerifiedAccountsList().filter(x => x.tag.toUpperCase() !== norm.tag);
-  list.unshift(norm); saveVerifiedAccountsList(list);
+  const list = getVerifiedAccountsList(), ex = list.findIndex(x => x.tag.toUpperCase() === norm.tag);
+  if (ex >= 0) list[ex] = { ...list[ex], ...norm }; else list.unshift(norm);
+  saveVerifiedAccountsList(list);
   localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(norm));
   localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: norm.tag, name: norm.name }));
   if (window.verifiedTagsSet) window.verifiedTagsSet.add(norm.tag);
@@ -812,6 +831,56 @@ async function pasteVillageFromClipboard(curTag) {
   document.getElementById('villageJsonInput')?.focus();
 }
 function openGiveawayFromAccount(tag){const rs=currentRows.length?currentRows:getSheetMapForBoard().rows,t=String(tag||'').toUpperCase(),f=rs.find(r=>String(r?.tag||'').toUpperCase()===t);closeSideDrawer();if(f&&typeof openPlayerModal==='function'){const el=[...rs].filter(r=>!r.isAlt).sort((a,b)=>b.totalPts-a.totalPts||b.warPts-a.warPts||a.name.localeCompare(b.name));setTimeout(()=>openPlayerModal(f,f.isAlt?0:el.findIndex(r=>String(r?.tag||'').toUpperCase()===t)+1),160);}else switchMainView('tracker');}
+function toggleManageAccounts() { isManageAccounts = !isManageAccounts; pendingRemoveTag = ''; renderDrawerAccountPane(false); }
+function togglePendingRemoveAcct(tag, e) { if (e) e.stopPropagation(); const t = String(tag || '').toUpperCase(); pendingRemoveTag = pendingRemoveTag === t ? '' : t; renderDrawerAccountPane(false); }
+function startAcctDrag(e, tag) {
+  e.preventDefault(); e.stopPropagation();
+  const listEl = document.getElementById('drawerAcctsList'), row = e.currentTarget?.closest('.acct-drag-row');
+  if (!listEl || !row) return;
+  let startY = e.clientY; row.classList.add('is-dragging');
+  const onMove = (ev) => {
+    const dy = ev.clientY - startY, prev = row.previousElementSibling, next = row.nextElementSibling;
+    if (prev && dy < -(prev.offsetHeight / 2)) { const h = prev.offsetHeight; listEl.insertBefore(row, prev); startY -= h; }
+    else if (next && dy > (next.offsetHeight / 2)) { const h = next.offsetHeight; listEl.insertBefore(next, row); startY += h; }
+    row.style.transform = `translateY(${ev.clientY - startY}px)`;
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
+    row.classList.remove('is-dragging'); row.style.transform = '';
+    const order = Array.from(listEl.querySelectorAll('.acct-drag-row')).map(r => r.dataset.acctTag);
+    const cur = getVerifiedAccountsList(), byT = new Map(cur.map(a => [String(a.tag || '').toUpperCase(), a]));
+    const reordered = order.map(t => byT.get(t)).filter(Boolean);
+    cur.forEach(a => { if (!order.includes(String(a.tag || '').toUpperCase())) reordered.push(a); });
+    saveVerifiedAccountsList(reordered);
+  };
+  window.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+}
+function fmtRelTime(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000)); if (s < 60) return 'Just now';
+  const m = Math.floor(s / 60); if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60); if (h < 24) return h + 'h ago';
+  return Math.floor(h / 24) + 'd ago';
+}
+function openNotifTarget(url) {
+  closeSideDrawer(); if (!url || url === './' || url === '/') return;
+  if (url.includes('warboard')) { openClanboardTab('war'); return; }
+  if (url.includes('raidboard')) { openClanboardTab('raid'); return; }
+  if (url.includes('cgboard')) { openClanboardTab('cg'); return; }
+  try { const u = new URL(url, location.origin), m = u.searchParams.get('month'), p = u.searchParams.get('player'); if (p) window.pendingUrlPlayer = p; if (m && typeof switchTab === 'function') switchTab(m); else if (typeof switchMainView === 'function') switchMainView('tracker'); } catch (e) {}
+}
+function renderDrawerNotifPane() {
+  const pane = document.getElementById('drawerNotifPane'); if (!pane) return;
+  const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const tag = _notifViewTag || String(cur?.tag || '').toUpperCase(), list = getVerifiedAccountsList();
+  const acctObj = list.find(a => String(a.tag || '').toUpperCase() === tag);
+  const inClan = !tag || (typeof isAcctInClan === 'function' ? isAcctInClan(tag) : true);
+  if (typeof markAccountNotifsSeen === 'function' && tag) markAccountNotifsSeen(tag, inClan);
+  const alerts = typeof getAlertsForAccount === 'function' ? getAlertsForAccount(tag, { includeClan: inClan }) : [];
+  const chips = list.length > 1 ? `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${list.slice(0, 12).map(a => { const aT = String(a.tag || '').toUpperCase(), act = aT === tag, un = typeof getUnreadCountForAccount === 'function' ? getUnreadCountForAccount(aT, typeof isAcctInClan === 'function' ? isAcctInClan(aT) : false) > 0 : false; return `<button type="button" onclick="_notifViewTag='${escapeHtml(aT)}'; renderDrawerNotifPane();" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${act ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'} active:scale-95">${escapeHtml(a.name || aT)}${un && !act ? '<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-rose-500 align-middle"></span>' : ''}</button>`; }).join('')}</div>` : '';
+  const rows = alerts.length ? alerts.map(al => `<button type="button" onclick="openNotifTarget('${escapeHtml(al.url || './')}')" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-3.5 space-y-1 active:scale-[0.99] transition-transform"><div class="flex items-center justify-between gap-2"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(al.title || 'Alert')}</span><span class="text-[10px] font-mono text-zinc-400 shrink-0">${fmtRelTime(al.ts)}</span></div><div class="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">${escapeHtml(al.body || '')}</div><div class="pt-0.5"><span class="px-1.5 py-[1px] rounded text-[9px] font-semibold ${al.isClan ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'bg-blue-500/10 text-blue-700 dark:text-sky-300'}">${al.isClan ? 'Clan' : escapeHtml(acctObj?.name || tag || 'Account')}</span></div></button>`).join('') : `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-6 text-center space-y-1"><div class="text-xs font-bold text-ink dark:text-zinc-100">No recent alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Alerts from the last 7 days will appear here.</div></div>`;
+  pane.innerHTML = `<div class="flex items-center justify-between gap-2 px-1"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">${escapeHtml(acctObj?.name || tag || 'Recent Alerts')}</span><button type="button" onclick="if(typeof loadNotifHistory==='function') loadNotifHistory(true).then(renderDrawerNotifPane)" class="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline active:scale-95">Refresh</button></div>${chips}<div class="space-y-2">${rows}</div>`;
+}
 function renderDrawerAccountPane(forceFetch = false, gentle = false) {
   const pane = document.getElementById('drawerAccountPane');
   if (!pane) return;
@@ -884,13 +953,20 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           <span>Equip: ${prog.eqRem} left</span>
         </div>
       </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
+    const curUnread = typeof getUnreadCountForAccount === 'function' && getUnreadCountForAccount(curTag, typeof isAcctInClan === 'function' ? isAcctInClan(curTag) : true) > 0;
     const acctsHtml = list.map(a => {
       const aTag = String(a.tag).toUpperCase(), isAct = aTag === curTag, am = ml.find(x => String(x?.tag || '').toUpperCase() === aTag), axp = am?.xp || a.xp || 0;
-      return `<div class="p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/40 dark:bg-zinc-800/80' : ''}"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="text-[9px] font-medium text-ink dark:text-white">• Current</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div></button><button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2 py-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 active:scale-95 transition-transform">Sign Out</button></div>`;
+      const acctUnread = typeof getUnreadCountForAccount === 'function' ? getUnreadCountForAccount(aTag, false) > 0 : false;
+      if (isManageAccounts) {
+        const confirmRem = pendingRemoveTag === aTag;
+        return `<div data-acct-tag="${escapeHtml(aTag)}" class="acct-drag-row p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/40 dark:bg-zinc-800/80' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><div class="flex items-center gap-2.5 min-w-0 flex-1"><button type="button" onpointerdown="startAcctDrag(event, '${escapeHtml(aTag)}')" aria-label="Drag to reorder" style="touch-action:none;" class="w-6 h-8 flex flex-col items-center justify-center gap-1 text-zinc-400 dark:text-zinc-500 cursor-grab active:cursor-grabbing shrink-0"><span class="w-3.5 h-[2px] rounded-full bg-current"></span><span class="w-3.5 h-[2px] rounded-full bg-current"></span></button><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="text-[9px] font-medium text-ink dark:text-white">• Current</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div></div>${confirmRem ? `<button type="button" onclick="signOutCocAccount('${escapeHtml(a.tag)}')" class="px-2.5 py-1 rounded-full bg-rose-500 text-white text-[10px] font-bold shrink-0 active:scale-95">Remove</button>` : `<button type="button" onclick="togglePendingRemoveAcct('${escapeHtml(aTag)}', event)" aria-label="Remove account" class="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-600 flex items-center justify-center shrink-0 active:scale-90 transition-transform"><span class="w-2.5 h-[2px] rounded-full bg-zinc-600 dark:bg-zinc-200"></span></button>`}</div>`;
+      }
+      return `<div class="p-3 flex items-center justify-between gap-2 ${isAct ? 'bg-blue-50/40 dark:bg-zinc-800/80' : ''}"><button type="button" onclick="setActiveCocAccount('${escapeHtml(a.tag)}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"><span class="w-8 h-8 rounded-xl ${isAct ? 'bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} text-[11px] font-extrabold flex items-center justify-center shrink-0">${axp > 0 ? axp : 'CoC'}</span><div class="min-w-0 flex-1"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(a.name || a.tag)}</span>${isAct ? '<span class="text-[9px] font-medium text-ink dark:text-white">• Current</span>' : ''}</div><div class="text-[10px] font-mono text-zinc-400 truncate mt-0.5">${escapeHtml(a.tag)}</div></div>${acctUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="Missed or unread notification"></span>' : ''}</button></div>`;
     }).join('');
     pane.innerHTML = `
       <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-4 space-y-3">
-        <div class="flex items-start gap-3">
+        <div class="flex items-start justify-between gap-2">
+        <div class="flex items-start gap-3 min-w-0">
           <div class="w-11 h-11 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0"><span class="text-[8px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-xs font-extrabold leading-tight">${xp > 0 ? xp : '—'}</span></div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -900,6 +976,8 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
             </div>
             ${roleBadges ? `<div class="flex flex-wrap gap-1 mt-1.5">${roleBadges}</div>` : ''}
           </div>
+        </div>
+          <button type="button" onclick="openRecentNotifsPane('account', '${escapeHtml(curTag)}')" title="Recent Notifications" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line/70 dark:border-zinc-700 text-[11px] font-semibold text-ink dark:text-zinc-100 shrink-0 active:scale-95"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg><span>Recent</span>${curUnread ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>' : ''}</button>
         </div>
         <div class="grid grid-cols-2 gap-2 text-left tabular-nums">
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">TH • War Stars</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'} <span class="text-amber-600 dark:text-amber-400">${pd?.warStars !== undefined ? `• ${pd.warStars}★` : ''}</span></div></div>
@@ -915,7 +993,8 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         ${vPasteBox}
       </div>
       <div id="drawerAcctsSection" class="space-y-2">
-        <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">+ Add Account</button></div>
+        <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts (${list.length})</span><button type="button" onclick="toggleManageAccounts()" class="text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95 transition-transform">${isManageAccounts ? 'Done' : 'Manage'}</button></div>
+        ${isManageAccounts ? `<button type="button" onclick="document.getElementById('addAcctForm')?.classList.toggle('hidden')" class="w-full py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 text-[11px] font-bold text-blue-600 dark:text-sky-400 active:scale-[0.99] transition-transform">+ Add Account</button>` : ''}
         <form id="addAcctForm" onsubmit="submitAddCocAccount(event)" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2">
           <input id="addCocInput" type="text" oninput="onAddCocInput(this.value)" placeholder="Player Tag" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500" />
           <div id="addCocSuggestions" class="hidden space-y-1 max-h-24 overflow-y-auto"></div>
@@ -925,7 +1004,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
           <button type="button" onclick="startNotifCocVerify('addCocInput', 'addCocError')" class="w-full py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold active:scale-[0.98]">Open CoC &amp; Verify via Notification</button>
         </form>
-        <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
+        <div id="drawerAcctsList" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>
       </div>`;
     if (pt !== null && sw) { const na = document.getElementById('drawerAcctsSection'); if (na) { const d = na.getBoundingClientRect().top - pt; if (Math.abs(d) > 2) sw.scrollTop += d; } }
     if (gentle && sw) sw.scrollTo({ top: 0, behavior: 'smooth' });
