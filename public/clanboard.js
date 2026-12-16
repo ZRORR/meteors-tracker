@@ -176,7 +176,11 @@ function renderWarBoard(d, canCopy) {
       const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
       const rSub = rv !== undefined ? `<div class="text-[10px] font-mono font-normal text-zinc-400 dark:text-zinc-500">${rv === 0 ? 'Maxed' : `${rv}% rushed`}</div>` : '';
       const orTxt = orv !== undefined ? ` • <span class="${rushToneCls(orv)}">${orv === 0 ? 'Maxed' : `${orv}% rushed`}</span>` : '';
-      const mirror = m.oppTh ? `vs TH${m.oppTh}${orTxt}` : `vs #${m.pos}`;
+      const mPwr = mTh > 0 && rv !== undefined ? (mTh * 100 - rv * 1.2) : null;
+      const oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
+      const pwrDiff = mPwr !== null && oPwr !== null ? Math.round(mPwr - oPwr) : null;
+      const pwrChip = pwrDiff !== null ? ` <span class="font-semibold ${pwrDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">(${pwrDiff >= 0 ? '+' : ''}${pwrDiff})</span>` : '';
+      const mirror = m.oppTh ? `vs TH${m.oppTh}${orTxt}${pwrChip}` : `vs #${m.pos}`;
       return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><button type="button" onclick="viewPlayerInProfile('${escapeHtml(m.tag)}', '${escapeHtml(m.name)}')" class="text-left w-full block hover:opacity-80 active:scale-[0.99] transition-transform"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${mirror}</div></button></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap font-mono tabular-nums"><div class="text-xs font-bold text-ink dark:text-zinc-200">${mTh ? `TH${mTh}` : 'Ready'}</div>${rSub}</td></tr>`;
     }
     const c = calcWarMemberPts(m, all), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
@@ -192,7 +196,37 @@ function renderWarBoard(d, canCopy) {
   const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],['recent','Recent'],['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
   const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'War Board'}</span>${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${wb.endTime && !isPrep ? ' • ' + fmtIsoCd(wb.endTime) : ''}</span></div>${fBtns}</div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">${isPrep ? 'Player / Matchup' : 'Player / Hits'}</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${isPrep ? 'TH' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
-  return { bar, tbl, stats, footer: `Showing ${list.length} of ${all.length} war members` };
+  let extraStatHtml = '';
+  if (isPrep && all.length) {
+    let ourSum = 0, oppSum = 0, rushReady = 0;
+    all.forEach(m => {
+      const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0, ot = m.oppTh || 0;
+      const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
+      const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
+      if (mt > 0) ourSum += Math.max(0, mt * 100 - (rv ?? 0) * 1.2);
+      if (ot > 0) oppSum += Math.max(0, ot * 100 - (orv ?? 0) * 1.2);
+      if (rv !== undefined && (!m.oppTag || orv !== undefined)) rushReady++;
+    });
+    const totP = ourSum + oppSum, ourPct = totP > 0 ? (ourSum / totP) * 100 : 50, oppPct = 100 - ourPct;
+    const edge = Number((ourPct - oppPct).toFixed(1));
+    const edgeTxt = rushReady < all.length ? `Scouting ${rushReady}/${all.length}` : (Math.abs(edge) < 0.2 ? 'Even' : (edge > 0 ? `+${edge.toFixed(1)}% Edge` : `${edge.toFixed(1)}%`));
+    const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
+    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2">
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <span class="font-bold text-ink dark:text-zinc-100">Roster Power</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span>
+      </div>
+      <div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex">
+        <div class="h-full bg-blue-600 dark:bg-zinc-100 transition-[width] duration-300" style="width:${ourPct.toFixed(1)}%"></div>
+        <div class="h-full bg-rose-500/80 transition-[width] duration-300" style="width:${oppPct.toFixed(1)}%"></div>
+      </div>
+      <div class="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+        <span class="truncate font-semibold text-ink dark:text-zinc-200">${ourPct.toFixed(1)}% (${Math.round(ourSum / all.length)} avg)</span>
+        <span class="truncate">${oppPct.toFixed(1)}% (${Math.round(oppSum / all.length)} avg)</span>
+      </div>
+    </div>`;
+  }
+  return { bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
 }
 const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
 let cbSnapTab = '';
@@ -501,7 +535,7 @@ function renderClanboard(opts = {}) {
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
   initWarMarkerDrag();
-  statsEl.innerHTML = (view.stats || []).map(([lbl, val, cls]) => `<div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3 py-2.5 shadow-apple"><div class="text-[10px] font-medium text-muted dark:text-zinc-400 truncate">${lbl}</div><div class="font-mono text-sm font-extrabold mt-0.5 tabular-nums ${cls}">${val}</div></div>`).join('');
+  statsEl.innerHTML = (view.stats || []).map(([lbl, val, cls]) => `<div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3 py-2.5 shadow-apple"><div class="text-[10px] font-medium text-muted dark:text-zinc-400 truncate">${lbl}</div><div class="font-mono text-sm font-extrabold mt-0.5 tabular-nums ${cls}">${val}</div></div>`).join('') + (view.extraStatHtml || '');
   if (footEl) footEl.textContent = view.footer || '';
   syncCbTabPill(first);
   if (opts.animateTab && bodyEl.animate) {
