@@ -362,6 +362,9 @@ function syncDrawerControls() {
     el.classList.toggle('text-blue-600', on); el.classList.toggle('dark:text-white', on);
     el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
+  const isAuthed = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
+  ['drawerSyncCard','drawerSearchWrap','drawerMenuSection','drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed));
+  document.getElementById('drawerHeaderClanTag')?.classList.toggle('hidden', !isAuthed);
   const isExtClan = typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL';
   if (nb) nb.classList.toggle('hidden', isExtClan);
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
@@ -590,7 +593,10 @@ function signOutCocAccount(tag) {
     if (typeof updateModalPinButton === 'function') updateModalPinButton();
     if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
     if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
-    setDrawerPage('main'); syncDrawerControls(); syncPushSubscription(false);
+    setDrawerPage('main');
+  if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
+  else syncDrawerControls();
+  syncPushSubscription(false);
     if (typeof showToast === 'function') showToast('Signed out');
   } else { syncDrawerControls(); renderDrawerAccountPane(); }
 }

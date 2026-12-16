@@ -355,7 +355,7 @@
           <div class="px-6 py-4 space-y-3 text-xs text-zinc-600 dark:text-zinc-300 overflow-y-auto overscroll-contain flex-1">
             <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1"><div class="font-bold text-ink dark:text-zinc-100">No Tracking Cookies</div><p class="leading-relaxed">This tracker has no login, ads, or analytics cookies and does not collect personal information.</p></div>
             <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1"><div class="font-bold text-ink dark:text-zinc-100">Local Device Storage</div><p class="leading-relaxed">Only your theme, pinned account, layout, and filter preferences are saved locally in your browser (<code class="font-mono text-[11px]">localStorage</code>).</p></div>
-            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1"><div class="font-bold text-ink dark:text-zinc-100">Supercell Fan Content Notice</div><p class="leading-relaxed">Scores sync from the clan's public Google Sheet. Unofficial fan site — not affiliated with, endorsed, sponsored, or approved by Supercell.</p></div>
+            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1.5"><div class="font-bold text-ink dark:text-zinc-100">Supercell Fan Content Policy</div><p class="leading-relaxed">This content is not affiliated with, endorsed, sponsored, or specifically approved by Supercell and Supercell is not responsible for it. For more information see <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 dark:text-sky-400 underline">Supercell's Fan Content Policy</a>.</p></div>
           </div>
           <div class="px-6 py-3.5 border-t border-line dark:border-zinc-800 flex items-center justify-between text-[11px] text-muted dark:text-zinc-400 shrink-0 bg-white dark:bg-zinc-900">
             <span>By Fcciphee • Nov 30, 2026</span>
@@ -383,7 +383,7 @@
             <div id="drawerMainHeader" class="min-w-0">
               <div>
                 <div class="text-[15px] font-extrabold tracking-tight text-ink dark:text-zinc-100 leading-tight truncate">Meteors Pass</div>
-                <button type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL</button>
+                <button id="drawerHeaderClanTag" type="button" onclick="copyText('#88Q2PUGL')" class="text-[11px] font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white leading-tight mt-0.5 block">#88Q2PUGL</button>
               </div>
             </div>
             <div id="drawerSubHeader" class="hidden flex items-center gap-2 min-w-0">
@@ -398,7 +398,7 @@
           <div class="flex-1 overflow-hidden relative">
             <div id="drawerTrack" class="flex w-[200%] h-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
               <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 py-3.5 space-y-4 text-xs">
-                <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2">
+                <div id="drawerSyncCard" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <span id="drawerStatusIcon" class="w-[18px] h-[18px] flex items-center justify-center shrink-0 text-amber-500"></span>
                     <div class="min-w-0">
@@ -409,7 +409,7 @@
                   <button type="button" onclick="refreshCurrentSheet(true)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 active:scale-95">Sync</button>
                 </div>
 
-                <div class="space-y-1.5">
+                <div id="drawerSearchWrap" class="space-y-1.5">
                   <form onsubmit="submitDrawerClanSearch(event)" class="relative">
                     <input id="drawerClanSearchInput" type="text" placeholder="Search Clan #Tag or link..." autocomplete="off" class="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-transparent focus:border-blue-500 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none" />
                     <button type="submit" aria-label="Search clan" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xl text-zinc-500 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 flex items-center justify-center active:scale-90 transition-transform"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg></button>
@@ -447,7 +447,7 @@
                   </div>
                 </div>
 
-                                <div class="space-y-2">
+                                <div id="drawerMenuSection" class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Menu</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
                     <button id="drawerNavHome" type="button" onclick="switchMainView('home'); closeSideDrawer();" class="w-full p-3.5 flex items-center justify-between text-left font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
@@ -474,10 +474,11 @@
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
                     <button id="drawerStandingsBtn" type="button" onclick="closeSideDrawer(); setTimeout(openStandingsCardModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Standings PNG Card</span><span class="text-zinc-400">›</span></button>
                     <button type="button" onclick="closeSideDrawer(); setTimeout(openRulesModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-bold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Rules &amp; Formulas</span><span class="text-zinc-400">›</span></button>
-                    <button type="button" onclick="closeSideDrawer(); setTimeout(openArchiveModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Season Archive</span><span class="text-zinc-400">›</span></button>
-                    <a href="https://docs.google.com/spreadsheets/d/1wGDqr7uU9iHdJ6wxHOqm9Dud6UtLA1l4SPd8Bfpnvq0/edit" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Open Google Sheet</span><span class="text-zinc-400">↗</span></a>
+                    <button id="drawerArchiveBtn" type="button" onclick="closeSideDrawer(); setTimeout(openArchiveModal, 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Season Archive</span><span class="text-zinc-400">›</span></button>
+                    <a id="drawerSheetLink" href="https://docs.google.com/spreadsheets/d/1wGDqr7uU9iHdJ6wxHOqm9Dud6UtLA1l4SPd8Bfpnvq0/edit" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Open Google Sheet</span><span class="text-zinc-400">↗</span></a>
+                    <a href="https://discord.com/oauth2/authorize?client_id=1582732508900892806&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Add App to Discord</span><span class="text-zinc-400">↗</span></a>
                     <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="w-full p-3.5 flex items-center justify-between font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Join Discord</span><span class="text-zinc-400">↗</span></a>
-                    <button type="button" onclick="closeSideDrawer(); setTimeout(() => openModalEl('privacyModal'), 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Privacy &amp; Info</span><span class="text-zinc-400">›</span></button>
+                    <button type="button" onclick="closeSideDrawer(); setTimeout(() => openModalEl('privacyModal'), 140);" class="w-full p-3.5 flex items-center justify-between text-left font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Privacy &amp; Policy</span><span class="text-zinc-400">›</span></button>
                   </div>
                 </div>
               </div>

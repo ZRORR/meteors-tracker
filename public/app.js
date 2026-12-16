@@ -1,3 +1,57 @@
+function isAuthGateActive() { return !(typeof isCocAccountLocked === 'function' && isCocAccountLocked()); }
+function syncAuthGateUI() {
+  const locked = isAuthGateActive();
+  document.getElementById('headerGuestTitle')?.classList.toggle('hidden', !locked);
+  document.getElementById('headerBrandLink')?.classList.toggle('hidden', locked);
+  document.getElementById('headerTagDesktop')?.classList.toggle('hidden', locked);
+  document.getElementById('headerTagMobile')?.classList.toggle('hidden', locked);
+  document.getElementById('syncStatusBadge')?.classList.toggle('hidden', locked);
+  document.getElementById('footerClanLink')?.classList.toggle('hidden', locked);
+  const hs = document.getElementById('headerSubtitle');
+  if (hs) hs.textContent = locked ? 'Clash of Clans Companion' : 'Monthly Gold Pass Tracker';
+  const fc = document.getElementById('footerClanName');
+  if (fc) fc.textContent = locked ? 'Meteors Pass' : 'mEtEorsClashed5';
+  if (locked) {
+    document.getElementById('trackerControlsRow')?.classList.add('hidden');
+    document.getElementById('overviewSection')?.classList.add('hidden');
+    document.getElementById('leaderboardSection')?.classList.add('hidden');
+    document.getElementById('clanboardSection')?.classList.add('hidden');
+    document.getElementById('homeSection')?.classList.remove('hidden');
+    document.getElementById('homeEmptyFallback')?.classList.add('hidden');
+    const hub = document.getElementById('homeLiveHub');
+    if (hub) {
+      hub.classList.remove('hidden');
+      hub.innerHTML = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-6 sm:p-8 shadow-apple max-w-lg mx-auto mt-6 text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl mx-auto bg-cover bg-center border border-black/5 dark:border-white/10" style="background-image:url('/icon-192.png?v=2')"></div>
+        <div>
+          <h2 class="text-xl font-extrabold tracking-tight text-ink dark:text-zinc-100">Link Your Clash of Clans Account</h2>
+          <p class="mt-1.5 text-xs sm:text-sm text-muted dark:text-zinc-400">Verify with your Player #Tag and in-game API Token to access clan dashboards, profiles, and tools.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2 justify-center pt-1">
+          <button type="button" onclick="openSideDrawer(); toggleDrawerSignupForm(true);" class="px-5 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Link CoC Account</button>
+          <a href="https://discord.com/oauth2/authorize?client_id=1582732508900892806&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-ink dark:text-zinc-100 text-xs font-semibold active:scale-95">Add App to Discord ↗</a>
+        </div>
+        <div class="pt-3 border-t border-line/70 dark:border-zinc-800 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-muted dark:text-zinc-400">
+          <button type="button" onclick="openRulesModal()" class="hover:text-ink dark:hover:text-white font-medium">Rules</button>
+          <span>•</span>
+          <button type="button" onclick="openModalEl('privacyModal')" class="hover:text-ink dark:hover:text-white font-medium">Privacy &amp; Policy</button>
+          <span>•</span>
+          <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white font-medium">Supercell Fan Content Policy</a>
+          <span>•</span>
+          <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white font-medium">Join Discord</a>
+        </div>
+      </div>`;
+    }
+    if (typeof revealSiteFooter === 'function') revealSiteFooter();
+  } else {
+    if (window.clanInfoCache) {
+      if (currentMainView === 'home') renderClanHomeHub(window.clanInfoCache);
+    } else {
+      loadClanHomeInfo();
+    }
+  }
+  if (typeof syncDrawerControls === 'function') syncDrawerControls();
+}
 const UNREAD_SEEN_KEY = 'meteors_unread_seen_v1';
 const NOTIF_SEEN_ACCT_KEY = 'meteors_notif_seen_acct_v1';
 window._trackerPushUpdatedAt = 0;
@@ -995,6 +1049,7 @@ async function loadClanHomeInfo(force = false) {
   setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
+  if (isAuthGateActive()) { syncAuthGateUI(); return; }
   currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
   const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard';
   const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection');
@@ -1018,6 +1073,7 @@ async function switchMainView(view, opts = {}) {
   }
 }
 async function switchTab(tabName, opts = {}) {
+  if (isAuthGateActive()) { syncAuthGateUI(); return; }
   hasResolvedDefaultTab = true;
   currentMainView = 'tracker';
   document.getElementById('homeSection')?.classList.add('hidden');
@@ -1373,7 +1429,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     else switchMainView(route.view === 'clanboard' ? 'clanboard' : 'home', { replaceHistory: true });
   }
 
-  loadClanHomeInfo();
+  if (isAuthGateActive()) { syncAuthGateUI(); }
+  else { loadClanHomeInfo(); }
   loadVerifiedAccounts();
   if (typeof loadNotifHistory === 'function') loadNotifHistory();
   window._overviewPreload = (async () => {
