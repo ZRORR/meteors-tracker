@@ -24,7 +24,7 @@ try {
   }
   messaging.onBackgroundMessage((payload) => {
     const d = payload.data || payload.notification || {};
-    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'mEtEorsClashed5', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: d.tag || 'meteors-alert', data: { url: d.url || '/' } })]);
+    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'mEtEorsClashed5', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: d.tag || 'meteors-alert', data: { url: d.url || '/', gameUrl: d.gameUrl || '' } })]);
   });
 } catch (e) {}
 
@@ -86,6 +86,10 @@ self.addEventListener('notificationclick', (event) => {
   }
   if (d.kind === 'village-json' && event.reply && event.reply.trim()) {
     event.waitUntil(handleSwVillageJson(d, event.reply.trim()));
+    return;
+  }
+  if (d.gameUrl) {
+    event.waitUntil(clients.openWindow(d.gameUrl));
     return;
   }
   const url = d.url || '/';
