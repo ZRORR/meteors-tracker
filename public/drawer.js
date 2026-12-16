@@ -1,7 +1,7 @@
 const NOTIF_PREFS_KEY = 'meteors_notif_prefs_v3';
 const FCM_TOKEN_KEY = 'meteors_fcm_token_v1';
 const VAPID_KEY = 'BOxLJilsnDnwX3StVfbSjvf_HAFTjaquJ2hgOaBuTZ3yOCNDyGAqbx6CUf11EYZR5hhQOH5SaENK3EnUsQ_Dwcw';
-const NOTIF_KEYS = ['pinnedFirst','pinnedRise','pinnedDrop','warSoon','warStarted','raidSoon','raidStarted','cgSoon','cgStarted','finalDay','builderReady'];
+const NOTIF_KEYS = ['pinnedFirst','pinnedRise','pinnedDrop','warSoon','warStarted','warAttacked','raidSoon','raidStarted','cgSoon','cgStarted','rankedStarted','finalDay','builderReady'];
 const COC_VILLAGE_KEY = 'meteors_coc_village_v1';
 const FB_CFG = {
   apiKey: 'AIzaSyCfG5mJsHq-0qgkgKZwfk27rKf3B_g-qqQ',
@@ -48,6 +48,9 @@ function getNotifCountdowns() {
   const cgStart = Date.UTC(y, m, 22, 16, 0, 0), cgEnd = Date.UTC(y, m, 28, 16, 0, 0);
   const cgLive = phMs >= cgStart && phMs < cgEnd;
   const nextCg = phMs < cgStart ? cgStart : Date.UTC(y, m + 1, 22, 16, 0, 0);
+  const monBaseDay = day - ((wd + 6) % 7), thisMon13 = Date.UTC(y, m, monBaseDay, 13, 0, 0), thisTue01 = thisMon13 + 12 * 3600000, prevTue01 = thisMon13 - 6 * 86400000 + 12 * 3600000, nextMon13 = thisMon13 + 7 * 86400000;
+  const rankedLive = (phMs < thisMon13 && phMs >= prevTue01) || (phMs >= thisTue01 && phMs < nextMon13);
+  const rankedTarget = phMs < thisMon13 ? thisMon13 : (phMs < thisTue01 ? thisTue01 : nextMon13);
   const finalAt = Date.UTC(y, m + 1, 0, 8, 0, 0), monthEnd = Date.UTC(y, m + 1, 1, 0, 0, 0);
   const isFinal = phMs >= finalAt && phMs < monthEnd;
   const o = 8 * 3600000, wb = window.clanInfoCache?.warBoard || {}, nowMs = Date.now();
@@ -60,6 +63,7 @@ function getNotifCountdowns() {
     raidStarted: { ms: (raidLive ? raidEnd : nextFri) - phMs, live: raidLive, at: (raidLive ? raidEnd : nextFri) - o, label: raidLive ? 'Raid ends' : 'Next Raid starts' },
     cgSoon: { ms: nextCgSoon - phMs, live: false, at: nextCgSoon - o, label: 'Clan Games starts' },
     cgStarted: { ms: (cgLive ? cgEnd : nextCg) - phMs, live: cgLive, at: (cgLive ? cgEnd : nextCg) - o, label: cgLive ? 'Clan Games ends' : 'Next Clan Games starts' },
+    rankedStarted: { ms: rankedTarget - phMs, live: rankedLive, at: rankedTarget - o, label: rankedLive ? 'Ranked week ends' : 'Ranked week starts' },
     finalDay: { ms: (isFinal ? monthEnd : finalAt) - phMs, live: isFinal, at: (isFinal ? monthEnd : finalAt) - o, label: isFinal ? 'Season ends' : 'Final day starts' },
     builderReady: (() => { const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null; const vd = cur?.tag ? getVillageStore()[cur.tag.toUpperCase()] : null; const st = getVillageSummaryStatus(vd, nowMs); if (!st) return null; const pool = st.active.filter(t => t.cat === 'Builder' || t.cat === 'Lab' || t.cat === 'Pet House'); const lowest = [...(pool.length ? pool : st.active)].sort((a, b) => a.endMs - b.endMs)[0] || null; const tagMap = { 'Builder': 'Bld ', 'Lab': 'Lab ', 'Pet House': 'Pet ', 'Builder Base': 'BB ', 'Star Lab': 'Star Lab ', 'Helper': 'Helper ' }; const prefix = lowest ? (tagMap[lowest.cat] || '') : ''; const ms = lowest ? Math.max(0, lowest.endMs - nowMs) : 0; const nx = lowest ? lowest.endMs : (nowMs + 60000); return { ms, prefix, live: st.anyFree, text: lowest ? (prefix + fmtCdAt(ms, 1)) : 'Free', at: nx, label: lowest ? `Next (${lowest.label})` : 'All builders & upgrades free' }; })()
   };
@@ -911,7 +915,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     const donVal = Number(pd?.donations ?? m?.don ?? 0), recVal = Number(pd?.donationsReceived ?? m?.rec ?? 0);
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';
-    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '';
+    const prog = calcPlayerProgress(pd), trophies = pd?.trophies ?? m?.trophies ?? 0, league = pd?.leagueTier?.name || pd?.league?.name || '', leagueIcon = pd?.leagueTier?.iconUrls?.small || pd?.league?.iconUrls?.small || m?.leagueIcon || '';
     const vData = getVillageStore()[curTag] || null, nowMs = Date.now(), vSum = getVillageSummaryStatus(vData, nowMs);
     const ordCat = ['Builder', 'Lab', 'Pet House', 'Builder Base', 'Star Lab', 'Helper'];
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
@@ -982,7 +986,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         <div class="grid grid-cols-2 gap-2 text-left tabular-nums">
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">TH • War Stars</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100 mt-0.5">${th ? `TH${th}` : '—'} <span class="text-amber-600 dark:text-amber-400">${pd?.warStars !== undefined ? `• ${pd.warStars}★` : ''}</span></div></div>
           <button type="button" onclick="openGiveawayFromAccount('${escapeHtml(curTag)}')" class="text-left rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/80 px-3 py-2.5 active:scale-[0.98]"><div class="flex items-center justify-between text-[10px] font-medium text-muted dark:text-zinc-400"><span>Giveaway Rank</span><span>›</span></div><div class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">${rankStr}${row ? ` <span class="text-ink dark:text-zinc-100">• ${Number(row.totalPts || 0).toFixed(1)}</span>` : ''}</div></button>
-          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Trophies</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${trophies.toLocaleString()}${pd?.bestTrophies ? ` <span class="text-[10px] text-zinc-400">(Best ${pd.bestTrophies.toLocaleString()})</span>` : ''}</div>${league ? `<div class="text-[10px] text-zinc-400 truncate">${escapeHtml(league)}</div>` : ''}</div>
+          <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Trophies</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${trophies.toLocaleString()}${pd?.bestTrophies ? ` <span class="text-[10px] text-zinc-400">(Best ${pd.bestTrophies.toLocaleString()})</span>` : ''}</div>${(league || leagueIcon) ? `<div class="flex items-center gap-1 mt-0.5 text-[10px] text-zinc-400 truncate">${leagueIcon ? `<img src="${escapeHtml(leagueIcon)}" alt="" class="w-3.5 h-3.5 shrink-0 object-contain" />` : ''}<span class="truncate">${escapeHtml(league)}</span></div>` : ''}</div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Donated / Received</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${(m || pd) ? `${donVal.toLocaleString()} <span class="text-zinc-400">/</span> ${recVal.toLocaleString()}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Attack / Def Wins</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${pd ? `${pd.attackWins ?? 0} <span class="text-zinc-400">/</span> ${pd.defenseWins ?? 0}` : '—'}</div></div>
           <div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2.5"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">War / Raid Hits</div><div class="font-mono text-xs font-bold text-ink dark:text-zinc-100 mt-0.5">${wb ? `${wbHits}/${wbLim}` : '—'} <span class="text-zinc-400">•</span> ${rb ? `${rb.attacks ?? 0}/${rb.limit ?? 6}` : '—'}</div></div>
