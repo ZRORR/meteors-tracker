@@ -362,6 +362,8 @@ function syncDrawerControls() {
     el.classList.toggle('text-blue-600', on); el.classList.toggle('dark:text-white', on);
     el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
+  const isExtClan = typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL';
+  if (nb) nb.classList.toggle('hidden', isExtClan);
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
   const _ht = nh?.querySelector('span > span');
   if (_ht) { const _vc = typeof window.viewedClanTag === 'string' && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanName; _ht.textContent = _vc ? `Home / ${window.viewedClanName}` : 'Home'; _ht.classList.add('truncate'); nh.querySelector('span')?.classList.add('min-w-0'); }
@@ -911,7 +913,9 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
     const ri = m?.role ? rMap[m.role] : null;
     const warInBadge = pd?.warPreference ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${pd.warPreference === 'in' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-500 dark:text-zinc-400'}">War ${pd.warPreference === 'in' ? 'In' : 'Out'}</span>` : '';
-    const roleBadges = (ml.length ? (m ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`) : '') + warInBadge;
+    const extClanBtn = (!m && pd?.clan?.tag) ? `<button type="button" onclick="closeSideDrawer(); viewClanInHome('${escapeHtml(pd.clan.tag)}')" class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${pd.role === 'leader' ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300' : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'} active:scale-95">${escapeHtml(pd.clan.name || pd.clan.tag)}${pd.role === 'leader' ? ' • Owned' : ''} ›</button>` : '';
+    const ownBadge = (m && pd?.role === 'leader') ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300">Owner</span>' : '';
+    const roleBadges = (ml.length ? (m ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ri[1]}">${ri[0]}</span>` : '') + ownBadge : (extClanBtn || `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`)) : '') + warInBadge;
     const donVal = Number(pd?.donations ?? m?.don ?? 0), recVal = Number(pd?.donationsReceived ?? m?.rec ?? 0);
     const wbHits = wb ? (Array.isArray(wb.attacks) ? wb.attacks.length : Number(wb.attacks || 0)) : 0;
     const cocUrl = typeof getClashPlayerProfileUrl === 'function' ? getClashPlayerProfileUrl(cur.tag) : '';

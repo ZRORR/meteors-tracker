@@ -1007,7 +1007,7 @@ async function switchMainView(view, opts = {}) {
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
     if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: currentMainView, replace: Boolean(opts.replaceHistory) });
     if (isHome) { if (window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag]) renderClanHomeHub(window.viewedClanCache[window.viewedClanTag]); else if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); if (wasHomeHidden) replaySectionAnimation(homeEl); }
-    if (isBoard) { markViewSeen('clanboard'); if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
+    if (isBoard) { window.viewedClanTag = '#88Q2PUGL'; window.viewedClanName = ''; markViewSeen('clanboard'); if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
