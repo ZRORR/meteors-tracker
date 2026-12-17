@@ -41,13 +41,14 @@ function renderGuestHomeHub(animateBody = false) {
 }
 function syncAuthGateUI() {
   const locked = isAuthGateActive();
-  document.getElementById('headerTagDesktop')?.classList.toggle('hidden', locked);
-  document.getElementById('headerTagMobile')?.classList.toggle('hidden', locked);
-  document.getElementById('syncStatusBadge')?.classList.toggle('hidden', locked);
+  const td = document.getElementById('headerTagDesktop'), sb = document.getElementById('syncStatusBadge');
+  if (td) { td.classList.add('hidden'); td.classList.toggle('sm:inline-flex', !locked); }
+  if (sb) { sb.classList.add('hidden'); sb.classList.toggle('sm:inline-flex', !locked); }
+  document.getElementById('headerTagMobile')?.classList.toggle('hidden', locked || currentMainView !== 'tracker');
   document.getElementById('footerClanLink')?.classList.toggle('hidden', locked);
   document.getElementById('footerClanDot')?.classList.toggle('hidden', locked);
   const hs = document.getElementById('headerSubtitle'), fc = document.getElementById('footerClanName');
-  if (hs) hs.textContent = locked ? 'Clash of Clans Companion' : 'Monthly Gold Pass Tracker';
+  if (hs) hs.textContent = (!locked && currentMainView === 'tracker') ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
   if (fc) fc.textContent = locked ? 'Meteors Pass' : 'mEtEorsClashed5';
   if (locked) {
     currentMainView = 'home';
@@ -740,20 +741,21 @@ function setSyncStatus(state, text) {
   const mobileLabel = document.getElementById('mobileSyncText');
   const badge = document.getElementById('syncStatusBadge');
   const dDot = document.getElementById('drawerSyncDot');
+  const vis = isAuthGateActive() ? 'hidden' : 'hidden sm:inline-flex';
 
   label.textContent = text;
   mobileLabel.textContent = text;
 
   if (state === 'live') {
     dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+    badge.className = `${vis} items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300`;
   } else if (state === 'loading') {
     dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300';
+    badge.className = `${vis} items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300`;
     if (typeof setConnectionBanner === 'function') setConnectionBanner(true, hasConnectionError ? 'Reconnecting...' : (text || 'Syncing...'), 'syncing');
   } else {
     dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-    badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-300';
+    badge.className = `${vis} items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-300`;
   }
   if (dDot) dDot.className = dot.className;
 }
@@ -852,6 +854,8 @@ function openPendingUrlPlayer() {
 }
 
 var currentMainView = 'tracker';
+  const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = 'Monthly Gold Pass Tracker';
+  document.getElementById('headerTagMobile')?.classList.remove('hidden');
 window.clanInfoCache = null;
 function fmtIsoCd(isoStr) {
   if (!isoStr) return '';
@@ -1091,6 +1095,8 @@ async function loadClanHomeInfo(force = false) {
 async function switchMainView(view, opts = {}) {
   if (isAuthGateActive() && view !== 'home') { syncAuthGateUI(); return; }
   currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
+  const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = currentMainView === 'tracker' ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
+  document.getElementById('headerTagMobile')?.classList.toggle('hidden', currentMainView !== 'tracker');
   const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard';
   const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection');
   const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true, wasBoardHidden = boardEl ? boardEl.classList.contains('hidden') : true;
@@ -1116,6 +1122,8 @@ async function switchTab(tabName, opts = {}) {
   if (isAuthGateActive()) { syncAuthGateUI(); return; }
   hasResolvedDefaultTab = true;
   currentMainView = 'tracker';
+  const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = 'Monthly Gold Pass Tracker';
+  document.getElementById('headerTagMobile')?.classList.remove('hidden');
   document.getElementById('homeSection')?.classList.add('hidden');
   document.getElementById('clanboardSection')?.classList.add('hidden');
   document.getElementById('trackerControlsRow')?.classList.remove('hidden');
