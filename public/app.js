@@ -192,17 +192,6 @@ function syncUnreadIndicators() {
   const trkNew = Boolean(trkSig && s.trkSig && trkSig !== s.trkSig && currentMainView !== 'tracker');
   const setNew = Boolean(notifSig && notifSig !== (s.notifSig || ''));
   const curTag = getActiveWatchTag(), curUnread = curTag ? getUnreadCountForAccount(curTag, isAcctInClan(curTag)) > 0 : setNew;
-  document.getElementById('drawerClanboardUnread')?.classList.toggle('hidden', !cbNew);
-  document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
-  document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
-  document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
-  const otherCnt = tags.filter(t => t !== curTag).reduce((sum, t) => sum + getUnreadCountForAccount(t, false), 0);
-  const ad = document.getElementById('drawerAcctUnreadDot');
-  if (ad) {
-    ad.className = 'min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none inline-flex items-center justify-center shrink-0 tabular-nums';
-    ad.textContent = otherCnt > 99 ? '99+' : String(otherCnt);
-    ad.classList.toggle('hidden', otherCnt <= 0);
-  }
   const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
   const tags = accts.map(a => String(a?.tag || '').toUpperCase()).filter(Boolean);
   if (!tags.length && curTag) tags.push(curTag);
@@ -215,6 +204,17 @@ function syncUnreadIndicators() {
   if (!curTag || isAcctInClan(curTag)) {
     const cS = Number(seenMap._CLAN || 0);
     totalUnread += getAlertsForAccount('', { includeClan: true }).filter(it => it.isClan && it.ts > cS).length;
+  }
+  document.getElementById('drawerClanboardUnread')?.classList.toggle('hidden', !cbNew);
+  document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
+  document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
+  document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
+  const otherCnt = tags.filter(t => t !== curTag).reduce((sum, t) => sum + getUnreadCountForAccount(t, false), 0);
+  const ad = document.getElementById('drawerAcctUnreadDot');
+  if (ad) {
+    ad.className = 'min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none inline-flex items-center justify-center shrink-0 tabular-nums';
+    ad.textContent = otherCnt > 99 ? '99+' : String(otherCnt);
+    ad.classList.toggle('hidden', otherCnt <= 0);
   }
   const md = document.getElementById('menuUnreadDot');
   if (md) {
@@ -766,7 +766,7 @@ function setSyncStatus(state, text) {
   if (dDot) dDot.className = dot.className;
 }
 
-const SVG_SYNC = '<svg class="w-[18px] h-[18px] animate-spin" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>';
+const SVG_SYNC = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path data-shield-loop="1" stroke-linecap="round" stroke-linejoin="round" d="M12 2.8c-2.55 1.75-5.4 2.7-8.25 3v5.45c0 4.95 3.45 9.2 8.25 10.25 4.8-1.05 8.25-5.3 8.25-10.25V5.8c-2.85-.3-5.7-1.25-8.25-3z"/></svg>';
 const SVG_SHIELD = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M12 2.8c-2.55 1.75-5.4 2.7-8.25 3v5.45c0 4.95 3.45 9.2 8.25 10.25 4.8-1.05 8.25-5.3 8.25-10.25V5.8c-2.85-.3-5.7-1.25-8.25-3z"/><path data-draw="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12.4l2 2 4-4.2"/></svg>';
 const SVG_OFFLINE = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-draw="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
 const SVG_UNSLASH = '<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/><path data-unslash="1" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18"/></svg>';
@@ -776,7 +776,16 @@ let curConnKind = '';
 function renderConnSvg(el, kind, animateIt = true) {
   if (!el) return;
   el.innerHTML = kind === 'syncing' ? SVG_SYNC : (kind === 'offline' ? SVG_OFFLINE : (kind === 'online' ? SVG_UNSLASH : (kind === 'warn' ? SVG_WARN : SVG_SHIELD)));
-  if (kind === 'syncing' || !animateIt || !el.animate) return;
+  if (kind === 'syncing') {
+    const lp = el.querySelector('[data-shield-loop]');
+    if (lp && lp.animate) {
+      const len = Math.ceil(lp.getTotalLength?.() || 56);
+      lp.style.strokeDasharray = String(len);
+      lp.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0, offset: 0.65 }, { strokeDashoffset: -len }], { duration: 1050, iterations: Infinity, easing: 'cubic-bezier(0.45,0,0.55,1)' });
+    }
+    return;
+  }
+  if (!animateIt || !el.animate) return;
   if (kind === 'online') {
     const slash = el.querySelector('[data-unslash]');
     if (slash && slash.animate) {
@@ -1167,12 +1176,18 @@ async function onHeaderRefresh() {
   const ico = document.getElementById('refreshIcon');
   if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
     if (ico) ico.classList.add('animate-spin');
-    try { await initClanboardView(true); loadVerifiedAccounts(); showToast('Clanboard refreshed'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    setConnectionBanner(true, 'Refreshing Clanboard...', 'syncing');
+    try { await initClanboardView(true); loadVerifiedAccounts(); setConnectionBanner(false, 'Connected & Live', 'ok'); showToast('Clanboard refreshed'); }
+    catch (e) { setConnectionBanner(true, 'Connection error', 'error'); }
+    finally { if (ico) ico.classList.remove('animate-spin'); }
     return;
   }
   if (currentMainView === 'home') {
     if (ico) ico.classList.add('animate-spin');
-    try { await loadClanHomeInfo(true); loadVerifiedAccounts(); showToast('Refreshed Clan Hub'); } finally { if (ico) ico.classList.remove('animate-spin'); }
+    setConnectionBanner(true, 'Refreshing Clan Hub...', 'syncing');
+    try { await loadClanHomeInfo(true); loadVerifiedAccounts(); setConnectionBanner(false, 'Connected & Live', 'ok'); showToast('Refreshed Clan Hub'); }
+    catch (e) { setConnectionBanner(true, 'Connection error', 'error'); }
+    finally { if (ico) ico.classList.remove('animate-spin'); }
     return;
   }
   return refreshCurrentSheet(true);

@@ -93,7 +93,7 @@
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
           <span id="syncStatusText">Connecting...</span>
         </div>
-        <button id="connStatusPill" type="button" onclick="if(typeof onHeaderRefresh==='function') onHeaderRefresh(); if(this.dataset.msg) showToast(this.dataset.msg)" aria-live="polite" title="Connection status"
+        <button id="connStatusPill" type="button" onclick="if(typeof onHeaderRefresh==='function') onHeaderRefresh()" aria-live="polite" title="Connection status"
           class="inline-flex items-center justify-center w-9 h-9 rounded-xl text-emerald-600 dark:text-emerald-400 [@media(hover:hover)]:hover:bg-zinc-100/80 [@media(hover:hover)]:dark:hover:bg-zinc-800/80 active:scale-[0.94] transition-colors duration-200 shrink-0">
           <span id="connStatusIcon" class="w-[18px] h-[18px] flex items-center justify-center shrink-0"></span>
         </button>
@@ -455,14 +455,14 @@
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
   <script src="/assets/coc-assets.js?v=1"></script>
-  <script src="/drawer.js?v=68"></script>
+  <script src="/drawer.js?v=69"></script>
   <script src="/sheets.js?v=12"></script>
   <script src="/chart.js?v=65"></script>
   <script src="/leaderboard.js?v=8"></script>
   <script src="/playerModal.js?v=12"></script>
   <script src="/standingsCard.js?v=1"></script>
   <script src="/clanboard.js?v=40"></script>
-  <script src="/app.js?v=88"></script>
+  <script src="/app.js?v=89"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
