@@ -1,49 +1,36 @@
-/* --- START OF FILE chart.js --- */
-
 const CHART_MODE_STORAGE_KEY = 'meteors_chart_mode';
 const CHART_POTENTIAL_STORAGE_KEY = 'meteors_chart_potential';
 let chartEstCache = { key: '', map: new Map() };
 function getChartMode() { try { return localStorage.getItem(CHART_MODE_STORAGE_KEY) === 'estimate' ? 'estimate' : 'actual'; } catch (e) { return 'actual'; } }
 function isPotentialEnabled() { try { return localStorage.getItem(CHART_POTENTIAL_STORAGE_KEY) !== 'false'; } catch (e) { return true; } }
+
 function updatePotentialToggleUi(show) {
-  const wrap = document.getElementById('chartPotentialToggleWrap');
-  const btn = document.getElementById('chartPotentialToggleBtn');
-  const knob = document.getElementById('chartPotentialKnob');
+  const wrap = document.getElementById('chartPotentialToggleWrap'), btn = document.getElementById('chartPotentialToggleBtn'), knob = document.getElementById('chartPotentialKnob');
   if (wrap) {
-    wrap.style.gridTemplateColumns = show ? '1fr' : '0fr';
-    wrap.style.opacity = show ? '1' : '0';
-    wrap.style.marginLeft = show ? '6px' : '0px';
-    wrap.style.marginRight = show ? '4px' : '0px';
+    wrap.style.gridTemplateColumns = show ? '1fr' : '0fr'; wrap.style.opacity = show ? '1' : '0';
+    wrap.style.marginLeft = show ? '6px' : '0px'; wrap.style.marginRight = show ? '4px' : '0px';
     wrap.style.pointerEvents = show ? 'auto' : 'none';
   }
   const on = isPotentialEnabled();
   if (btn) {
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
-    btn.className = on
-      ? 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-blue-500 dark:bg-zinc-100 transition-colors duration-200 ease-out active:scale-95 shrink-0'
-      : 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-zinc-300 dark:bg-zinc-700 transition-colors duration-200 ease-out active:scale-95 shrink-0';
+    btn.className = on ? 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-red-600 dark:bg-red-400 transition-colors duration-200 ease-out active:scale-95 shrink-0' : 'relative inline-flex items-center w-8 h-[18px] rounded-full bg-zinc-300 dark:bg-zinc-700 transition-colors duration-200 ease-out active:scale-95 shrink-0';
   }
-  if (knob) {
-    knob.className = on
-      ? 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-900 shadow-xs transition-transform duration-200 ease-out translate-x-[16px]'
-      : 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-200 shadow-xs transition-transform duration-200 ease-out translate-x-[2px]';
-  }
+  if (knob) knob.className = on ? 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-950 shadow-xs transition-transform duration-200 ease-out translate-x-[16px]' : 'inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-200 shadow-xs transition-transform duration-200 ease-out translate-x-[2px]';
   const flag = document.getElementById('chartPotentialFlag');
-  if (flag) {
-    flag.className = on
-      ? 'w-3 h-3 shrink-0 text-blue-600 dark:text-zinc-100 transition-colors duration-200'
-      : 'w-3 h-3 shrink-0 text-zinc-400 dark:text-zinc-500 transition-colors duration-200';
-  }
+  if (flag) flag.className = on ? 'w-3 h-3 shrink-0 text-red-600 dark:text-red-400 transition-colors duration-200' : 'w-3 h-3 shrink-0 text-zinc-400 dark:text-zinc-500 transition-colors duration-200';
 }
+
 function toggleShowPotential() {
   try { localStorage.setItem(CHART_POTENTIAL_STORAGE_KEY, String(!isPotentialEnabled())); } catch (e) {}
   updatePotentialToggleUi(true);
   if (currentTab !== 'Overview') {
     const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
     const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
-    renderActivityChart(src, q, { animate: false, animateScope: true });
+    renderActivityChart(src, q, { animate: true });
   }
 }
+
 function updateChartModeButtons(canEst) {
   const wrap = document.getElementById('chartModeWrap'), a = document.getElementById('chartModeActualBtn'), e = document.getElementById('chartModeEstBtn'), sub = document.getElementById('chartSubtitle');
   if (wrap) wrap.classList.toggle('hidden', !canEst);
@@ -52,51 +39,9 @@ function updateChartModeButtons(canEst) {
   const on = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs transition-colors duration-150 active:scale-95';
   const off = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
   a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
-  if (sub) sub.textContent = mode === 'estimate' ? 'Projected month-end pace (striped = estimated)' : 'Cumulative points across Wars, CG & Raids';
+  if (sub) sub.textContent = mode === 'estimate' ? 'Projected total towers & average curve' : 'Total point towers & clan average curve';
 }
-let chartModeSeq = 0, pendingChartMode = null;
-function _parseRgba(c) {
-  if (!c) return [113, 113, 122, 0.4];
-  if (c.startsWith('#')) { const h = c.slice(1); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1]; }
-  const m = c.match(/[\d.]+/g);
-  return m ? [Number(m[0]), Number(m[1]), Number(m[2]), m[3] !== undefined ? Number(m[3]) : 1] : [113, 113, 122, 0.4];
-}
-function retractAllChartLines(dur = 240, onDone) {
-  const list = activityChartInstance?.data?.datasets;
-  if (!list || !list.length) { if (onDone) onDone(); return; }
-  if (chartRetractRaf) { cancelAnimationFrame(chartRetractRaf); chartRetractRaf = null; }
-  let maxD = dur;
-  list.forEach((ds, idx) => {
-    ds._origRadii = ds._origRadii || [...(ds.pointRadius || [0, 2.5, 2.5, 2.5])];
-    ds._origRgba = ds._origRgba || _parseRgba(ds.borderColor);
-    ds._startP = (ds._retractP !== undefined && ds._retractP !== null) ? ds._retractP : 1;
-    ds._delay = ds.isPotential ? 0 : Math.min(idx * 3, 60);
-    maxD = Math.max(maxD, ds._delay + dur);
-  });
-  const t0 = performance.now();
-  const step = (now) => {
-    if (!activityChartInstance) return;
-    const el = now - t0;
-    list.forEach(ds => {
-      const p = Math.max(0, Math.min(1, (el - ds._delay) / dur)), e = 1 - Math.pow(1 - p, 3), g = ds._origRgba;
-      ds._retractP = ds._startP * (1 - e);
-      ds._potAlpha = Math.max(0, 1 - p * 1.6);
-      ds._youOpacity = Math.max(0, 1 - p * 1.6);
-      const col = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * (1 - 0.85 * e)).toFixed(3)})`;
-      ds.borderColor = col; ds.backgroundColor = col;
-      applyRetractRadii(ds, ds._retractP);
-    });
-    activityChartInstance.update('none');
-    if (el < maxD) chartRetractRaf = requestAnimationFrame(step);
-    else {
-      chartRetractRaf = null;
-      activityChartInstance.data.datasets = [];
-      activityChartInstance.update('none');
-      if (onDone) onDone();
-    }
-  };
-  chartRetractRaf = requestAnimationFrame(step);
-}
+
 function setPotBadgeVisible(show, potInfo, estTot) {
   const pb = document.getElementById('chartPotentialBadge');
   if (!pb) return false;
@@ -104,6 +49,7 @@ function setPotBadgeVisible(show, potInfo, estTot) {
   const chg = show !== pb._targetShown;
   if (chg && pb._badgeAnim) { try { pb._badgeAnim.cancel(); } catch (e) {} pb._badgeAnim = null; pb.style.overflow = ''; }
   if (show) {
+    pb.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:bg-red-400/15 dark:hover:bg-red-400/25 dark:text-red-400 active:scale-95 transition-colors duration-150 cursor-pointer';
     const pt = document.getElementById('chartPotentialBadgeText');
     if (pt && potInfo) pt.textContent = `Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
     if (potInfo) renderPotentialPlan(potInfo, estTot);
@@ -112,8 +58,7 @@ function setPotBadgeVisible(show, potInfo, estTot) {
       pb._targetShown = true; pb.style.overflow = 'hidden';
       const cs = getComputedStyle(pb), w = pb.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
       const anim = pb.animate([{ opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }, { opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      pb._badgeAnim = anim;
-      anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.style.overflow = ''; } };
+      pb._badgeAnim = anim; anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.style.overflow = ''; } };
     }
     return chg;
   }
@@ -122,53 +67,48 @@ function setPotBadgeVisible(show, potInfo, estTot) {
     pb._targetShown = false; pb.style.overflow = 'hidden';
     const cs = getComputedStyle(pb), w = pb.offsetWidth, pl = cs.paddingLeft, pr = cs.paddingRight;
     const anim = pb.animate([{ opacity: 1, transform: 'scale(1) translateX(0)', maxWidth: (w + 8) + 'px', paddingLeft: pl, paddingRight: pr }, { opacity: 0, transform: 'scale(0.86) translateX(-6px)', maxWidth: '0px', paddingLeft: '0px', paddingRight: '0px' }], { duration: 210, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
-    pb._badgeAnim = anim;
-    anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.classList.add('hidden'); pb.style.overflow = ''; anim.cancel(); } };
+    pb._badgeAnim = anim; anim.onfinish = () => { if (pb._badgeAnim === anim) { pb._badgeAnim = null; pb.classList.add('hidden'); pb.style.overflow = ''; anim.cancel(); } };
     return true;
   }
   return false;
 }
+
 function setChartMode(mode) {
   const next = mode === 'estimate' ? 'estimate' : 'actual';
-  if (next === (pendingChartMode || getChartMode())) return;
-  const seq = ++chartModeSeq; pendingChartMode = next;
-  const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
-  const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
-  const commit = () => {
-    if (seq !== chartModeSeq) return;
-    pendingChartMode = null;
-    try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
-    if (currentTab !== 'Overview') renderActivityChart(src, q, { animate: false, animateScope: true, delayEnterForY: true });
-  };
-  if (currentTab === 'Overview') { commit(); return; }
+  if (next === getChartMode()) return;
+  try { localStorage.setItem(CHART_MODE_STORAGE_KEY, next); } catch (e) {}
   if (next === 'actual') {
     setPotBadgeVisible(false);
     if (document.getElementById('chartPotentialToggleWrap')?.style.opacity === '1') updatePotentialToggleUi(false);
   }
-  retractAllChartLines(240, commit);
+  if (currentTab !== 'Overview') {
+    const q = document.getElementById('searchInput')?.value.trim().toLowerCase() || '';
+    const src = document.getElementById('hideAltsToggle')?.checked ? currentRows.filter(p => !p.isAlt) : currentRows;
+    renderActivityChart(src, q, { animate: true });
+  }
 }
+
 function _cgClock() {
   const day = typeof getClanNowParts === 'function' ? getClanNowParts().day : new Date().getDate();
   let hr = new Date().getHours();
   try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
   return { day, hr, cgLive: ((day === 22 && hr >= 16) || day > 22) && !(day > 28 || (day === 28 && hr >= 16)), cgEnded: day > 28 || (day === 28 && hr >= 16) };
 }
+
 function _clanBenchmarks(players, sc) {
   const tw = Math.max(1, sc?.totalRegularWars || 10), ew = Math.max(0, sc?.elapsedRegularWars || 0), rw = Math.max(0, sc?.remainingRegularWars || 0);
   const twk = Math.max(1, sc?.totalRaidWeekends || 4), er = Math.max(0, sc?.elapsedRaidWeekends || 0), rr = Math.max(0, sc?.remainingRaidWeekends || 0);
-  const anyGain = Object.values(currentRaidWeekendDeltas || {}).some(v => v > 0);
-  const elig = players.filter(x => !x.isAlt);
-  const warActive = players.filter(x => x.warPts > 0);
-  const warRates = ew > 0 ? warActive.map(x => Math.min(12, x.warPts / ew)).sort((a, b) => b - a) : [];
+  const anyGain = Object.values(currentRaidWeekendDeltas || {}).some(v => v > 0), elig = players.filter(x => !x.isAlt);
+  const warRates = ew > 0 ? players.filter(x => x.warPts > 0).map(x => Math.min(12, x.warPts / ew)).sort((a, b) => b - a) : [];
   const avgWar = warRates.length ? warRates.reduce((a, b) => a + b, 0) / warRates.length : 7;
   const topWar = warRates.length ? Math.min(12, Math.max(6, warRates.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, warRates.length))) : 9;
   const warPart = elig.length ? Math.min(0.95, Math.max(0.55, elig.filter(x => x.warPts > 0).length / elig.length)) : 0.65;
-  const raidActive = players.filter(x => x.raidPts > 0);
-  const raidRates = er > 0 ? raidActive.map(x => Math.min(40, x.raidPts / er)).sort((a, b) => b - a) : [];
+  const raidRates = er > 0 ? players.filter(x => x.raidPts > 0).map(x => Math.min(40, x.raidPts / er)).sort((a, b) => b - a) : [];
   const avgRaid = raidRates.length ? Math.min(32, Math.max(10, raidRates.reduce((a, b) => a + b, 0) / raidRates.length)) : 16;
   const topRaid = raidRates.length ? Math.min(34, Math.max(16, raidRates.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, raidRates.length))) : 22;
   return { tw, ew, rw, twk, er, rr, anyGain, avgWar, topWar, warPart, avgRaid, topRaid };
 }
+
 function getEstimateMap(players) {
   const wk = Object.keys(currentRaidWeekendDeltas || {}).length;
   const key = `${currentTab}|${players.length}|${wk}|${players.reduce((a, b) => a + b.totalPts, 0).toFixed(2)}`;
@@ -193,14 +133,14 @@ function getEstimateMap(players) {
   });
   chartEstCache = { key, map }; return map;
 }
+
 function getPinnedPotential(p, players, estMap) {
   if (!p) return null;
   const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
   if (sc?.status === 'past') return null;
   const b = _clanBenchmarks(players, sc), est = estMap.get(`${p.tag}|${p.name}`) || [0, Math.round(p.warPts || 0), 0, p.totalPts || 0];
   const warA = Math.round(p.warPts || 0), cgA = Number((p.cgPts || 0).toFixed(2)), raidA = Number((p.raidPts || 0).toFixed(2));
-  const curW = b.ew > 0 ? Math.min(12, warA / b.ew) : 0;
-  const starEff = (p.warStars > 0) ? Math.min(2, Math.max(1, warA / p.warStars)) : 1.75;
+  const curW = b.ew > 0 ? Math.min(12, warA / b.ew) : 0, starEff = (p.warStars > 0) ? Math.min(2, Math.max(1, warA / p.warStars)) : 1.75;
   const ceilingW = Math.min(12, Math.max(b.topWar, curW, Math.round(6 * starEff)));
   const tgtW = warA > 0 ? Math.min(12, Math.max(Math.ceil(curW), Math.round(curW + Math.max(0, ceilingW - curW) * 0.65))) : Math.min(10, Math.max(6, Math.round(b.avgWar)));
   const wTot = b.rw > 0 ? Math.min(Math.max(warA, b.tw * 12), Math.max(est[1], warA + tgtW * b.rw)) : Math.max(est[1], warA);
@@ -216,184 +156,86 @@ function getPinnedPotential(p, players, estMap) {
   const better = players.filter(x => !x.isAlt && !isSamePlayer(x, p) && (estMap.get(`${x.tag}|${x.name}`)?.[3] || 0) > allTot).length;
   return { points: [0, wTot, wcTot, allTot], rank: p.isAlt ? 0 : better + 1, plan: { warA, wTot, tgtW, remWars: b.rw, cgA, cgTot, raidA, rTot, remWknds: effRr, goldPerWknd: effRr > 0 && rTot > raidA ? Math.round(((rTot - raidA) / effRr) * 1250) : 0 } };
 }
-const pinnedYouPlugin = {
-  id: 'pinnedYouLabel',
+
+function _hashKey(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function _getTowerPositions(players) {
+  const arr = players.map(p => { const key = `${p.tag}|${p.name}`; return { key, h: _hashKey(key) }; }).sort((a, b) => a.h - b.h || a.key.localeCompare(b.key));
+  const n = Math.max(1, arr.length), map = new Map();
+  arr.forEach((item, idx) => { map.set(item.key, Number((6 + ((idx + ((item.h % 440) / 1000) + 0.28) / n) * 88).toFixed(2))); });
+  return map;
+}
+
+const towerAndFlagPlugin = {
+  id: 'towerAndFlag',
+  beforeDatasetsDraw(chart) {
+    const ca = chart.chartArea, yScale = chart.scales?.y;
+    if (!ca || !yScale) return;
+    const yZero = Math.min(ca.bottom, yScale.getPixelForValue(0)), ctx = chart.ctx, dark = isDarkMode();
+    const tIdx = chart.data.datasets.findIndex(d => d.isTowers);
+    if (tIdx !== -1) {
+      const ds = chart.data.datasets[tIdx], meta = chart.getDatasetMeta(tIdx), isEst = Boolean(ds.isEst);
+      (meta?.data || []).forEach((pt, i) => {
+        if (!pt || !ds.data[i] || isNaN(pt.x) || isNaN(pt.y)) return;
+        ctx.save();
+        ctx.strokeStyle = Array.isArray(ds.borderColor) ? ds.borderColor[i] : ds.borderColor;
+        ctx.lineWidth = Array.isArray(ds.towerWidth) ? ds.towerWidth[i] : 1.1;
+        if (isEst) ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pt.x, yZero); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+        ctx.restore();
+      });
+    }
+    const pIdx = chart.data.datasets.findIndex(d => d.isPotential);
+    if (pIdx !== -1) {
+      const potPt = chart.getDatasetMeta(pIdx)?.data?.[0], raw = chart.data.datasets[pIdx].data?.[0];
+      if (potPt && raw && !isNaN(potPt.x) && !isNaN(potPt.y)) {
+        const red = dark ? '#F87171' : '#DC2626', softRed = dark ? 'rgba(248, 113, 113, 0.28)' : 'rgba(220, 38, 38, 0.22)';
+        const baseY = typeof raw.fromY === 'number' ? Math.min(yZero, yScale.getPixelForValue(raw.fromY)) : yZero;
+        ctx.save();
+        ctx.strokeStyle = softRed; ctx.lineWidth = 1.25; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(ca.left, potPt.y); ctx.lineTo(ca.right, potPt.y); ctx.stroke();
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = red; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(potPt.x, baseY); ctx.lineTo(potPt.x, potPt.y); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  },
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
-    const drawPill = (idx, text, bg, fg, dy = 0, alpha = 1) => {
-      if (idx === -1 || alpha <= 0.02) return null;
-      const ds = chart.data.datasets[idx];
-      if (ds._retractP !== undefined && ds._retractP !== null && ds._retractP < 0.92) return null;
-      const pt = chart.getDatasetMeta(idx)?.data?.[ds.data.length - 1];
-      if (!pt || isNaN(pt.x) || isNaN(pt.y)) return null;
-      const ctx = chart.ctx;
-      ctx.save(); ctx.globalAlpha = alpha; ctx.font = '700 10.5px Inter, sans-serif';
-      const pw = ctx.measureText(text).width + 11, ph = 17;
-      const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6));
-      const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
-      ctx.fillStyle = bg; ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
-      ctx.fill(); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, px + pw / 2, py + ph / 2 + 0.5); ctx.restore();
-      return py;
-    };
-    const dark = isDarkMode();
-    const youIdx = chart.data.datasets.findIndex(ds => !ds.isExiting && ((ds.isPinned && ds.showYouBadge) || (ds._youOpacity > 0.02)));
-    const potIdx = chart.data.datasets.findIndex(ds => ds.isPotential);
-    const youAlpha = youIdx !== -1 ? (chart.data.datasets[youIdx]._youOpacity ?? 1) : 1;
-    const youY = drawPill(youIdx, 'You!', dark ? '#38BDF8' : '#2563EB', dark ? '#09090B' : '#FFFFFF', 0, youAlpha);
-    if (potIdx !== -1) {
-      const ds = chart.data.datasets[potIdx];
-      const potAlpha = ds.isExiting
-        ? (ds._potAlpha ?? 0)
-        : (ds.isEntering ? Math.max(0, Math.min(1, ((ds._retractP ?? 1) - 0.72) / 0.28)) : 1);
-      if (potAlpha > 0.02) {
-        const pt = chart.getDatasetMeta(potIdx)?.data?.[ds.data.length - 1];
+    const ctx = chart.ctx, dark = isDarkMode(), tIdx = chart.data.datasets.findIndex(d => d.isTowers);
+    if (tIdx !== -1) {
+      const ds = chart.data.datasets[tIdx], youIdx = ds.data.findIndex(d => d.showYouBadge);
+      if (youIdx !== -1) {
+        const pt = chart.getDatasetMeta(tIdx)?.data?.[youIdx];
         if (pt && !isNaN(pt.x) && !isNaN(pt.y)) {
-          const dy = (youY !== null && Math.abs((pt.y - 8.5) - youY) < 19) ? -19 : 0;
-          const pw = 22, ph = 17;
-          const px = Math.max(ca.left + 4, Math.min(ca.right - pw - 4, pt.x - pw - 6));
-          const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2 + dy));
-          const cx = px + pw / 2, cy = py + ph / 2, ctx = chart.ctx;
-          ctx.save();
-          ctx.globalAlpha = potAlpha;
-          ctx.fillStyle = dark ? '#10B981' : '#059669';
-          ctx.beginPath();
+          ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
+          const pw = ctx.measureText('You!').width + 11, ph = 17;
+          const px = pt.x > ca.left + pw + 14 ? pt.x - pw - 8 : Math.min(ca.right - pw - 4, pt.x + 8);
+          const py = Math.max(ca.top + 3, Math.min(ca.bottom - ph - 3, pt.y - ph / 2));
+          ctx.fillStyle = dark ? '#38BDF8' : '#2563EB'; ctx.beginPath();
           if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 6); else ctx.rect(px, py, pw, ph);
-          ctx.fill();
-          ctx.strokeStyle = '#FFFFFF'; ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(cx - 3.5, cy + 4.5); ctx.lineTo(cx - 3.5, cy - 4.5); ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(cx - 3.5, cy - 4.5);
-          ctx.lineTo(cx + 4.2, cy - 3.2);
-          ctx.lineTo(cx + 2.4, cy - 1.2);
-          ctx.lineTo(cx + 4.2, cy + 0.8);
-          ctx.lineTo(cx - 3.5, cy + 0.8);
-          ctx.closePath(); ctx.fill();
-          ctx.restore();
+          ctx.fill(); ctx.fillStyle = dark ? '#09090B' : '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('You!', px + pw / 2, py + ph / 2 + 0.5); ctx.restore();
         }
+      }
+    }
+    const pIdx = chart.data.datasets.findIndex(d => d.isPotential);
+    if (pIdx !== -1) {
+      const potPt = chart.getDatasetMeta(pIdx)?.data?.[0];
+      if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
+        const red = dark ? '#F87171' : '#DC2626', px = potPt.x, py = Math.max(ca.top + 11, potPt.y), dir = px > ca.right - 22 ? -1 : 1;
+        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, py - 10); ctx.lineTo(px + dir * 12, py - 7.5); ctx.lineTo(px + dir * 9.5, py - 4.5); ctx.lineTo(px + dir * 12, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
+        ctx.restore();
       }
     }
   }
 };
-let chartRenderRaf = null;
-let chartScopeCleanupTimer = null;
-let chartEnterRaf = null;
-let chartRetractRaf = null;
-let chartScopeRaf = null;
-
-const fluidGridPlugin = {
-  id: 'fluidGrid',
-  beforeDatasetsDraw(chart) {
-    const a = chart._yAnim, ys = chart.scales?.y, ca = chart.chartArea;
-    if (!a || !ys || !ca) return;
-    const n = Math.min(a.fromTicks.length, a.toTicks.length);
-    const out = a.fromTicks.length > a.toTicks.length;
-    const extras = out ? a.fromTicks.slice(n) : a.toTicks.slice(n);
-    if (!extras.length) return;
-    const sp = out ? Math.max(0, 1 - Math.min(1, a.p / 0.72)) : Math.min(1, a.p / 0.85);
-    if (sp <= 0.01) return;
-    const ctx = chart.ctx, base = out ? a.fromMax : a.toMax;
-    const col = a.dark ? `rgba(63,63,70,${(0.55*sp).toFixed(3)})` : `rgba(228,228,231,${(0.7*sp).toFixed(3)})`;
-    const lbl = a.dark ? `rgba(161,161,170,${sp.toFixed(3)})` : `rgba(113,113,122,${sp.toFixed(3)})`;
-    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = lbl; ctx.lineWidth = 1;
-    ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    extras.forEach(val => {
-      const py = ys.getPixelForValue(val * (ys.max / Math.max(1, base)));
-      if (py < ca.top - 2 || py > ca.bottom + 2) return;
-      ctx.beginPath(); ctx.moveTo(ca.left, py); ctx.lineTo(ca.left + (ca.right - ca.left) * sp, py); ctx.stroke();
-      ctx.fillText(String(Math.round(val)), ca.left - 8, py);
-    });
-    ctx.restore();
-  }
-};
-function calcNiceY(rawMax) {
-  const m = Math.max(5, rawMax), rough = m / 6, pow = Math.pow(10, Math.floor(Math.log10(rough))), f = rough / pow;
-  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * pow;
-  const max = Math.ceil(m / step) * step, ticks = [];
-  for (let v = 0; v <= max + step * 0.001; v += step) ticks.push(Math.round(v * 100) / 100);
-  return { max, ticks };
-}
-const segmentRetractPlugin = {
-  id: 'segmentRetract',
-  beforeDatasetDraw(chart, args) {
-    const ds = args.meta?._dataset || chart.data.datasets[args.index];
-    if (!ds || ds._retractP === undefined || ds._retractP === null || ds._retractP >= 0.999) return;
-    const xScale = chart.scales.x;
-    const ca = chart.chartArea;
-    if (!xScale || !ca) return;
-    const ctx = chart.ctx;
-    ctx.save();
-    ds._didClip = true;
-    ctx.beginPath();
-    if (ds._retractP <= 0.001) {
-      ctx.rect(0, 0, 0, 0);
-    } else {
-      const x0 = xScale.getPixelForValue(0);
-      const x3 = xScale.getPixelForValue(chart.data.labels.length - 1);
-      const startEdge = x0 - 14;
-      const clipX = ds._retractP > 0.94
-        ? x3 + 14
-        : x0 + (x3 - x0) * Math.max(0, Math.min(1, ds._retractP / 0.94));
-      ctx.rect(startEdge, ca.top - 14, Math.max(0, clipX - startEdge), (ca.bottom - ca.top) + 28);
-    }
-    ctx.clip();
-  },
-  afterDatasetDraw(chart, args) {
-    const ds = args.meta?._dataset || chart.data.datasets[args.index];
-    if (ds && ds._didClip) {
-      ds._didClip = false;
-      chart.ctx.restore();
-    }
-  }
-};
-
-function applyRetractRadii(ds, p) {
-  const orig = ds._origRadii;
-  if (!orig) return;
-  const lineP = Math.max(0, Math.min(1, p / 0.94));
-  const segCount = Math.max(1, orig.length - 1);
-  const progIdx = lineP * segCount;
-  ds.pointRadius = orig.map((r, i) => {
-    if (!r) return 0;
-    if (i === 0) return p > 0.02 ? r : 0;
-    if (i === orig.length - 1) {
-      if (p <= 0.94) return 0;
-      const t = Math.min(1, (p - 0.94) / 0.06);
-      return Number((r * t).toFixed(2));
-    }
-    if (progIdx <= i) return 0;
-    if (progIdx >= i + 0.14) return r;
-    const t = (progIdx - i) / 0.14;
-    return Number((r * t).toFixed(2));
-  });
-}
-
-function getCtxDs(ctx) {
-  return ctx.dataset || ctx.chart?.data?.datasets?.[ctx.datasetIndex];
-}
-
-function dsYDelay(ctx) {
-  if (ctx.mode === 'none') return 0;
-  return getCtxDs(ctx)?._animDelay ?? 0;
-}
-
-function dsYDuration(ctx) {
-  if (ctx.mode === 'none') return 0;
-  return getCtxDs(ctx)?._animDuration ?? 420;
-}
-
-function dsFadeDelay(ctx) {
-  if (ctx.mode === 'none') return 0;
-  const ds = getCtxDs(ctx);
-  return ds?._fadeDelay ?? ds?._animDelay ?? 0;
-}
-
-function dsFadeDuration(ctx) {
-  if (ctx.mode === 'none') return 0;
-  const ds = getCtxDs(ctx);
-  return ds?._fadeDuration ?? ds?._animDuration ?? 420;
-}
 
 let isPotentialPlanOpen = false;
 function setPotentialPlanOpen(o) {
@@ -403,633 +245,34 @@ function setPotentialPlanOpen(o) {
   document.getElementById('chartPotentialBadge')?.setAttribute('aria-expanded', isPotentialPlanOpen ? 'true' : 'false');
 }
 function togglePotentialPlan() { setPotentialPlanOpen(!isPotentialPlanOpen); }
+
 function renderPotentialPlan(potInfo, estTot) {
   const g = document.getElementById('chartPotentialPlanGrid'), pl = potInfo?.plan;
   if (!g || !pl) return;
-  document.getElementById('chartPotentialPlanTitle').textContent = `Target for Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`;
+  const box = document.getElementById('chartPotentialPlan')?.querySelector('.rounded-xl');
+  if (box) box.className = 'mt-3 rounded-xl bg-red-500/10 border border-red-500/20 dark:bg-red-400/10 dark:border-red-400/20 p-2.5 sm:p-3 space-y-2';
+  const ttl = document.getElementById('chartPotentialPlanTitle'), sub = document.getElementById('chartPotentialPlanSub');
+  if (ttl) { ttl.className = 'text-[11px] font-bold text-red-700 dark:text-red-400'; ttl.textContent = `Target for Potential #${potInfo.rank} (${potInfo.points[3].toFixed(2)} pts)`; }
   const diff = Number((potInfo.points[3] - estTot).toFixed(2));
-  document.getElementById('chartPotentialPlanSub').textContent = diff > 0 ? `+${diff.toFixed(2)} vs Est.` : '';
-  const items = [
-    ['Regular Wars', `${pl.wTot} pts`, pl.remWars > 0 && pl.wTot > pl.warA ? `+${pl.wTot - pl.warA} (~${pl.tgtW}/war)` : 'Current pace'],
-    ['Clan Games', `${Number(pl.cgTot.toFixed(2))} pts`, pl.cgTot > pl.cgA ? `${Math.round(pl.cgTot * 100).toLocaleString()} CG` : 'Done'],
-    ['Capital Raids', `${pl.rTot.toFixed(2)} pts`, pl.remWknds > 0 && pl.goldPerWknd > 0 ? `~${pl.goldPerWknd.toLocaleString()}/wknd` : 'Current pace']
-  ];
-  g.innerHTML = items.map(([k, v, u]) => `<div class="rounded-lg bg-white/80 dark:bg-zinc-900/75 px-2 py-1.5"><div class="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">${k}</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${v}</div><div class="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate">${u}</div></div>`).join('');
+  if (sub) { sub.className = 'text-[10px] font-mono text-red-600/80 dark:text-red-400/80'; sub.textContent = diff > 0 ? `+${diff.toFixed(2)} vs Est.` : ''; }
+  const items = [['Regular Wars', `${pl.wTot} pts`, pl.remWars > 0 && pl.wTot > pl.warA ? `+${pl.wTot - pl.warA} (~${pl.tgtW}/war)` : 'Current pace'], ['Clan Games', `${Number(pl.cgTot.toFixed(2))} pts`, pl.cgTot > pl.cgA ? `${Math.round(pl.cgTot * 100).toLocaleString()} CG` : 'Done'], ['Capital Raids', `${pl.rTot.toFixed(2)} pts`, pl.remWknds > 0 && pl.goldPerWknd > 0 ? `~${pl.goldPerWknd.toLocaleString()}/wknd` : 'Current pace']];
+  g.innerHTML = items.map(([k, v, u]) => `<div class="rounded-lg bg-white/80 dark:bg-zinc-900/75 px-2 py-1.5"><div class="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">${k}</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${v}</div><div class="text-[10px] font-mono text-red-600 dark:text-red-400 truncate">${u}</div></div>`).join('');
 }
+
 function updateChartTheme() {
   if (!activityChartInstance) return;
-  const dark = isDarkMode();
-  const matchPalette = getChartMatchPalette(dark);
-
+  const dark = isDarkMode(), matchPalette = getChartMatchPalette(dark);
   activityChartInstance.data.datasets.forEach(ds => {
-    let color;
-    if (ds.isMatch) {
-      color = matchPalette[(ds.matchIndex || 0) % matchPalette.length];
-    } else if (ds.isPotential) {
-      color = dark ? '#10B981' : '#059669';
-    } else if (ds.isPinned) {
-      color = dark ? '#38BDF8' : '#2563EB';
-    } else if (ds.isLeader) {
-      color = dark ? '#F59E0B' : '#D97706';
-    } else if (ds.isAvg) {
-      color = dark ? '#84CC16' : '#65A30D';
-    } else {
-      color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
-    }
-    ds.borderColor = color;
-    ds.backgroundColor = color;
+    if (ds.isTowers) {
+      const cols = ds.data.map(pt => pt.isMatch ? matchPalette[(pt.matchIndex || 0) % matchPalette.length] : (pt.isPinned ? (dark ? '#38BDF8' : '#2563EB') : (pt.isLeader ? (dark ? '#F59E0B' : '#D97706') : (dark ? 'rgba(161, 161, 170, 0.34)' : 'rgba(113, 113, 122, 0.38)'))));
+      ds.borderColor = cols; ds.backgroundColor = cols; ds.pointBackgroundColor = cols; ds.pointBorderColor = cols;
+    } else if (ds.isPotential) { const red = dark ? '#F87171' : '#DC2626'; ds.borderColor = red; ds.backgroundColor = red; ds.pointBackgroundColor = red; }
+    else if (ds.isAvg) { const lime = dark ? '#84CC16' : '#65A30D'; ds.borderColor = lime; ds.backgroundColor = lime; }
   });
-
   const opts = activityChartInstance.options;
   opts.plugins.tooltip.backgroundColor = dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)';
-  opts.plugins.tooltip.borderColor = dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent';
-  opts.plugins.tooltip.borderWidth = dark ? 1 : 0;
-  opts.scales.x.ticks.color = dark ? '#A1A1AA' : '#71717A';
-  opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
+  opts.plugins.tooltip.borderColor = dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent'; opts.plugins.tooltip.borderWidth = dark ? 1 : 0;
+  opts.scales.x.ticks.color = dark ? '#A1A1AA' : '#71717A'; opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)';
-
   activityChartInstance.update('none');
 }
-
-function renderActivityChart(players, searchQuery, options = {}) {
-  const chartCard = document.getElementById('activityChartCard');
-  const canvas = document.getElementById('activityLineChart');
-  const badge = document.getElementById('chartHighlightBadge');
-  const avgLabelEl = document.getElementById('chartAvgLabel');
-  if (!chartCard || !canvas || typeof Chart === 'undefined') return;
-
-  if (chartRenderRaf) {
-    cancelAnimationFrame(chartRenderRaf);
-    chartRenderRaf = null;
-  }
-  if (chartEnterRaf) {
-    cancelAnimationFrame(chartEnterRaf);
-    chartEnterRaf = null;
-  }
-  if (chartRetractRaf) {
-    cancelAnimationFrame(chartRetractRaf);
-    chartRetractRaf = null;
-  }
-  if (chartScopeRaf) {
-    cancelAnimationFrame(chartScopeRaf);
-    chartScopeRaf = null;
-  }
-  if (chartScopeCleanupTimer) {
-    clearTimeout(chartScopeCleanupTimer);
-    chartScopeCleanupTimer = null;
-  }
-
-  if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
-  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
-  const canEst = Boolean(sc?.status !== 'past' && players.some(p => p.totalPts > 0));
-  updateChartModeButtons(canEst);
-  const mode = options.previewMode || getChartMode();
-  const isEst = canEst && mode === 'estimate', estMap = isEst ? getEstimateMap(players) : null;
-  const activePlayers = isEst ? players.filter(p => (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) > 0) : players.filter(p => p.totalPts > 0);
-  if (activePlayers.length === 0) {
-    chartCard.classList.add('hidden');
-    if (activityChartInstance) {
-      activityChartInstance.destroy();
-      activityChartInstance = null;
-    }
-    return;
-  }
-
-  chartCard.classList.remove('hidden');
-  if (canvas.parentElement) canvas.parentElement.style.height = '';
-  const ctx = canvas.getContext('2d');
-  const dark = isDarkMode();
-  const hasSearch = searchQuery.length > 0;
-  const getScore = p => isEst ? (estMap.get(`${p.tag}|${p.name}`)?.[3] || 0) : p.totalPts;
-  const sortedByScore = [...activePlayers].sort((a, b) => getScore(b) - getScore(a) || b.warPts - a.warPts || a.name.localeCompare(b.name));
-  const leaderObj = isEst ? (sortedByScore.find(p => !p.isAlt) || sortedByScore[0] || null) : currentLeader;
-  const leaderKey = leaderObj ? `${leaderObj.tag}|${leaderObj.name}` : '';
-  const pinned = getPinnedPlayer(), matchedNames = [], matchColorMap = getSearchMatchColorMap(activePlayers, searchQuery, dark);
-  const scope = typeof getChartScope === 'function' ? getChartScope() : 'all', top10List = sortedByScore.slice(0, 10);
-  const pinnedObj = pinned ? activePlayers.find(p => isSamePlayer(p, pinned)) : null;
-  const pinnedEstRank = pinnedObj ? (sortedByScore.filter(p => !p.isAlt).findIndex(p => isSamePlayer(p, pinnedObj)) + 1) : 0;
-
-  const isTop10Scope = scope === 'top10' && activePlayers.length > 10;
-  const top10Keys = isTop10Scope ? new Set(top10List.map(p => `${p.tag}|${p.name}`)) : null;
-  const displayedPlayers = isTop10Scope
-    ? activePlayers.filter(p => {
-        const key = `${p.tag}|${p.name}`;
-        if (top10Keys.has(key) || key === leaderKey) return true;
-        if (pinned && isSamePlayer(p, pinned)) return true;
-        if (matchColorMap.has(key)) return true;
-        return false;
-      })
-    : activePlayers;
-
-  const datasets = displayedPlayers.map(p => {
-    const key = `${p.tag}|${p.name}`;
-    const matchInfo = matchColorMap.get(key);
-    const isMatch = Boolean(matchInfo);
-    const isPinnedRaw = Boolean(pinned && isSamePlayer(p, pinned));
-    const isLeader = !hasSearch && key === leaderKey && !(isEst && isPinnedRaw);
-    const isPinned = !hasSearch && isPinnedRaw && (isEst || !isLeader);
-
-    let color;
-    let order = 10;
-    let borderWidth = 1.75;
-    let dsMatchIndex = 0;
-
-    if (isMatch) {
-      matchedNames.push(p.name);
-      color = matchInfo.color;
-      dsMatchIndex = matchInfo.index;
-      order = 1;
-      borderWidth = 2.75;
-    } else if (isPinned) {
-      color = dark ? '#38BDF8' : '#2563EB';
-      order = isEst ? 0 : 2;
-      borderWidth = 2.75;
-    } else if (isLeader) {
-      color = dark ? '#F59E0B' : '#D97706';
-      order = (isEst && pinnedObj) ? 1 : 0;
-      borderWidth = 3;
-    } else {
-      color = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.40)';
-    }
-
-    const points = isEst ? estMap.get(key) : [0, p.warPts, Number((p.warPts + p.cgPts).toFixed(2)), p.totalPts];
-    const altSuffix = p.isAlt ? ' [Alt]' : '', dispName = (isEst && isPinnedRaw) ? `You! — ${p.name}` : p.name;
-
-    const pointRadius = points.map(v => {
-      if (isLeader || isPinned) return 4.5;
-      if (isMatch) return v > 0 ? 4.5 : 0;
-      return v > 0 ? 2.5 : 0;
-    });
-
-    const pointHoverRadius = points.map(v => {
-      if (isLeader || isPinned) return 6;
-      if (isMatch) return v > 0 ? 6 : 0;
-      return v > 0 ? 6 : 0;
-    });
-
-    return {
-      label: `${dispName} (${p.tag})${altSuffix}`,
-      data: points,
-      borderColor: color,
-      backgroundColor: color,
-      borderWidth,
-      borderDash: isEst ? [6, 4] : [],
-      pointRadius,
-      pointHoverRadius,
-      tension: 0,
-      order,
-      isLeader,
-      isMatch,
-      matchIndex: dsMatchIndex,
-      isPinned,
-      showYouBadge: isEst && isPinnedRaw,
-      isAvg: false,
-      dsKey: key,
-      totalVal: getScore(p)
-    };
-  });
-
-  // Lime line: Dynamic benchmark (Top 10 Avg in Top 10 mode, Clan Avg in All mode)
-  const showPotToggle = Boolean(isEst && pinnedObj && !hasSearch);
-  if (!options.previewMode) updatePotentialToggleUi(showPotToggle);
-  const potInfo = ((showPotToggle && (!options.previewMode || options.includePotentialInPreview)) && isPotentialEnabled()) ? getPinnedPotential(pinnedObj, activePlayers, estMap) : null;
-  if (potInfo && potInfo.points[3] > getScore(pinnedObj)) {
-    const potColor = dark ? '#10B981' : '#059669';
-    const potText = pinnedObj.isAlt ? 'Pot. Alt' : (potInfo.rank < pinnedEstRank ? `Potential to be #${potInfo.rank}` : `Potential #${potInfo.rank}`);
-    const potTotal = potInfo.points[3];
-    datasets.push({
-      label: `${potText} — ${pinnedObj.name}`, data: [potTotal, potTotal, potTotal, potTotal],
-      borderColor: potColor, backgroundColor: potColor, borderWidth: 2.25, borderDash: [],
-      pointRadius: [0, 0, 0, 4], pointHoverRadius: 5.5, tension: 0, order: 2,
-      isLeader: false, isMatch: false, isPinned: false, isPotential: true,
-      potBadgeText: pinnedObj.isAlt ? 'Pot.' : `Pot. #${potInfo.rank}`,
-      isAvg: false, dsKey: '__POTENTIAL__', totalVal: potInfo.points[3]
-    });
-  }
-  const avgSource = isTop10Scope ? top10List : activePlayers;
-  const avgCount = avgSource.length;
-  const avgTotal = Number((avgSource.reduce((sum, p) => sum + getScore(p), 0) / avgCount).toFixed(2));
-  const avgWar = Number((avgSource.reduce((sum, p) => sum + (isEst ? (estMap.get(`${p.tag}|${p.name}`)?.[1] || 0) : p.warPts), 0) / avgCount).toFixed(2));
-  const avgCg = Number((avgSource.reduce((sum, p) => {
-    if (!isEst) return sum + p.cgPts;
-    const e = estMap.get(`${p.tag}|${p.name}`);
-    return sum + (e ? Math.max(0, e[2] - e[1]) : p.cgPts);
-  }, 0) / avgCount).toFixed(2));
-  const avgRaid = Number((avgSource.reduce((sum, p) => {
-    if (!isEst) return sum + p.raidPts;
-    const e = estMap.get(`${p.tag}|${p.name}`);
-    return sum + (e ? Math.max(0, e[3] - e[2]) : p.raidPts);
-  }, 0) / avgCount).toFixed(2));
-  const avgPoints = [avgTotal, avgWar, avgCg, avgRaid];
-  const avgColor = dark ? '#84CC16' : '#65A30D';
-  const avgScopeName = isTop10Scope ? 'Top 10' : 'Clan';
-  const avgSeriesLabel = isTop10Scope
-    ? `Top 10 Avg (${avgTotal.toFixed(2)} pts)`
-    : `Clan Avg (${avgCount} active)`;
-
-  if (avgLabelEl) {
-    avgLabelEl.textContent = isTop10Scope ? 'Lime = Top 10 Avg' : 'Lime = Clan Avg';
-  }
-
-  datasets.push({
-    label: avgSeriesLabel,
-    avgScopeName,
-    avgRaid,
-    data: avgPoints,
-    borderColor: avgColor,
-    backgroundColor: avgColor,
-    borderWidth: 2.5,
-    borderDash: [6, 4],
-    pointRadius: [3.5, 3.5, 3.5, 3.5],
-    pointHoverRadius: 5.5,
-    pointHitRadius: 10,
-    tension: 0.35,
-    cubicInterpolationMode: 'monotone',
-    order: 3,
-    isLeader: false,
-    isMatch: false,
-    isPinned: false,
-    isAvg: true,
-    dsKey: '__AVG__',
-    totalVal: avgTotal
-  });
-
-  if (hasSearch && matchedNames.length > 0) {
-    const orderedMatchedNames = [...activePlayers]
-      .filter(p => matchColorMap.has(`${p.tag}|${p.name}`))
-      .sort((a, b) => matchColorMap.get(`${a.tag}|${a.name}`).index - matchColorMap.get(`${b.tag}|${b.name}`).index)
-      .map(p => p.name);
-    const extra = orderedMatchedNames.length > 2 ? ` +${orderedMatchedNames.length - 2}` : '';
-    badge.textContent = `Highlighted: ${orderedMatchedNames.slice(0, 2).join(', ')}${extra}`;
-    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
-    badge.classList.remove('hidden');
-  } else if (isEst && pinnedObj) {
-    badge.textContent = `You! Est. ${pinnedObj.isAlt ? 'Alt' : '#' + pinnedEstRank} (${getScore(pinnedObj).toFixed(2)})`;
-    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-blue-500/10 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300';
-    badge.classList.remove('hidden');
-  } else if (!hasSearch && leaderObj && getScore(leaderObj) > 0) {
-    badge.textContent = isEst ? `Est. #1: ${leaderObj.name}` : `Leading: ${leaderObj.name}`;
-    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-500/10 text-amber-700 dark:text-amber-300';
-    badge.classList.remove('hidden');
-  } else {
-    badge.classList.add('hidden');
-  }
-
-  if (!options.previewMode) setPotBadgeVisible(Boolean(potInfo && potInfo.points[3] > getScore(pinnedObj) && !pinnedObj.isAlt), potInfo, pinnedObj ? getScore(pinnedObj) : 0);
-  const xLabels = isEst ? ['Start', '+ Est. Wars', '+ Est. CG', 'Est. Total'] : ['Start', '+ Wars', '+ Clan Games', 'Total (+ Raids)'];
-  const shouldAnimate = options.animate !== false;
-
-  if (!shouldAnimate && activityChartInstance && activityChartInstance.canvas === canvas && activityChartInstance.width > 0) {
-    activityChartInstance.data.labels = xLabels;
-    if (!options.animateScope) {
-      activityChartInstance.data.datasets = datasets;
-      updateChartTheme();
-      return;
-    }
-
-    const parseRgba = (c) => {
-      if (!c) return [113, 113, 122, 0.4];
-      if (c.startsWith('#')) {
-        const h = c.slice(1);
-        return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1];
-      }
-      const m = c.match(/[\d.]+/g);
-      return m ? [Number(m[0]), Number(m[1]), Number(m[2]), m[3] !== undefined ? Number(m[3]) : 1] : [113, 113, 122, 0.4];
-    };
-    const rRgb = [244, 63, 94];
-    const redSolid = 'rgba(244, 63, 94, 0.92)';
-
-    const existingList = activityChartInstance.data.datasets.filter(ds => {
-      return !ds.isExiting || (ds._retractP !== undefined && ds._retractP !== null && ds._retractP > 0.005);
-    });
-    const existingMap = new Map(existingList.map(ds => [ds.dsKey, ds]));
-    const nextMap = new Map(datasets.map(ds => [ds.dsKey, ds]));
-
-    const exiting = existingList
-      .filter(oldDs => !nextMap.has(oldDs.dsKey))
-      .sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
-
-    let maxDur = 0;
-    const retractDur = 340, enterDur = 380, morphDur = 360;
-
-    exiting.forEach((oldDs, idx) => {
-      const delay = oldDs.isPotential ? 0 : Math.min(idx * 8, 180);
-      maxDur = Math.max(maxDur, delay + retractDur);
-      oldDs.isExiting = true;
-      oldDs.isEntering = false;
-      oldDs._origRadii = oldDs._origRadii || [...(oldDs.pointRadius || [0, 2.5, 2.5, 2.5])];
-      oldDs._origColor = oldDs.borderColor || 'rgba(113, 113, 122, 0.40)';
-      oldDs._origRgba = parseRgba(oldDs._origColor);
-      oldDs._origWidth = oldDs.borderWidth || 1.75;
-      oldDs._startP = (oldDs._retractP !== undefined && oldDs._retractP !== null) ? oldDs._retractP : 1.0;
-      oldDs._retractP = oldDs._startP;
-      oldDs._delay = delay;
-      oldDs._retractDur = retractDur;
-      oldDs.pointHoverRadius = 0;
-    });
-
-    let avgDs = null, prevAvgArr = [...avgPoints];
-    const persisting = [], entering = [], morphing = [];
-
-    datasets.forEach(targetDs => {
-      const prev = existingMap.get(targetDs.dsKey);
-      if (prev) {
-        if (targetDs.dsKey === '__AVG__') prevAvgArr = [...(prev.data || avgPoints)];
-        const startP = (prev._retractP !== undefined && prev._retractP !== null) ? prev._retractP : 1.0;
-        const oldColor = prev.borderColor, oldWidth = prev.borderWidth || 1.75;
-        const oldRadii = [...(prev.pointRadius || targetDs.pointRadius)];
-        const oldData = [...(prev.data || targetDs.data)];
-        const oldYouOp = (prev.isPinned && prev.showYouBadge) ? 1 : (prev._youOpacity ?? 0);
-        const newYouOp = (targetDs.isPinned && targetDs.showYouBadge) ? 1 : 0;
-        const targetRadii = [...targetDs.pointRadius];
-
-        prev.isExiting = false;
-        prev.isEntering = startP < 0.999;
-        Object.assign(prev, targetDs);
-        prev._origRadii = targetRadii;
-
-        if (targetDs.dsKey === '__AVG__') {
-          prev._retractP = null;
-          avgDs = prev;
-        } else {
-          const dataChg = oldData.length === targetDs.data.length && oldData.some((v, i) => Math.abs(v - targetDs.data[i]) > 0.001);
-          if (oldColor !== targetDs.borderColor || oldWidth !== targetDs.borderWidth || oldYouOp !== newYouOp || dataChg) {
-            if (dataChg) { prev._fromData = oldData; prev._toData = [...targetDs.data]; }
-            prev._fromRgba = parseRgba(oldColor);
-            prev._toRgba = parseRgba(targetDs.borderColor);
-            prev._fromWidth = oldWidth;
-            prev._toWidth = targetDs.borderWidth;
-            prev._fromRadii = oldRadii;
-            prev._toRadii = targetRadii;
-            prev._fromYouOp = oldYouOp;
-            prev._toYouOp = newYouOp;
-            prev._youOpacity = oldYouOp;
-            prev.borderColor = oldColor;
-            prev.backgroundColor = oldColor;
-            prev.borderWidth = oldWidth;
-            morphing.push(prev);
-            maxDur = Math.max(maxDur, morphDur);
-          } else {
-            prev._youOpacity = newYouOp;
-          }
-          if (startP < 0.999) {
-            prev._startP = startP;
-            prev._retractP = startP;
-            prev._delay = 0;
-            maxDur = Math.max(maxDur, enterDur);
-            applyRetractRadii(prev, startP);
-            entering.push(prev);
-          } else {
-            prev._retractP = null;
-          }
-        }
-        persisting.push(prev);
-      } else {
-        targetDs.isEntering = true;
-        targetDs._origRadii = [...targetDs.pointRadius];
-        targetDs._startP = 0.0;
-        targetDs._retractP = 0.0;
-        targetDs.pointRadius = targetDs._origRadii.map(() => 0);
-        entering.push(targetDs);
-      }
-    });
-
-    const freshEntering = entering.filter(ds => !persisting.includes(ds));
-    freshEntering.sort((a, b) => (a.totalVal ?? 0) - (b.totalVal ?? 0));
-    const prevYMax = activityChartInstance.scales?.y?.max || 10;
-    const fromTicks = (activityChartInstance.scales?.y?.ticks || []).map(t => Math.round(t.value));
-    const maxTarget = Math.max(...persisting.flatMap(d => d.dsKey === '__AVG__' ? avgPoints : (d._toData || d.data || [0])), ...freshEntering.flatMap(d => d.data || [0]), 5);
-    const { max: nextYMax, ticks: toTicks } = calcNiceY(maxTarget);
-    activityChartInstance._yAnim = null;
-    const animateY = Boolean(prevYMax && nextYMax && Math.abs(prevYMax - nextYMax) > 1);
-    const enterShift = (options.delayEnterForY && animateY) ? 100 : 0;
-    freshEntering.forEach((ds, idx) => {
-      const delay = enterShift + (ds.isPotential ? 0 : Math.min(idx * 5, 110));
-      ds._delay = delay;
-      ds._origRgba = parseRgba(ds.borderColor);
-      maxDur = Math.max(maxDur, delay + enterDur);
-    });
-    if (avgDs) avgDs.data = [...prevAvgArr];
-    morphing.forEach(d => { if (d._fromData) d.data = [...d._fromData]; });
-    const avgChg = Boolean(avgDs && prevAvgArr.some((v, i) => Math.abs(v - avgPoints[i]) > 0.001));
-    if (avgChg) maxDur = Math.max(maxDur, 380);
-    const shrinkingY = animateY && nextYMax < prevYMax;
-    const yDelay = (!options.delayEnterForY && shrinkingY) ? maxDur : 0, yDur = options.delayEnterForY ? 240 : (shrinkingY ? 260 : 360);
-    if (animateY) { maxDur = Math.max(maxDur, yDelay + yDur); activityChartInstance.options.scales.y.max = prevYMax; }
-    activityChartInstance.data.datasets = [...persisting, ...exiting, ...freshEntering];
-    activityChartInstance.update('none');
-
-    if (exiting.length > 0 || entering.length > 0 || morphing.length > 0 || avgChg || animateY) {
-      const startTime = performance.now();
-      const step = (now) => {
-        if (!activityChartInstance) return;
-        const elapsed = now - startTime;
-
-        if (animateY) {
-          const yp = Math.min(1, Math.max(0, (elapsed - yDelay) / yDur));
-          const ye = 1 - Math.pow(1 - yp, 3);
-          activityChartInstance.options.scales.y.max = prevYMax + (nextYMax - prevYMax) * ye;
-          activityChartInstance._yAnim = { fromMax: prevYMax, toMax: nextYMax, fromTicks, toTicks, p: ye, dark: isDarkMode() };
-        }
-        if (avgDs) {
-          const ap = Math.min(1, elapsed / 380);
-          const ae = 1 - Math.pow(1 - ap, 4);
-          avgDs.data = avgPoints.map((nv, i) => Number((prevAvgArr[i] + (nv - prevAvgArr[i]) * ae).toFixed(2)));
-        }
-
-        morphing.forEach(ds => {
-          const p = Math.min(1, elapsed / morphDur);
-          const e = 1 - Math.pow(1 - p, 3);
-          const f = ds._fromRgba, t = ds._toRgba;
-          const col = `rgba(${Math.round(f[0]+(t[0]-f[0])*e)}, ${Math.round(f[1]+(t[1]-f[1])*e)}, ${Math.round(f[2]+(t[2]-f[2])*e)}, ${(f[3]+(t[3]-f[3])*e).toFixed(3)})`;
-          ds.borderColor = col;
-          ds.backgroundColor = col;
-          ds.borderWidth = ds._fromWidth + (ds._toWidth - ds._fromWidth) * e;
-          ds._youOpacity = ds._fromYouOp + (ds._toYouOp - ds._fromYouOp) * e;
-          if (!ds.isEntering) {
-            ds.pointRadius = ds._toRadii.map((tr, i) => Number(((ds._fromRadii[i] ?? 0) + (tr - (ds._fromRadii[i] ?? 0)) * e).toFixed(2)));
-          }
-          if (ds._fromData && ds._toData) ds.data = ds._toData.map((tv, i) => Number((ds._fromData[i] + (tv - ds._fromData[i]) * e).toFixed(2)));
-        });
-
-        exiting.forEach(ds => {
-          const local = elapsed - (ds._delay || 0);
-          ds._potAlpha = Math.max(0, 1 - Math.max(0, local) / 220);
-          if (local <= 0) {
-            ds._retractP = ds._startP ?? 1.0;
-            ds.borderColor = ds._origColor; ds.backgroundColor = ds._origColor;
-          } else {
-            const p = Math.min(1, local / ds._retractDur), eased = 1 - Math.pow(1 - p, 3), g = ds._origRgba;
-            const col = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * (1 - 0.85 * eased)).toFixed(3)})`;
-            ds.borderColor = col; ds.backgroundColor = col;
-            ds._retractP = (ds._startP ?? 1.0) * (1 - eased);
-          }
-          applyRetractRadii(ds, ds._retractP);
-        });
-
-        entering.forEach(ds => {
-          const local = Math.max(0, Math.min(1, (elapsed - (ds._delay || 0)) / enterDur));
-          const eased = 1 - Math.pow(1 - local, 3);
-          const startP = ds._startP ?? 0.0;
-          ds._retractP = startP + (1.0 - startP) * eased;
-          if (ds._origRgba) {
-            const g = ds._origRgba, ea = Math.min(1, local / 0.55);
-            const fc = `rgba(${g[0]}, ${g[1]}, ${g[2]}, ${(g[3] * ea).toFixed(3)})`;
-            ds.borderColor = fc; ds.backgroundColor = fc;
-          }
-          applyRetractRadii(ds, ds._retractP);
-        });
-
-        activityChartInstance.update('none');
-
-        if (elapsed < maxDur) {
-          chartRetractRaf = requestAnimationFrame(step);
-        } else {
-          chartRetractRaf = null;
-          if (avgDs) avgDs.data = [...avgPoints];
-          activityChartInstance.data.datasets = activityChartInstance.data.datasets.filter(ds => !ds.isExiting);
-          activityChartInstance.data.datasets.forEach(ds => {
-            if (ds._origRadii) ds.pointRadius = [...ds._origRadii];
-            ds.isEntering = false;
-            ds._retractP = null;
-            if (ds._toData) ds.data = [...ds._toData];
-            if (ds._toRgba) {
-              const t = ds._toRgba;
-              const finalCol = `rgba(${t[0]}, ${t[1]}, ${t[2]}, ${t[3]})`;
-              ds.borderColor = finalCol;
-              ds.backgroundColor = finalCol;
-              ds.borderWidth = ds._toWidth;
-              ds._youOpacity = ds._toYouOp;
-            }
-            ['_origRadii','_origColor','_origRgba','_origWidth','_startP','_delay','_flashDur','_retractDur','_fromRgba','_toRgba','_fromWidth','_toWidth','_fromRadii','_toRadii','_fromYouOp','_toYouOp','_potAlpha','_fromData','_toData'].forEach(k => delete ds[k]);
-          });
-          activityChartInstance._yAnim = null;
-          activityChartInstance.options.scales.y.max = nextYMax || undefined;
-          updateChartTheme();
-          if (typeof options.onDone === 'function') options.onDone();
-        }
-      };
-      chartRetractRaf = requestAnimationFrame(step);
-    } else if (typeof options.onDone === 'function') {
-      options.onDone();
-    }
-    return;
-  }
-
-  const buildFreshChart = () => {
-    if (activityChartInstance) {
-      activityChartInstance.destroy();
-      activityChartInstance = null;
-    }
-
-    activityChartInstance = new Chart(ctx, {
-      type: 'line',
-      plugins: [fluidGridPlugin, segmentRetractPlugin, pinnedYouPlugin],
-      data: {
-        labels: xLabels,
-        datasets
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: {
-          duration: 420,
-          easing: 'easeOutQuart'
-        },
-        animations: {
-          x: { duration: 0 },
-          y: { from: (c) => c.chart?.scales?.y ? c.chart.scales.y.getPixelForValue(0) : undefined, duration: 460, easing: 'easeOutQuart' },
-          colors: false,
-          numbers: false
-        },
-        interaction: { mode: 'nearest', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
-            borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent',
-            borderWidth: dark ? 1 : 0,
-            filter: (tooltipItem) => {
-              const ds = tooltipItem.dataset;
-              if (ds.isExiting) return false;
-              if (tooltipItem.dataIndex === 0) return true;
-              if (tooltipItem.parsed.y === 0) {
-                return Boolean(ds.isLeader || ds.isMatch || ds.isAvg);
-              }
-              return true;
-            },
-            itemSort: (a, b) => {
-              if (a.dataIndex === 0) {
-                if (a.dataset.isAvg !== b.dataset.isAvg) {
-                  return a.dataset.isAvg ? -1 : 1;
-                }
-                return (b.dataset.totalVal ?? 0) - (a.dataset.totalVal ?? 0);
-              }
-              return b.parsed.y - a.parsed.y;
-            },
-            callbacks: {
-              title: (tooltipItems) => {
-                if (!tooltipItems.length) return '';
-                return tooltipItems[0].dataIndex === 0 ? (isEst ? 'Est. Overall' : 'Overall') : tooltipItems[0].label;
-              },
-              label: (context) => {
-                const ds = context.dataset;
-                if (ds.isAvg) {
-                  const parts = ['Overall Avg', 'War Avg', 'CG Avg', 'Raid Avg'];
-                  return `${ds.avgScopeName || 'Clan'} ${parts[context.dataIndex] || 'Avg'}: ${context.parsed.y.toFixed(2)} pts`;
-                }
-                if (context.dataIndex === 0) {
-                  return `${ds.label}: ${(ds.totalVal ?? 0).toFixed(2)} pts`;
-                }
-                if (context.parsed.y === 0) {
-                  return `${ds.label}`;
-                }
-                if (context.dataIndex === 1 && !ds.isAvg && Number.isInteger(context.parsed.y)) {
-                  return `${ds.label}: ${context.parsed.y} pts`;
-                }
-                return `${ds.label}: ${context.parsed.y.toFixed(2)} pts`;
-              }
-            }
-          }
-        },
-        scales: {
-          x: {
-            grid: { display: false },
-            ticks: { maxRotation: 0, minRotation: 0, font: { size: 11 }, color: dark ? '#A1A1AA' : '#71717A' }
-          },
-          y: {
-            beginAtZero: true,
-            afterFit: (scale) => { scale.width = Math.max(scale.width, 42); },
-            afterBuildTicks: (axis) => {
-              const a = axis.chart._yAnim; if (!a) return;
-              const n = Math.min(a.fromTicks.length, a.toTicks.length);
-              axis.ticks = Array.from({ length: n }, (_, i) => ({ value: a.fromTicks[i] + (a.toTicks[i] - a.fromTicks[i]) * a.p }));
-            },
-            grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
-            ticks: {
-              precision: 0,
-              callback: (v) => activityChartInstance?._yAnim ? Math.round(v) : (Number.isInteger(v) ? v : null),
-              font: { size: 11 },
-              color: dark ? '#A1A1AA' : '#71717A'
-            }
-          }
-        }
-      }
-    });
-  };
-
-  buildFreshChart();
-}
-
-let _chartResizeHook = null;
-window.addEventListener('resize', () => {
-  clearTimeout(_chartResizeHook);
-  _chartResizeHook = setTimeout(() => {
-    if (activityChartInstance) activityChartInstance.resize();
-  }, 120);
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && activityChartInstance) {
-    requestAnimationFrame(() => activityChartInstance && activityChartInstance.resize());
-  }
-});
