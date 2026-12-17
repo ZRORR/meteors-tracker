@@ -218,6 +218,57 @@ const towerAndFlagPlugin = {
       }
     }
 
+    const hPotIdx = chart.data.datasets.findIndex(d => d.isPotential);
+    if (tIdx !== -1 && hPotIdx !== -1) {
+      const ds = chart.data.datasets[tIdx], meta = chart.getDatasetMeta(tIdx)?.data || [];
+      const holo = [];
+      meta.forEach((pt, i) => {
+        const raw = ds.data[i];
+        if (pt && raw && !raw.hiddenInScope && typeof raw.potX === 'number' && raw.potX > raw.x && !isNaN(pt.x) && !isNaN(pt.y)) {
+          holo.push({ x: pt.x, y: pt.y, hx: xScale.getPixelForValue(raw.potX), isPinned: raw.isPinned, isLeader: raw.isLeader });
+        }
+      });
+      if (holo.length > 0) {
+        ctx.save();
+        if (holo.length > 1) {
+          ctx.beginPath();
+          holo.forEach((h, i) => {
+            if (i === 0) ctx.moveTo(h.x, h.y);
+            else { const p = holo[i - 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.x, my, h.x, my, h.x, h.y); }
+          });
+          for (let i = holo.length - 1; i >= 0; i--) {
+            const h = holo[i];
+            if (i === holo.length - 1) ctx.lineTo(h.hx, h.y);
+            else { const p = holo[i + 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.hx, my, h.hx, my, h.hx, h.y); }
+          }
+          ctx.closePath();
+          ctx.fillStyle = dark ? 'rgba(248, 113, 113, 0.06)' : 'rgba(220, 38, 38, 0.04)';
+          ctx.fill();
+
+          ctx.beginPath();
+          holo.forEach((h, i) => {
+            if (i === 0) ctx.moveTo(h.hx, h.y);
+            else { const p = holo[i - 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.hx, my, h.hx, my, h.hx, h.y); }
+          });
+          ctx.strokeStyle = dark ? 'rgba(248, 113, 113, 0.34)' : 'rgba(220, 38, 38, 0.28)';
+          ctx.lineWidth = 1.1; ctx.setLineDash([3, 3]); ctx.stroke();
+        }
+        holo.forEach(h => {
+          if (h.isPinned) return;
+          ctx.strokeStyle = dark ? 'rgba(248, 113, 113, 0.20)' : 'rgba(220, 38, 38, 0.16)';
+          ctx.lineWidth = 0.9; ctx.setLineDash([2, 3]);
+          ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.hx, h.y); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = dark ? 'rgba(248, 113, 113, 0.12)' : 'rgba(220, 38, 38, 0.09)';
+          ctx.beginPath(); ctx.arc(h.hx, h.y, h.isLeader ? 5.2 : 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = dark ? 'rgba(248, 113, 113, 0.58)' : 'rgba(220, 38, 38, 0.48)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.arc(h.hx, h.y, h.isLeader ? 3.2 : 2.3, 0, Math.PI * 2); ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+
     const aIdx = chart.data.datasets.findIndex(d => d.isAvg);
     if (aIdx !== -1) {
       const avgPt = chart.getDatasetMeta(aIdx)?.data?.[0];
@@ -421,7 +472,18 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   } else setPotBadgeVisible(false);
 
   const potShown = hasPot && isPotentialEnabled();
-  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), potShown ? potInfo.points[3] : 0));
+  let maxPotX = potShown ? potInfo.points[3] : 0;
+  if (potShown) {
+    cascadePts.forEach((pt, idx) => {
+      if (pt.hiddenInScope) return;
+      const gp = pt.isPinned ? potInfo : getPinnedPotential(ranked[idx].pl, players, estMap);
+      if (gp && gp.points[3] > pt.x) {
+        pt.potX = gp.points[3];
+        if (pt.potX > maxPotX) maxPotX = pt.potX;
+      }
+    });
+  }
+  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), maxPotX));
   return { datasets, ranked, matchMap, xMax: scale.max, xStep: scale.step };
 }
 function renderActivityChart(players, searchQuery, opts = {}) {
@@ -539,6 +601,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
               if (ds.isAvg) return `Average: ${raw.x.toFixed(2)} pts`;
               const lines = [`Total: ${raw.x.toFixed(2)} pts${ds.isEst ? ` (Actual: ${raw.actualTotal.toFixed(2)})` : ''}`];
               lines.push(`Wars: ${raw.warPts.toFixed(2)} • CG: ${raw.cgPts.toFixed(2)} • Raids: ${raw.raidPts.toFixed(2)}`);
+              if (ds.isEst && typeof raw.potX === 'number' && raw.potX > raw.x) lines.push(`Potential: ${raw.potX.toFixed(2)} pts (+${(raw.potX - raw.x).toFixed(2)})`);
               return lines;
             }
           }
