@@ -292,3 +292,5 @@ html.drawer-open { overflow: hidden; overscroll-behavior: none; }
 .unread-pill.is-collapsed .unread-label { max-width: 0; margin-left: 0; opacity: 0; transform: translateX(-4px); }
 .acct-drag-row { transition: transform 0.16s cubic-bezier(0.22,1,0.36,1), background-color 0.15s ease; }
 .acct-drag-row.is-dragging { position: relative; z-index: 20; transition: none; box-shadow: 0 8px 24px rgba(0,0,0,0.14); transform: scale(1.015); }
+
+#headerBlurFade { -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 45%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 45%, transparent 100%); }

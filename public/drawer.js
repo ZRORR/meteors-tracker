@@ -790,7 +790,8 @@ function _buildIconUrls(rid, name, grp, lvl = 1) {
   });
   const stIc = rid && window.COC_STATIC?.[rid]?.[4] ? window.COC_STATIC[rid][4].replace('{l}', String(lv)) : '';
   if (stIc) out.push(`${base}${stIc}`);
-  return [...new Set(out)];
+  const uniq = [...new Set(out)];
+  return window._iconBust ? uniq.map(u => `${u}?v=${window._iconBust}`) : uniq;
 }
 function _lookupAsset(id, fallbackName = '', fallbackGrp = '', lvl = 1) {
   const rid = id || _getIdByName().get(String(fallbackName || '').toLowerCase()) || 0;
@@ -1420,3 +1421,16 @@ openSideDrawer = function () { _drawerSearchActive = false; _origOpenDr(); injec
 const _origSyncDr = syncDrawerControls;
 syncDrawerControls = function () { _origSyncDr(); injectDrawerBrand(); renderDiscordSyncSlot(); renderDrawerRecentClans(); };
 renderDrawerRecentClans();
+
+window.refreshProgressIcons = async function () {
+  window._iconBust = Date.now();
+  if (typeof showToast === 'function') showToast('Refreshing icons & TH data...');
+  if (typeof loadStaticCocData === 'function') { try { await loadStaticCocData(true); } catch (e) {} }
+  const actTag = window.viewedProfileTag || (typeof getActiveWatchTag === 'function' ? getActiveWatchTag() : '');
+  if (actTag && typeof fetchCocPlayerDetails === 'function') { try { await fetchCocPlayerDetails(actTag, true); } catch (e) {} }
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && typeof renderClanHomeHub === 'function') {
+    renderClanHomeHub(window.clanInfoCache || { name: 'mEtEorsClashed5', tag: '#88Q2PUGL', memberList: [] }, false);
+  }
+  if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(true);
+  if (typeof showToast === 'function') showToast('Icons & data up to date!');
+};

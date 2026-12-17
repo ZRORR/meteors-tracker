@@ -54,10 +54,28 @@ window.loadStaticCocData = async function (force = false) {
     if (!force && raw?.data && (Date.now() - (raw.at || 0) < 43200000)) { window.COC_STATIC = raw.data; return raw.data; }
   } catch (e) {}
   try {
-    const r = await fetch('/assets/coc-static.json?v=6');
+    const r = await fetch(force ? `/assets/coc-static.json?_=${Date.now()}` : '/assets/coc-static.json?v=6', force ? { cache: 'no-store' } : undefined);
     if (!r.ok) return null;
     const d = await r.json();
     if (d && typeof d === 'object' && Object.keys(d).length > 50) {
+      if (force) {
+        try {
+          const ck = await fetch('https://assets.clashk.ing/static_data.json', { cache: 'no-store' });
+          if (ck.ok) {
+            const kd = await ck.json();
+            const mapSec = (arr, grp) => (arr || []).forEach(x => {
+              const id = x?._id; if (!id) return;
+              const lvls = Array.isArray(x.levels) ? x.levels : [];
+              const max = lvls.length || (d[id]?.[2] || 0);
+              const thMap = [];
+              lvls.forEach(l => { const th = l.required_townhall || 0; if (th && l.level) { const last = thMap[thMap.length - 1]; if (!last || last[0] !== th) thMap.push([th, l.level]); else last[1] = Math.max(last[1], l.level); } });
+              if (!d[id]) d[id] = [x.name, grp, max, thMap, '', [], []];
+              else { if (max > (d[id][2] || 0)) d[id][2] = max; if (thMap.length > (d[id][3]?.length || 0)) d[id][3] = thMap; }
+            });
+            mapSec(kd.troops, 'Troop'); mapSec(kd.spells, 'Spell'); mapSec(kd.heroes, 'Hero'); mapSec(kd.pets, 'Pet'); mapSec(kd.equipment, 'Equipment'); mapSec(kd.buildings, 'Defense'); mapSec(kd.traps, 'Trap'); mapSec(kd.helpers, 'Helper');
+          }
+        } catch (e) {}
+      }
       window.COC_STATIC = d;
       try { localStorage.setItem(window.COC_STATIC_KEY, JSON.stringify({ at: Date.now(), data: d })); } catch (e) {}
       return d;
