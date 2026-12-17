@@ -218,65 +218,6 @@ const towerAndFlagPlugin = {
       }
     }
 
-    const hPotIdx = chart.data.datasets.findIndex(d => d.isPotential);
-    if (tIdx !== -1 && hPotIdx !== -1) {
-      const ds = chart.data.datasets[tIdx], meta = chart.getDatasetMeta(tIdx)?.data || [];
-      const holo = [];
-      meta.forEach((pt, i) => {
-        const raw = ds.data[i];
-        if (pt && raw && !raw.hiddenInScope && typeof raw.potX === 'number' && raw.potX > raw.x && !isNaN(pt.x) && !isNaN(pt.y)) {
-          const hp = typeof raw._holoProg === 'number' ? raw._holoProg : 1;
-          const hx = xScale.getPixelForValue(raw.x + (raw.potX - raw.x) * hp);
-          holo.push({ x: pt.x, y: pt.y, hx, hp, heat: raw.potHeat ?? 0.5, isPinned: raw.isPinned, isLeader: raw.isLeader });
-        }
-      });
-      if (holo.length > 0) {
-        ctx.save();
-        if (holo.length > 1) {
-          const avgHp = holo.reduce((s, h) => s + h.hp, 0) / holo.length;
-          const gFill = ctx.createLinearGradient(0, holo[0].y, 0, holo[holo.length - 1].y);
-          gFill.addColorStop(0, _potHeatRgba(holo[0].heat, dark, 0.10 * avgHp));
-          gFill.addColorStop(0.5, _potHeatRgba(holo[Math.floor(holo.length / 2)].heat, dark, 0.06 * avgHp));
-          gFill.addColorStop(1, _potHeatRgba(holo[holo.length - 1].heat, dark, 0.05 * avgHp));
-          ctx.beginPath();
-          holo.forEach((h, i) => {
-            if (i === 0) ctx.moveTo(h.x, h.y);
-            else { const p = holo[i - 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.x, my, h.x, my, h.x, h.y); }
-          });
-          for (let i = holo.length - 1; i >= 0; i--) {
-            const h = holo[i];
-            if (i === holo.length - 1) ctx.lineTo(h.hx, h.y);
-            else { const p = holo[i + 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.hx, my, h.hx, my, h.hx, h.y); }
-          }
-          ctx.closePath(); ctx.fillStyle = gFill; ctx.fill();
-
-          const gLine = ctx.createLinearGradient(0, holo[0].y, 0, holo[holo.length - 1].y);
-          gLine.addColorStop(0, _potHeatRgba(holo[0].heat, dark, 0.45 * avgHp));
-          gLine.addColorStop(0.5, _potHeatRgba(holo[Math.floor(holo.length / 2)].heat, dark, 0.36 * avgHp));
-          gLine.addColorStop(1, _potHeatRgba(holo[holo.length - 1].heat, dark, 0.32 * avgHp));
-          ctx.beginPath();
-          holo.forEach((h, i) => {
-            if (i === 0) ctx.moveTo(h.hx, h.y);
-            else { const p = holo[i - 1], my = (p.y + h.y) / 2; ctx.bezierCurveTo(p.hx, my, h.hx, my, h.hx, h.y); }
-          });
-          ctx.strokeStyle = gLine; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.stroke();
-        }
-        holo.forEach(h => {
-          if (h.isPinned || h.hp < 0.02) return;
-          ctx.strokeStyle = _potHeatRgba(h.heat, dark, 0.24 * h.hp);
-          ctx.lineWidth = 0.9; ctx.setLineDash([2, 3]);
-          ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.hx, h.y); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = _potHeatRgba(h.heat, dark, 0.14 * h.hp);
-          ctx.beginPath(); ctx.arc(h.hx, h.y, h.isLeader ? 5.2 : 4.2, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = _potHeatRgba(h.heat, dark, 0.68 * h.hp);
-          ctx.lineWidth = 1.15;
-          ctx.beginPath(); ctx.arc(h.hx, h.y, h.isLeader ? 3.2 : 2.3, 0, Math.PI * 2); ctx.stroke();
-        });
-        ctx.restore();
-      }
-    }
-
     const aIdx = chart.data.datasets.findIndex(d => d.isAvg);
     if (aIdx !== -1) {
       const avgPt = chart.getDatasetMeta(aIdx)?.data?.[0];
@@ -412,15 +353,6 @@ function updateChartTheme() {
 
 let _chartAnimRaf = 0;
 
-function _potHeatRgba(t, dark, a) {
-  const u = Math.max(0, Math.min(1, t || 0));
-  const c0 = dark ? [248, 113, 113] : [220, 38, 38];
-  const c1 = dark ? [251, 191, 36]  : [217, 119, 6];
-  const c2 = dark ? [52, 211, 153]  : [5, 150, 105];
-  const [s, e, f] = u < 0.5 ? [c0, c1, u * 2] : [c1, c2, (u - 0.5) * 2];
-  return `rgba(${Math.round(s[0] + (e[0] - s[0]) * f)}, ${Math.round(s[1] + (e[1] - s[1]) * f)}, ${Math.round(s[2] + (e[2] - s[2]) * f)}, ${a})`;
-}
-
 function _niceRaceScale(v) {
   const raw = Math.max(10, Number(v || 0) * 1.12);
   const steps = [5, 10, 20, 25, 40, 50, 100];
@@ -489,24 +421,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   } else setPotBadgeVisible(false);
 
   const potShown = hasPot && isPotentialEnabled();
-  let maxPotX = potShown ? potInfo.points[3] : 0;
-  if (potShown) {
-    let minPotX = Infinity;
-    cascadePts.forEach((pt, idx) => {
-      if (pt.hiddenInScope) return;
-      const gp = pt.isPinned ? potInfo : getPinnedPotential(ranked[idx].pl, players, estMap);
-      if (gp && gp.points[3] > pt.x) {
-        pt.potX = gp.points[3];
-        if (pt.potX > maxPotX) maxPotX = pt.potX;
-        if (pt.potX < minPotX) minPotX = pt.potX;
-      }
-    });
-    const spanPot = Math.max(1, maxPotX - (minPotX < Infinity ? minPotX : 0));
-    cascadePts.forEach(pt => {
-      if (typeof pt.potX === 'number') pt.potHeat = (pt.potX - (minPotX < Infinity ? minPotX : 0)) / spanPot;
-    });
-  }
-  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), maxPotX));
+  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), potShown ? potInfo.points[3] : 0));
   return { datasets, ranked, matchMap, xMax: scale.max, xStep: scale.step };
 }
 function renderActivityChart(players, searchQuery, opts = {}) {
@@ -571,7 +486,6 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = 1 - Math.pow(1 - tp, 3);
         pt.x = tm.sx + (targets[i].x - tm.sx) * te;
         pt.y = tm.sy + (targets[i].y - tm.sy) * te;
-        if (targetPot && !oldPot) pt._holoProg = te;
         tDs.pointRadius[i] = (tp < 1 && pt.x > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.2) : targetRadii[i];
       });
       const curAvg = oldAvg + (targetAvgX - oldAvg) * e;
@@ -625,7 +539,6 @@ function renderActivityChart(players, searchQuery, opts = {}) {
               if (ds.isAvg) return `Average: ${raw.x.toFixed(2)} pts`;
               const lines = [`Total: ${raw.x.toFixed(2)} pts${ds.isEst ? ` (Actual: ${raw.actualTotal.toFixed(2)})` : ''}`];
               lines.push(`Wars: ${raw.warPts.toFixed(2)} • CG: ${raw.cgPts.toFixed(2)} • Raids: ${raw.raidPts.toFixed(2)}`);
-              if (ds.isEst && typeof raw.potX === 'number' && raw.potX > raw.x) lines.push(`Potential: ${raw.potX.toFixed(2)} pts (+${(raw.potX - raw.x).toFixed(2)})`);
               return lines;
             }
           }
