@@ -39,7 +39,7 @@ function updateChartModeButtons(canEst) {
   const on = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs transition-colors duration-150 active:scale-95';
   const off = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
   a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
-  if (sub) sub.textContent = mode === 'estimate' ? 'Projected breakdown & potential target' : 'Category breakdown & clan pace';
+  if (sub) sub.textContent = mode === 'estimate' ? 'Projected pace & potential target' : 'Interactive clan activity & pace';
 }
 
 function setPotBadgeVisible(show, potInfo, estTot) {
@@ -176,18 +176,33 @@ const towerAndFlagPlugin = {
     const ca = chart.chartArea, yScale = chart.scales?.y;
     if (!ca || !yScale) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$skylineMeta;
-    if (cfg && cfg.youIdx >= 0) {
+    if (!cfg) return;
+
+    if (cfg.hoverIdx >= 0 && typeof cfg.crossX === 'number') {
+      const hBar = chart.getDatasetMeta(0)?.data?.[cfg.hoverIdx];
+      if (hBar) {
+        const bw = Math.max(6, (hBar.width || 8) + 4);
+        ctx.save();
+        ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.045)';
+        ctx.fillRect(cfg.crossX - bw / 2, ca.top + 32, bw, ca.bottom - ca.top - 32);
+        ctx.strokeStyle = dark ? 'rgba(228, 228, 231, 0.45)' : 'rgba(63, 63, 70, 0.35)';
+        ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(cfg.crossX, ca.top + 32); ctx.lineTo(cfg.crossX, ca.bottom); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (cfg.youIdx >= 0) {
       const bar = chart.getDatasetMeta(0)?.data?.[cfg.youIdx];
       if (bar && !isNaN(bar.x)) {
         const bw = Math.max(4, bar.width || 8), topY = Math.max(ca.top, yScale.getPixelForValue(cfg.youTotal));
         ctx.save();
-        ctx.fillStyle = dark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(37, 99, 235, 0.10)';
-        ctx.strokeStyle = dark ? 'rgba(56, 189, 248, 0.75)' : 'rgba(37, 99, 235, 0.75)';
+        ctx.strokeStyle = dark ? 'rgba(56, 189, 248, 0.85)' : 'rgba(37, 99, 235, 0.85)';
         ctx.lineWidth = 1.6;
         const rx = bar.x - bw / 2 - 2, rw = bw + 4, rh = ca.bottom - topY + 2;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(rx, topY - 2, rw, rh, 5); else ctx.rect(rx, topY - 2, rw, rh);
-        ctx.fill(); ctx.stroke();
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -196,32 +211,51 @@ const towerAndFlagPlugin = {
     const ca = chart.chartArea, yScale = chart.scales?.y; if (!ca || !yScale) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$skylineMeta || {};
 
-    // Top-right micro category legend
-    const leg = [['Wars', '#F43F5E'], ['CG', '#10B981'], ['Raids', '#F59E0B']];
-    if (cfg.isEst) leg.push(['Est.', dark ? '#38BDF8' : '#2563EB']);
-    ctx.save(); ctx.font = '600 9.5px Inter, sans-serif'; ctx.textBaseline = 'middle';
-    let lx = ca.right - 2;
-    for (let i = leg.length - 1; i >= 0; i--) {
-      const [lbl, col] = leg[i], tw = ctx.measureText(lbl).width;
-      lx -= tw;
-      ctx.fillStyle = dark ? '#A1A1AA' : '#71717A'; ctx.textAlign = 'left';
-      ctx.fillText(lbl, lx, ca.top + 8);
-      lx -= 9;
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lx + 2, ca.top + 7.5, 3, 0, Math.PI * 2); ctx.fill();
-      lx -= 8;
+    // Top-right TradingView / Vercel inline HUD readout
+    ctx.save();
+    const hIt = (cfg.hoverIdx >= 0 && cfg.shown?.[cfg.hoverIdx]) ? cfg.shown[cfg.hoverIdx] : null;
+    if (hIt) {
+      const isYou = cfg.hoverIdx === cfg.youIdx;
+      const line1 = `#${cfg.hoverIdx + 1} ${hIt.pl.name}${isYou ? ' (You)' : ''}  •  ${hIt.total.toFixed(2)} pts`;
+      const estTxt = cfg.isEst ? `  (Act ${hIt.actual.toFixed(1)})` : '';
+      const potTxt = (isYou && cfg.potShown) ? `  •  Pot ${cfg.potY.toFixed(1)}` : '';
+      const line2 = `W ${hIt.warA.toFixed(1)}  •  CG ${hIt.cgA.toFixed(1)}  •  R ${hIt.raidA.toFixed(1)}${estTxt}${potTxt}`;
+      ctx.font = '700 10.5px Inter, sans-serif';
+      const w1 = ctx.measureText(line1).width;
+      ctx.font = '600 9.5px ui-monospace, monospace';
+      const w2 = ctx.measureText(line2).width;
+      const bw = Math.min(ca.right - ca.left - 4, Math.max(w1, w2) + 16), bh = 30;
+      const bx = ca.right - bw, by = ca.top;
+      ctx.fillStyle = dark ? 'rgba(24, 24, 27, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.strokeStyle = dark ? 'rgba(63, 63, 70, 0.8)' : 'rgba(228, 228, 231, 0.95)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 8); else ctx.rect(bx, by, bw, bh);
+      ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = '700 10.5px Inter, sans-serif';
+      ctx.fillStyle = isYou ? (dark ? '#38BDF8' : '#2563EB') : (dark ? '#F4F4F5' : '#18181B');
+      ctx.fillText(line1, ca.right - 8, by + 10);
+      ctx.font = '600 9.5px ui-monospace, monospace';
+      ctx.fillStyle = dark ? '#A1A1AA' : '#52525B';
+      ctx.fillText(line2, ca.right - 8, by + 21.5);
+    } else {
+      ctx.font = '500 9.5px Inter, sans-serif';
+      ctx.fillStyle = dark ? 'rgba(161, 161, 170, 0.7)' : 'rgba(113, 113, 122, 0.75)';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillText('Tap or slide to inspect', ca.right - 2, ca.top + 2);
     }
     ctx.restore();
 
-    // Horizontal dashed lime Avg line + right-side pill
     if (typeof cfg.avgVal === 'number') {
       const ay = yScale.getPixelForValue(cfg.avgVal);
       if (!isNaN(ay) && ay >= ca.top && ay <= ca.bottom) {
         ctx.save(); ctx.strokeStyle = dark ? '#84CC16' : '#65A30D';
-        ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(ca.left, ay); ctx.lineTo(ca.right, ay); ctx.stroke();
         ctx.setLineDash([]); ctx.font = '700 9.5px Inter, sans-serif';
         const lbl = `${cfg.avgShort || 'Avg'} ${cfg.avgVal.toFixed(1)}`, tw = ctx.measureText(lbl).width + 10, th = 14;
-        const tx = ca.right - tw - 2, ty = Math.max(ca.top + 18, Math.min(ca.bottom - th - 2, ay - th - 4));
+        const tx = ca.right - tw - 2, ty = Math.max(ca.top + 34, Math.min(ca.bottom - th - 2, ay - th - 4));
         ctx.fillStyle = dark ? 'rgba(132, 204, 22, 0.20)' : 'rgba(101, 163, 13, 0.14)';
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(tx, ty, tw, th, 5); else ctx.rect(tx, ty, tw, th);
@@ -232,7 +266,6 @@ const towerAndFlagPlugin = {
       }
     }
 
-    // #1 Leader summit dot
     if (cfg.leaderTotal > 0) {
       const lBar = chart.getDatasetMeta(0)?.data?.[0];
       if (lBar && !isNaN(lBar.x)) {
@@ -243,7 +276,6 @@ const towerAndFlagPlugin = {
       }
     }
 
-    // Red Potential beam & flag + You! pill
     let hasFlag = false;
     if (cfg.youIdx >= 0) {
       const yBar = chart.getDatasetMeta(0)?.data?.[cfg.youIdx];
@@ -303,35 +335,54 @@ function renderPotentialPlan(potInfo, estTot) {
 }
 function updateChartTheme() {
   if (!activityChartInstance) return;
-  const dark = isDarkMode(), bgGap = dark ? '#18181B' : '#FFFFFF';
-  activityChartInstance.data.datasets.forEach((ds, idx) => {
-    if (idx < 3) ds.borderColor = bgGap;
-    if (ds.isEstCap) {
-      const m = activityChartInstance.$skylineMeta?.matchFlags || [];
-      const hasM = m.some(Boolean);
-      ds.backgroundColor = m.map(f => dark ? `rgba(56, 189, 248, ${!hasM || f ? 0.34 : 0.08})` : `rgba(37, 99, 235, ${!hasM || f ? 0.24 : 0.06})`);
-      ds.borderColor = dark ? '#38BDF8' : '#2563EB';
+  const dark = isDarkMode(), cfg = activityChartInstance.$skylineMeta;
+  if (cfg) {
+    const cols = _skylineBarColors(cfg.shown, cfg.matchMap, dark, cfg.youIdx);
+    activityChartInstance.data.datasets[0].backgroundColor = cols.solid;
+    if (activityChartInstance.data.datasets[1]) {
+      activityChartInstance.data.datasets[1].backgroundColor = cols.estBg;
+      activityChartInstance.data.datasets[1].borderColor = cols.estBd;
     }
-  });
+  }
   const opts = activityChartInstance.options;
-  opts.plugins.tooltip.backgroundColor = dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)';
-  opts.plugins.tooltip.borderColor = dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent';
-  opts.plugins.tooltip.borderWidth = dark ? 1 : 0;
   opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)';
   activityChartInstance.update('none');
 }
 let _chartAnimRaf = 0;
+let _crossRaf = 0;
 
 function _niceSkylineScale(v) {
-  const raw = Math.max(10, Number(v || 0) * 1.15);
+  const raw = Math.max(10, Number(v || 0) * 1.16);
   const steps = [10, 20, 25, 40, 50, 100];
   const step = steps.find(s => raw / s <= 5) || Math.ceil(raw / 5 / 50) * 50;
   return { max: Math.ceil(raw / step) * step, step };
 }
 
-function _barColors(hexRgb, matchFlags, hasSearch) {
-  return matchFlags.map(f => `rgba(${hexRgb}, ${!hasSearch || f ? 0.92 : 0.22})`);
+function _skylineBarColors(shown, matchMap, dark, youIdx) {
+  const pal = getChartMatchPalette(dark), hasSearch = matchMap.size > 0;
+  const solid = [], estBg = [], estBd = [];
+  shown.forEach((it, i) => {
+    const m = matchMap.get(it.key), isYou = i === youIdx, isTop = i === 0;
+    const dim = hasSearch && !m;
+    if (m) {
+      const c = pal[(m.index || 0) % pal.length];
+      solid.push(c); estBg.push(hexToRgba(c, 0.30)); estBd.push(c);
+    } else if (isYou) {
+      const c = dark ? '#38BDF8' : '#2563EB';
+      solid.push(dim ? hexToRgba(c, 0.25) : c);
+      estBg.push(hexToRgba(c, dim ? 0.08 : 0.28)); estBd.push(c);
+    } else if (isTop) {
+      const c = dark ? '#F59E0B' : '#D97706';
+      solid.push(dim ? hexToRgba(c, 0.25) : c);
+      estBg.push(hexToRgba(c, dim ? 0.08 : 0.28)); estBd.push(c);
+    } else {
+      solid.push(dark ? `rgba(148, 163, 184, ${dim ? 0.10 : 0.32})` : `rgba(59, 130, 246, ${dim ? 0.08 : 0.25})`);
+      estBg.push(dark ? `rgba(56, 189, 248, ${dim ? 0.05 : 0.16})` : `rgba(37, 99, 235, ${dim ? 0.04 : 0.12})`);
+      estBd.push(dark ? 'rgba(56, 189, 248, 0.55)' : 'rgba(37, 99, 235, 0.45)');
+    }
+  });
+  return { solid, estBg, estBd };
 }
 
 function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) {
@@ -344,27 +395,21 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
     const warA = Number(pl.warPts || 0), cgA = Number(pl.cgPts || 0), raidA = Number(pl.raidPts || 0), actual = Number(pl.totalPts || 0);
     const estTot = isEst && est ? est[3] : actual;
     const estGain = isEst ? Math.max(0, Number((estTot - actual).toFixed(2))) : 0;
-    const warE = isEst && est ? est[1] : warA, cgE = isEst && est ? Number((est[2] - est[1]).toFixed(2)) : cgA, raidE = isEst && est ? Number((est[3] - est[2]).toFixed(2)) : raidA;
     const total = Number((actual + estGain).toFixed(2));
-    return { pl, key, warA, cgA, raidA, estGain, actual, total, warE, cgE, raidE };
-  }).filter(it => it.total > 0).sort((a, b) => b.total - a.total || b.warE - a.warE || a.pl.name.localeCompare(b.pl.name));
+    return { pl, key, warA, cgA, raidA, estGain, actual, total };
+  }).filter(it => it.total > 0).sort((a, b) => b.total - a.total || b.warA - a.warA || a.pl.name.localeCompare(b.pl.name));
   if (!ranked.length) return null;
 
   const shown = scope === 'top10' ? ranked.slice(0, 10) : ranked;
-  const matchFlags = shown.map(it => matchMap.has(it.key)), hasSearch = matchMap.size > 0;
-  const bgGap = dark ? '#18181B' : '#FFFFFF';
-  const rad = shown.length <= 14 ? 4 : 2, bw = shown.length <= 18 ? 1 : 0;
+  const youIdx = shown.findIndex(it => Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned)));
+  const cols = _skylineBarColors(shown, matchMap, dark, youIdx);
+  const rad = shown.length <= 14 ? 5 : 3;
 
   const datasets = [
-    { label: 'Wars', data: shown.map(it => it.warA), backgroundColor: _barColors('244, 63, 94', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
-    { label: 'CG', data: shown.map(it => it.cgA), backgroundColor: _barColors('16, 185, 129', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
-    { label: 'Raids', data: shown.map(it => it.raidA), backgroundColor: _barColors('245, 158, 11', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
-    { label: 'Est. Gain', isEstCap: true, data: shown.map(it => it.estGain),
-      backgroundColor: matchFlags.map(f => dark ? `rgba(56, 189, 248, ${!hasSearch || f ? 0.34 : 0.08})` : `rgba(37, 99, 235, ${!hasSearch || f ? 0.24 : 0.06})`),
-      borderColor: dark ? '#38BDF8' : '#2563EB', borderWidth: isEst ? 1.2 : 0, borderRadius: { topLeft: rad, topRight: rad }, borderSkipped: 'bottom', stack: 's' }
+    { label: 'Actual', data: shown.map(it => it.actual), backgroundColor: cols.solid, borderRadius: isEst ? 0 : { topLeft: rad, topRight: rad }, borderSkipped: 'bottom', stack: 's' },
+    { label: 'Est. Gain', data: shown.map(it => it.estGain), backgroundColor: cols.estBg, borderColor: cols.estBd, borderWidth: isEst ? 1.2 : 0, borderRadius: { topLeft: rad, topRight: rad }, borderSkipped: 'bottom', stack: 's' }
   ];
 
-  const youIdx = shown.findIndex(it => Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned)));
   const youItem = youIdx >= 0 ? shown[youIdx] : null;
   const potInfo = (isEst && youItem) ? getPinnedPotential(youItem.pl, players, estMap) : null;
   const hasPot = Boolean(potInfo && potInfo.points[3] > youItem.total);
@@ -378,16 +423,39 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const scale = _niceSkylineScale(maxVal);
 
   const meta = {
-    shown, ranked, matchMap, matchFlags, isEst, avgVal, avgShort: scope === 'top10' ? 'Top 10 Avg' : 'Avg',
+    shown, ranked, matchMap, isEst, avgVal, avgShort: scope === 'top10' ? 'Top 10 Avg' : 'Avg',
     youIdx, youTotal: youItem ? youItem.total : 0, leaderTotal: shown[0].total,
-    potShown, potY: potShown ? potInfo.points[3] : 0, potInfo
+    potShown, potY: potShown ? potInfo.points[3] : 0, potInfo, hoverIdx: -1, crossX: null
   };
   return { labels: shown.map(it => it.key), datasets, yMax: scale.max, yStep: scale.step, meta };
 }
+function _glideCrosshair(chart, idx) {
+  const cfg = chart.$skylineMeta;
+  if (!cfg) return;
+  if (_crossRaf) { cancelAnimationFrame(_crossRaf); _crossRaf = 0; }
+  cfg.hoverIdx = idx;
+  if (idx < 0) { cfg.crossX = null; chart.draw(); return; }
+  const bar = chart.getDatasetMeta(0)?.data?.[idx];
+  if (!bar || isNaN(bar.x)) return;
+  if (typeof cfg.crossX !== 'number') { cfg.crossX = bar.x; chart.draw(); return; }
+  const step = () => {
+    if (activityChartInstance !== chart || cfg.hoverIdx !== idx) return;
+    const tx = chart.getDatasetMeta(0)?.data?.[idx]?.x;
+    if (typeof tx !== 'number') return;
+    const dx = tx - cfg.crossX;
+    if (Math.abs(dx) < 0.4) { cfg.crossX = tx; _crossRaf = 0; chart.draw(); return; }
+    cfg.crossX += dx * 0.34;
+    chart.draw();
+    _crossRaf = requestAnimationFrame(step);
+  };
+  _crossRaf = requestAnimationFrame(step);
+}
+
 function renderActivityChart(players, searchQuery, opts = {}) {
   const card = document.getElementById('activityChartCard'), canvas = document.getElementById('activityLineChart');
   if (!card || !canvas) return;
   if (_chartAnimRaf) { cancelAnimationFrame(_chartAnimRaf); _chartAnimRaf = 0; }
+  if (_crossRaf) { cancelAnimationFrame(_crossRaf); _crossRaf = 0; }
   if (typeof Chart === 'undefined' || currentTab === 'Overview' || !Array.isArray(players) || !players.length) {
     if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
     card.classList.add('hidden'); return;
@@ -420,7 +488,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
 
   if (wasExisting) {
     const ch = activityChartInstance;
-    (ch.data.labels || []).forEach((k, i) => oldStacks.set(k, [0, 1, 2, 3].map(d => ch.data.datasets[d]?.data?.[i] ?? 0)));
+    (ch.data.labels || []).forEach((k, i) => oldStacks.set(k, [0, 1].map(d => ch.data.datasets[d]?.data?.[i] ?? 0)));
     oldAvg = ch.$skylineMeta?.avgVal ?? built.meta.avgVal;
     oldPotY = ch.$skylineMeta?.potShown ? ch.$skylineMeta.potY : (ch.$skylineMeta?.youTotal ?? 0);
     oldYMax = ch.scales?.y?.max || built.yMax;
@@ -430,7 +498,14 @@ function renderActivityChart(players, searchQuery, opts = {}) {
       options: {
         responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
         barPercentage: 0.80, categoryPercentage: 0.88,
+        events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'],
         interaction: { mode: 'index', intersect: false },
+        onHover(evt, _els, chart) {
+          if (evt.type === 'mouseout') { _glideCrosshair(chart, -1); return; }
+          const pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+          const nextIdx = pts.length ? pts[0].index : -1;
+          if (chart.$skylineMeta && chart.$skylineMeta.hoverIdx !== nextIdx) _glideCrosshair(chart, nextIdx);
+        },
         scales: {
           x: { stacked: true, display: false },
           y: { stacked: true, beginAtZero: true, min: 0, max: built.yMax, border: { display: false },
@@ -438,39 +513,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
             grid: { color: dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)' },
             ticks: { stepSize: built.yStep, precision: 0, includeBounds: false, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, callback: v => Number.isInteger(v) ? v : '' } }
         },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            animation: { duration: 220, easing: 'easeOutCubic' },
-            backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
-            borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
-            padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
-            callbacks: {
-              title(items) {
-                const idx = items[0]?.dataIndex, m = activityChartInstance?.$skylineMeta;
-                if (idx === undefined || !m?.shown?.[idx]) return '';
-                const it = m.shown[idx], isYou = idx === m.youIdx;
-                return `#${idx + 1} ${it.pl.name}${isYou ? ' (You)' : ''}${m.isEst ? ' • Est.' : ''}`;
-              },
-              label(item) {
-                const idx = item.dataIndex, dIdx = item.datasetIndex, m = activityChartInstance?.$skylineMeta, it = m?.shown?.[idx];
-                if (!it) return '';
-                if (dIdx === 0) return `Wars: ${it.warA.toFixed(2)} pts${m.isEst && it.warE > it.warA ? ` → ${it.warE.toFixed(2)}` : ''}`;
-                if (dIdx === 1) return `Clan Games: ${it.cgA.toFixed(2)} pts${m.isEst && it.cgE > it.cgA ? ` → ${it.cgE.toFixed(2)}` : ''}`;
-                if (dIdx === 2) return `Raids: ${it.raidA.toFixed(2)} pts${m.isEst && it.raidE > it.raidA ? ` → ${it.raidE.toFixed(2)}` : ''}`;
-                if (dIdx === 3 && m.isEst && it.estGain > 0) return `Projected Gain: +${it.estGain.toFixed(2)} pts`;
-                return null;
-              },
-              afterBody(items) {
-                const idx = items[0]?.dataIndex, m = activityChartInstance?.$skylineMeta, it = m?.shown?.[idx];
-                if (!it) return [];
-                const out = [`Total: ${it.total.toFixed(2)} pts${m.isEst ? ` (Actual: ${it.actual.toFixed(2)})` : ''}`];
-                if (idx === m.youIdx && m.potShown && m.potInfo) out.push(`Potential #${m.potInfo.rank}: ${m.potY.toFixed(2)} pts (+${(m.potY - it.total).toFixed(2)})`);
-                return out;
-              }
-            }
-          }
-        }
+        plugins: { legend: { display: false }, tooltip: { enabled: false } }
       }
     });
   }
@@ -486,12 +529,12 @@ function renderActivityChart(players, searchQuery, opts = {}) {
 
   const n = built.labels.length;
   const timings = built.labels.map((k, i) => ({
-    s: oldStacks.get(k) || [0, 0, 0, 0],
+    s: oldStacks.get(k) || [0, 0],
     dly: n <= 1 ? 0 : Math.round((i / (n - 1)) * 180), span: 360
   }));
 
   if (!wasExisting) {
-    [0, 1, 2, 3].forEach(d => ch.data.datasets[d].data.fill(0));
+    [0, 1].forEach(d => ch.data.datasets[d].data.fill(0));
     ch.$skylineMeta.avgVal = 0; ch.$skylineMeta.youTotal = 0; ch.$skylineMeta.leaderTotal = 0; ch.$skylineMeta.potY = 0;
     ch.update('none');
   }
@@ -505,12 +548,13 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = ease(p);
     for (let i = 0; i < n; i++) {
       const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = ease(tp);
-      for (let d = 0; d < 4; d++) ch.data.datasets[d].data[i] = tm.s[d] + (targets[d][i] - tm.s[d]) * te;
+      for (let d = 0; d < 2; d++) ch.data.datasets[d].data[i] = tm.s[d] + (targets[d][i] - tm.s[d]) * te;
     }
     const m = ch.$skylineMeta, tm0 = built.meta;
     m.avgVal = oldAvg + (tm0.avgVal - oldAvg) * e;
-    m.leaderTotal = (timings[0] ? (timings[0].s[0] + timings[0].s[1] + timings[0].s[2] + timings[0].s[3]) : 0) + (tm0.leaderTotal - (timings[0] ? (timings[0].s[0] + timings[0].s[1] + timings[0].s[2] + timings[0].s[3]) : 0)) * e;
-    if (m.youIdx >= 0) m.youTotal = [0, 1, 2, 3].reduce((acc, d) => acc + ch.data.datasets[d].data[m.youIdx], 0);
+    const l0 = timings[0] ? (timings[0].s[0] + timings[0].s[1]) : 0;
+    m.leaderTotal = l0 + (tm0.leaderTotal - l0) * e;
+    if (m.youIdx >= 0) m.youTotal = ch.data.datasets[0].data[m.youIdx] + ch.data.datasets[1].data[m.youIdx];
     if (m.potShown) m.potY = (wasExisting ? oldPotY : 0) + (tm0.potY - (wasExisting ? oldPotY : 0)) * e;
     ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
     ch.update('none');
