@@ -1133,8 +1133,8 @@ function injectDrawerBrand() {
   hdr.classList.add('justify-between');
   const d = document.createElement('div');
   d.id = 'drawerBotBrand';
-  d.className = 'flex items-center gap-2 min-w-0';
-  d.innerHTML = `<span role="img" aria-label="ClashFlare" style="background-image:url('/icon-192.png?v=2')" class="w-7 h-7 rounded-xl border border-black/5 dark:border-white/10 bg-cover bg-center shrink-0 block"></span><div class="min-w-0 flex items-center gap-1.5"><span class="text-sm font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">ClashFlare</span><span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:bg-sky-500/15 dark:text-sky-300">Bot</span></div>`;
+  d.className = 'min-w-0 pl-0.5 select-none';
+  d.innerHTML = `<span class="inline-block text-xl font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
   hdr.insertBefore(d, hdr.firstChild);
 }
 async function syncWithDiscord(opts = {}) {
