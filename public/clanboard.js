@@ -391,22 +391,31 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
     const k = p.tag.toUpperCase(), pk = cbFbK(p.tag), cm = curMap.get(k), sh = sheetMap.get(k);
     const hits = cm ? cm.attacks : 0, limit = cm ? cm.limit : 6, wkndGold = cm ? cm.loot : 0;
     const apiMonthGold = monthTotals.get(k) || 0, sheetGold = sh ? sh.raidRaw : 0, prevApi = Math.max(0, apiMonthGold - wkndGold);
-    let prevGold = prevApi;
-    if (wkEntry?.sheet && !wkEntry.partialZeroOnly) {
-      prevGold = wkEntry.sheet[pk] !== undefined ? Number(wkEntry.sheet[pk]) : prevApi;
-    } else if (settled?.sheet) {
-      if (curWk && settled.wk === curWk) {
-        if (settled.sheet[pk] !== undefined) {
-          const sv = Number(settled.sheet[pk]) || 0;
-          prevGold = sv >= wkndGold ? (sv - wkndGold) : sv;
+      const midApiGold = (settled?.wk && curWk) ? monthSeasons.reduce((acc, s) => {
+        const swk = String(s.startTime || '').slice(0, 10);
+        if (swk > settled.wk && swk < curWk) {
+          const mm = (s.members || []).find(x => String(x.tag || '').toUpperCase() === k);
+          if (mm) acc += (mm.loot || 0);
         }
-      } else {
-        prevGold = settled.sheet[pk] !== undefined ? Number(settled.sheet[pk]) : Math.max(prevApi, sheetGold);
+        return acc;
+      }, 0) : 0;
+      let prevGold = prevApi;
+      if (wkEntry?.sheet && !wkEntry.partialZeroOnly) {
+        prevGold = wkEntry.sheet[pk] !== undefined ? Math.max(prevApi, Number(wkEntry.sheet[pk]) || 0) : prevApi;
+      } else if (settled?.sheet) {
+        if (curWk && settled.wk === curWk) {
+          if (settled.sheet[pk] !== undefined) {
+            const sv = Number(settled.sheet[pk]) || 0;
+            const settledAfter = settled.capturedAt && curS.startTime && Date.parse(settled.capturedAt) > Date.parse(curS.startTime);
+            prevGold = (settledAfter && sv >= prevApi + wkndGold) ? (sv - wkndGold) : Math.max(prevApi, sv);
+          }
+        } else if (settled.sheet[pk] !== undefined) {
+          prevGold = Math.max(prevApi, (Number(settled.sheet[pk]) || 0) + midApiGold);
+        }
+      } else if (preWk?.sheet && (!curWk || (preWk.lastEndedWk && preWk.lastEndedWk !== curWk))) {
+        prevGold = preWk.sheet[pk] !== undefined ? Math.max(prevApi, Number(preWk.sheet[pk]) || 0) : prevApi;
       }
-    } else if (preWk?.sheet && (!curWk || (preWk.lastEndedWk && preWk.lastEndedWk !== curWk))) {
-      prevGold = preWk.sheet[pk] !== undefined ? Number(preWk.sheet[pk]) : Math.max(prevApi, sheetGold);
-    }
-    const recGold = prevGold + wkndGold;
+      const recGold = prevGold + wkndGold;
     return { ...p, hits, limit, wkndGold, prevApi: prevGold, apiMonthGold, sheetGold, recGold };
   }).sort((a, b) => b.recGold - a.recGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
   const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || (p.recGold > 0 && p.recGold !== p.sheetGold)));
