@@ -746,9 +746,10 @@ function fmtRem(ms) {
   const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60;
   return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
 }
-let _vdCat = 'All', _vdOpen = false;
+let _vdCat = 'All', _vdOpen = false, _vdLay = (() => { try { return localStorage.getItem('meteors_vd_layout_v1') || 'grid'; } catch (e) { return 'grid'; } })();
 function toggleVillageDetails() { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
 function setVillageDetailCat(cat) { _vdCat = cat; renderDrawerAccountPane(false); }
+function setVillageDetailLayout(lay) { _vdLay = lay; try { localStorage.setItem('meteors_vd_layout_v1', lay); } catch (e) {} renderDrawerAccountPane(false); }
 let _idByName = null;
 function _getIdByName() {
   if (_idByName && window._idByNameHasStatic === Boolean(window.COC_STATIC)) return _idByName;
@@ -764,14 +765,7 @@ function _lookupAsset(id, fallbackName = '', fallbackGrp = '') {
   const rid = id || _getIdByName().get(String(fallbackName || '').toLowerCase()) || 0;
   const st = rid ? window.COC_STATIC?.[rid] : null, loc = rid ? window.COC_ASSETS?.[rid] : null;
   const thMap = Array.isArray(st?.[3]) && st[3].length ? st[3] : null;
-  return {
-    id: rid,
-    name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName,
-    grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core',
-    max: st?.[2] || 0,
-    thMap,
-    icon: st?.[4] ? `https://assets.clashk.ing/${st[4]}` : ''
-  };
+  return { id: rid, name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName, grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core', max: st?.[2] || 0, thMap, icon: st?.[4] ? `https://assets.clashk.ing/${st[4]}` : '' };
 }
 function _maxForHall(stInfo, hallLvl) {
   if (!stInfo) return 0;
@@ -782,6 +776,10 @@ function _maxForHall(stInfo, hallLvl) {
   }
   return stInfo.max || 0;
 }
+window.getTimerIcon = function (t) {
+  const clean = String(fmtTimerLabel(t?.label || '')).replace(/\s+(?:Lv\.\d+|Ready)$/i, '').trim();
+  return _lookupAsset(t?.id || 0, clean)?.icon || '';
+};
 function parseVillageExport(raw) {
   const j = JSON.parse(String(raw || '').trim());
   if (!j || typeof j !== 'object' || !j.tag) throw new Error('Invalid Village JSON');
@@ -868,6 +866,7 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
           const hit = leftover.splice(idx, 1)[0];
           it.name = hit.name;
           it.max = hit.maxLevel || it.max || 27;
+          if (!it.icon) { const ex = Object.values(window.COC_STATIC || {}).find(v => v?.[1] === 'Equipment' && v?.[4]); const sl = hit.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); it.icon = ex ? `https://assets.clashk.ing/${ex[4].replace(/[^/]+(\.[a-z]+)$/i, sl + '$1')}` : `https://assets.clashk.ing/equipment/${sl}.webp`; }
         }
       } else if (it.grp === 'Equipment') {
         const liveEq = pdEqMap.get(it.name.toLowerCase());
@@ -927,28 +926,31 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
   const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax ? '/' + wallMax : ''} ×${c}</span>`).join('') : '';
   const summaryBar = overall.has ? `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 space-y-1.5"><div class="flex items-center justify-between text-[10.5px] font-semibold"><span class="text-ink dark:text-zinc-200">${escapeHtml(_vdCat)} • ${overall.maxd}/${overall.tot} maxed</span><span class="font-mono font-extrabold ${overall.pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${overall.pct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${overall.pct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${overall.pct}%"></div></div></div>` : '';
 
+  const lay = ['grid', 'rows', 'tiles'].includes(_vdLay) ? _vdLay : 'grid';
+  const layFn = onCatFn === 'setHomeProfileVdCat' ? 'setHomeProfileVdLay' : 'setVillageDetailLayout';
   const renderCell = it => {
     const barCol = it.anyUp ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
     const lvlStr = it.minLvl === it.maxLvl ? `${it.maxLvl}` : `${it.minLvl}–${it.maxLvl}`;
     const lvlTxt = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">Max ${it.maxLvl}</span>` : `${lvlStr}<span class="text-zinc-400">/${it.max}</span>`) : `Lv.${lvlStr}`;
-    return `<div class="bg-white dark:bg-zinc-900 px-2 py-1.5 flex items-center gap-1.5 min-w-0">${it.icon ? `<img src="${escapeHtml(it.icon)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-5 h-5 rounded object-contain shrink-0" />` : ''}<div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-1 text-[9.5px] leading-tight"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?`<span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.anyUp?'<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="mt-1 h-[2.5px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div></div>`;
+    const icHtml = it.icon ? `<img src="${escapeHtml(it.icon)}" alt="" onerror="this.style.display='none'" class="${lay === 'tiles' ? 'w-6 h-6' : 'w-5 h-5'} rounded object-contain shrink-0" />` : '';
+    if (lay === 'rows') {
+      return `<div class="bg-white dark:bg-zinc-900 px-2.5 py-1.5 flex items-center gap-2 min-w-0">${icHtml}<span class="text-[10.5px] font-semibold truncate text-ink dark:text-zinc-200 flex-1 min-w-0">${escapeHtml(it.name)}${it.cnt>1?`<span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.anyUp?'<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><div class="w-16 sm:w-24 shrink-0 flex items-center gap-1.5">${it.max>0?`<div class="flex-1 h-1.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div><span class="font-mono text-[9px] text-zinc-400 w-6 text-right tabular-nums">${it.pct}%</span>`:''}</div><span class="font-mono text-[10px] font-bold shrink-0 tabular-nums text-right w-12 text-ink dark:text-zinc-200">${lvlTxt}</span></div>`;
+    }
+    if (lay === 'tiles') {
+      return `<div class="bg-white dark:bg-zinc-900 p-1.5 flex flex-col items-center text-center gap-1 min-w-0">${icHtml || `<span class="text-[9px] font-bold text-zinc-400 truncate w-full">${escapeHtml(it.name)}</span>`}<div class="w-full truncate text-[9px] font-semibold text-ink dark:text-zinc-200 leading-none">${escapeHtml(it.name)}${it.cnt>1?` ×${it.cnt}`:''}</div><div class="font-mono text-[9px] font-bold leading-none tabular-nums">${lvlTxt}</div>${it.max>0?`<div class="h-[2.5px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div>`;
+    }
+    return `<div class="bg-white dark:bg-zinc-900 px-2 py-1.5 flex items-center gap-1.5 min-w-0">${icHtml}<div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-1 text-[9.5px] leading-tight"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?`<span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.anyUp?'<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="mt-1 h-[2.5px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div></div>`;
   };
-
+  const gridCls = lay === 'rows' ? 'grid grid-cols-1 gap-px' : (lay === 'tiles' ? `grid grid-cols-3 ${fullPage ? 'sm:grid-cols-5 lg:grid-cols-6' : ''} gap-px` : `grid grid-cols-2 ${fullPage ? 'sm:grid-cols-3 lg:grid-cols-4' : ''} gap-px`);
   const sectionsHtml = SECS.map(([title, grps]) => {
     const items = shown.filter(x => grps.includes(x.grp)).sort((a, b) => a.name.localeCompare(b.name));
     if (!items.length) return '';
     const st = calcStats(items);
-    return `<div class="rounded-2xl border border-line/70 dark:border-zinc-800 overflow-hidden bg-zinc-200/60 dark:bg-zinc-800/80">
-      <div class="bg-zinc-50 dark:bg-zinc-800/70 px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10px] font-bold">
-        <span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>
-        ${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}
-      </div>
-      <div class="grid grid-cols-2 ${fullPage ? 'sm:grid-cols-3 lg:grid-cols-4' : ''} gap-px">${items.map(renderCell).join('')}</div>
-    </div>`;
+    return `<div class="rounded-2xl border border-line/70 dark:border-zinc-800 overflow-hidden bg-zinc-200/60 dark:bg-zinc-800/80"><div class="bg-zinc-50 dark:bg-zinc-800/70 px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10px] font-bold"><span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="${gridCls}">${items.map(renderCell).join('')}</div></div>`;
   }).join('');
-
+  const layBtns = `<div class="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0">${[['grid','Grid'],['rows','Rows'],['tiles','Tiles']].map(([k,l])=>`<button type="button" onclick="${layFn}('${k}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${lay===k?'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs':'text-zinc-500 dark:text-zinc-400'}">${l}</button>`).join('')}</div>`;
   return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5">
-    <div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>
+    <div class="flex items-start justify-between gap-2"><div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>${layBtns}</div>
     ${summaryBar}
     ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
     <div class="${fullPage ? 'space-y-3' : 'space-y-2.5 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div>
@@ -1106,7 +1108,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     const vSorted = vSum ? [...vSum.active].sort((a, b) => ordCat.indexOf(a.cat) - ordCat.indexOf(b.cat) || a.endMs - b.endMs) : [];
     const vGroupedHtml = vSorted.length ? ordCat.map(cat => {
       const items = vSorted.filter(x => x.cat === cat); if (!items.length) return '';
-      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><span class="truncate ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-300'}">${escapeHtml(fmtTimerLabel(t.label))}</span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-300'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
+      return `<div class="space-y-1"><div class="text-[9px] font-bold uppercase tracking-wider text-zinc-400 px-0.5">${escapeHtml(cat)} (${items.length})</div>${items.map((t, idx) => { const isNx = cat === 'Builder' && idx === 0; return `<div class="flex items-center justify-between gap-2 text-[10px] rounded-lg px-2 py-1 ${isNx ? 'bg-zinc-50 dark:bg-zinc-800' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><span class="inline-flex items-center gap-1.5 min-w-0 flex-1 ${isNx ? 'font-semibold text-ink dark:text-white' : 'text-zinc-700 dark:text-zinc-300'}">${(() => { const ic = window.getTimerIcon(t); return ic ? `<img src="${escapeHtml(ic)}" alt="" onerror="this.style.display='none'" class="w-4 h-4 rounded object-contain shrink-0" />` : ''; })()}<span class="truncate">${escapeHtml(fmtTimerLabel(t.label))}</span></span><span class="font-mono shrink-0 ${isNx ? 'font-bold text-blue-600 dark:text-white' : 'font-medium text-zinc-500 dark:text-zinc-300'}">${fmtRem(t.endMs - nowMs)}</span></div>`; }).join('')}</div>`;
     }).join('') : `<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">All upgrades finished!</div>`;
     const vPills = vSum ? `<div class="grid grid-cols-3 gap-1.5 text-center text-[10px]"><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Builders</div><div class="font-mono font-bold ${vSum.bFree > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.bTxt}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Lab</div><div class="font-mono font-bold ${vSum.lTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.lTxt || '—'}</div></div><div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-1.5 py-1"><div class="text-[9px] text-zinc-400">Pet House</div><div class="font-mono font-bold ${vSum.pTxt === 'Free' ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${vSum.pTxt || '—'}</div></div></div>` : '';
     const vCard = vData ? `
