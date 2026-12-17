@@ -472,18 +472,20 @@ function renderActivityChart(players, searchQuery, opts = {}) {
       ch.update('none'); return;
     }
 
+    const sine = x => -(Math.cos(Math.PI * x) - 1) / 2;
     const timings = targets.map((pt, i) => {
       const prev = oldMap.get(`${pt.tag}|${pt.name}`);
       const dly = Math.min(220, i * (scope === 'top10' ? 14 : 5));
-      return { sx: prev ? prev.x : 0, sy: prev ? prev.y : pt.y, dly, span: 340 };
+      return { sx: prev ? prev.x : 0, sy: prev ? prev.y : pt.y, dly, span: 380 };
     });
-    const t0 = performance.now(), dur = 580;
+    ch.options.scales.x.ticks.stepSize = built.xStep;
+    const t0 = performance.now(), dur = 620;
     const step = (now) => {
       if (activityChartInstance !== ch) return;
-      const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = 1 - Math.pow(1 - p, 3);
+      const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = sine(p);
       const tDs = ch.data.datasets[0];
       tDs.data.forEach((pt, i) => {
-        const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = 1 - Math.pow(1 - tp, 3);
+        const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = sine(tp);
         pt.x = tm.sx + (targets[i].x - tm.sx) * te;
         pt.y = tm.sy + (targets[i].y - tm.sy) * te;
         tDs.pointRadius[i] = (tp < 1 && pt.x > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.2) : targetRadii[i];
@@ -497,8 +499,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         ch.data.datasets[2].data[0].fromX = youLive ? youLive.x : targetPot.fromX;
         ch.data.datasets[2].data[0].y = youLive ? youLive.y : targetPot.y;
       }
-      ch.options.scales.x.ticks.stepSize = built.xStep;
-      ch.options.scales.x.max = Math.max(10, Math.round(oldXMax + (built.xMax - oldXMax) * e));
+      ch.options.scales.x.max = Math.max(10, oldXMax + (built.xMax - oldXMax) * e);
       ch.update('none');
       if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
       else { _chartAnimRaf = 0; ch.options.scales.x.max = built.xMax; ch.update('none'); }
@@ -510,7 +511,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   activityChartInstance = new Chart(canvas.getContext('2d'), {
     type: 'scatter', data: { datasets: built.datasets }, plugins: [towerAndFlagPlugin],
     options: {
-      responsive: true, maintainAspectRatio: false, animation: shouldAnim ? { duration: 420 } : false,
+      responsive: true, maintainAspectRatio: false, animation: shouldAnim ? { duration: 520, easing: 'easeInOutSine' } : false,
       interaction: { mode: 'nearest', intersect: false },
       scales: {
         x: { type: 'linear', min: 0, max: built.xMax, border: { display: false },
