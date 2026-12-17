@@ -476,7 +476,6 @@ function _runChartTween(ch, oldMap, oldAvg, oldPot, oldXMax, built, targets, tar
   };
   _chartAnimRaf = requestAnimationFrame(step);
 }
-
 function renderActivityChart(players, searchQuery, opts = {}) {
   const card = document.getElementById('activityChartCard'), canvas = document.getElementById('activityLineChart');
   if (!card || !canvas) return;
@@ -508,65 +507,112 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   }
 
   const shouldAnim = Boolean(opts && (opts.animate || opts.animateScope));
+  const wasExisting = Boolean(activityChartInstance);
+  let oldMap = new Map(), oldAvg = 0, oldPot = null, oldXMax = built.xMax;
+
+  if (wasExisting) {
+    const ch = activityChartInstance;
+    oldMap = new Map((ch.data.datasets.find(d => d.isTowers)?.data || []).map(pt => [`${pt.tag}|${pt.name}`, { x: pt.x, y: pt.y }]));
+    oldAvg = ch.data.datasets.find(d => d.isAvg)?.data?.[0]?.x ?? built.datasets[1].data[0].x;
+    oldPot = ch.data.datasets.find(d => d.isPotential)?.data?.[0] || null;
+    oldXMax = ch.scales?.x?.max || built.xMax;
+  } else {
+    activityChartInstance = new Chart(canvas.getContext('2d'), {
+      type: 'scatter', data: { datasets: built.datasets }, plugins: [towerAndFlagPlugin],
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'nearest', intersect: false },
+        scales: {
+          x: { type: 'linear', min: 0, max: built.xMax, border: { display: false },
+            grid: { color: dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)' },
+            ticks: { stepSize: built.xStep, precision: 0, includeBounds: false, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0, callback: v => Number.isInteger(v) ? v : '' } },
+          y: { type: 'linear', min: 0, max: 100, display: false }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            animation: { duration: 180, easing: 'easeOutQuart' },
+            backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
+            borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
+            padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
+            callbacks: {
+              title(items) {
+                const it = items[0]; if (!it) return '';
+                const ds = it.dataset, raw = it.raw;
+                if (ds.isPotential) return `Potential Target (#${raw.potInfo.rank})`;
+                if (ds.isAvg) return scope === 'top10' ? 'Top 10 Average' : 'Clan Average';
+                return `#${raw.rank} ${raw.name}${raw.isPinned ? ' (You)' : ''}${ds.isEst ? ' • Est.' : ''}`;
+              },
+              label(it) {
+                const ds = it.dataset, raw = it.raw;
+                if (ds.isPotential) return [`Target: ${raw.x.toFixed(2)} pts`, `+${(raw.x - raw.fromX).toFixed(2)} vs Est. (${raw.fromX.toFixed(2)})`];
+                if (ds.isAvg) return `Average: ${raw.x.toFixed(2)} pts`;
+                const lines = [`Total: ${raw.x.toFixed(2)} pts${ds.isEst ? ` (Actual: ${raw.actualTotal.toFixed(2)})` : ''}`];
+                lines.push(`Wars: ${raw.warPts.toFixed(2)} • CG: ${raw.cgPts.toFixed(2)} • Raids: ${raw.raidPts.toFixed(2)}`);
+                return lines;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  const ch = activityChartInstance;
   const targets = built.datasets[0].data.map(pt => ({ ...pt }));
   const targetRadii = [...built.datasets[0].pointRadius];
   const targetAvgX = built.datasets[1].data[0].x;
   const targetPot = built.datasets[2]?.data?.[0] ? { ...built.datasets[2].data[0] } : null;
 
-  if (activityChartInstance) {
-    const ch = activityChartInstance;
-    const oldMap = new Map((ch.data.datasets.find(d => d.isTowers)?.data || []).map(pt => [`${pt.tag}|${pt.name}`, { x: pt.x, y: pt.y }]));
-    const oldAvg = ch.data.datasets.find(d => d.isAvg)?.data?.[0]?.x ?? targetAvgX;
-    const oldPot = ch.data.datasets.find(d => d.isPotential)?.data?.[0] || null;
-    const oldXMax = ch.scales?.x?.max || built.xMax;
-    ch.data.datasets = built.datasets;
-    if (!shouldAnim) {
-      ch.options.scales.x.ticks.stepSize = built.xStep; ch.options.scales.x.max = built.xMax;
-      ch.update('none'); return;
-    }
-    _runChartTween(ch, oldMap, oldAvg, oldPot, oldXMax, built, targets, targetRadii, targetAvgX, targetPot, scope);
+  ch.data.datasets = built.datasets;
+  ch.options.scales.x.ticks.stepSize = built.xStep;
+  if (!shouldAnim) {
+    ch.options.scales.x.max = built.xMax;
+    ch.update('none');
     return;
   }
 
-  activityChartInstance = new Chart(canvas.getContext('2d'), {
-    type: 'scatter', data: { datasets: built.datasets }, plugins: [towerAndFlagPlugin],
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: { mode: 'nearest', intersect: false },
-      scales: {
-        x: { type: 'linear', min: 0, max: built.xMax, border: { display: false },
-          grid: { color: dark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(228, 228, 231, 0.65)' },
-          ticks: { stepSize: built.xStep, precision: 0, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0,
-            callback(v) { const s = this.options.ticks.stepSize || 1; return Math.abs(v % s) < 1e-6 ? v : ''; } } },
-        y: { type: 'linear', min: 0, max: 100, display: false }
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          animation: { duration: 180, easing: 'easeOutQuart' },
-          backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
-          borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
-          padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
-          callbacks: {
-            title(items) {
-              const it = items[0]; if (!it) return '';
-              const ds = it.dataset, raw = it.raw;
-              if (ds.isPotential) return `Potential Target (#${raw.potInfo.rank})`;
-              if (ds.isAvg) return scope === 'top10' ? 'Top 10 Average' : 'Clan Average';
-              return `#${raw.rank} ${raw.name}${raw.isPinned ? ' (You)' : ''}${ds.isEst ? ' • Est.' : ''}`;
-            },
-            label(it) {
-              const ds = it.dataset, raw = it.raw;
-              if (ds.isPotential) return [`Target: ${raw.x.toFixed(2)} pts`, `+${(raw.x - raw.fromX).toFixed(2)} vs Est. (${raw.fromX.toFixed(2)})`];
-              if (ds.isAvg) return `Average: ${raw.x.toFixed(2)} pts`;
-              const lines = [`Total: ${raw.x.toFixed(2)} pts${ds.isEst ? ` (Actual: ${raw.actualTotal.toFixed(2)})` : ''}`];
-              lines.push(`Wars: ${raw.warPts.toFixed(2)} • CG: ${raw.cgPts.toFixed(2)} • Raids: ${raw.raidPts.toFixed(2)}`);
-              return lines;
-            }
-          }
-        }
-      }
-    }
+  const visCount = Math.max(1, targets.filter(pt => !pt.hiddenInScope).length);
+  const timings = targets.map((pt, i) => {
+    const prev = wasExisting ? oldMap.get(`${pt.tag}|${pt.name}`) : null;
+    const dly = pt.hiddenInScope ? 0 : (visCount <= 1 ? 0 : Math.round((Math.min(i, visCount - 1) / (visCount - 1)) * 220));
+    return { sx: prev ? prev.x : 0, sy: prev ? prev.y : pt.y, dly, span: 360 };
   });
-  if (shouldAnim) _runChartTween(activityChartInstance, null, 0, null, built.xMax, built, targets, targetRadii, targetAvgX, targetPot, scope);
+
+  if (!wasExisting) {
+    ch.data.datasets[0].data.forEach((pt, i) => { pt.x = timings[i].sx; pt.y = timings[i].sy; });
+    ch.data.datasets[1].data.forEach(pt => { pt.x = 0; });
+    if (ch.data.datasets[2]?.data?.[0]) { ch.data.datasets[2].data[0].x = 0; ch.data.datasets[2].data[0].fromX = 0; }
+    ch.update('none');
+  }
+
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  let t0 = 0;
+  const dur = 580;
+  const step = (now) => {
+    if (activityChartInstance !== ch) return;
+    if (!t0) t0 = now;
+    const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = ease(p);
+    const tDs = ch.data.datasets[0];
+    tDs.data.forEach((pt, i) => {
+      const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = ease(tp);
+      pt.x = tm.sx + (targets[i].x - tm.sx) * te;
+      pt.y = tm.sy + (targets[i].y - tm.sy) * te;
+      tDs.pointRadius[i] = (tp < 1 && pt.x > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.2) : targetRadii[i];
+    });
+    const curAvg = oldAvg + (targetAvgX - oldAvg) * e;
+    ch.data.datasets[1].data.forEach(pt => { pt.x = curAvg; });
+    if (targetPot && ch.data.datasets[2]?.data?.[0]) {
+      const youLive = tDs.data.find(pt => pt.isPinned && !pt.hiddenInScope);
+      const sx = oldPot ? oldPot.x : (wasExisting ? targetPot.fromX : 0);
+      ch.data.datasets[2].data[0].x = sx + (targetPot.x - sx) * e;
+      ch.data.datasets[2].data[0].fromX = youLive ? youLive.x : targetPot.fromX;
+      ch.data.datasets[2].data[0].y = youLive ? youLive.y : targetPot.y;
+    }
+    ch.options.scales.x.max = Math.max(10, oldXMax + (built.xMax - oldXMax) * e);
+    ch.update('none');
+    if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+    else { _chartAnimRaf = 0; ch.options.scales.x.max = built.xMax; ch.update('none'); }
+  };
+  _chartAnimRaf = requestAnimationFrame(step);
 }
