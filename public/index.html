@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mEtEorsClashed5 — Monthly Gold Pass Activity Tracker</title>
+  <meta name="theme-color" id="themeColorMeta" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="mEtEorsClashed5" />
+  <link rel="manifest" href="/manifest.json?v=4" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2" />
+  <link rel="apple-touch-icon" href="/icon-192.png?v=2" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('meteors_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved === 'dark' || (!saved && prefersDark);
+        if (isDark) {
+          document.documentElement.classList.add('dark');
+        }
+        var meta = document.getElementById('themeColorMeta');
+        if (meta) {
+          meta.setAttribute('content', isDark ? '#18181B' : '#FFFFFF');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=33" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            surface: '#FAFAFA', card: '#FFFFFF', ink: '#18181B', muted: '#71717A', line: '#E4E4E7',
+            gold: { 50: '#FFFBEB', 100: '#FEF3C7', 200: '#FDE68A', 400: '#FBBF24', 500: '#F59E0B', 600: '#D97706', 700: '#B45309' }
+          },
+          boxShadow: { 'apple': '0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 16px rgba(24, 24, 27, 0.03)' }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-surface dark:bg-zinc-950 text-ink dark:text-zinc-100 font-sans min-h-screen flex flex-col select-none">
+
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-zinc-900/85 backdrop-blur-md border-b border-line dark:border-zinc-800">
+    <div id="headerInner" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2.5 sm:gap-3 transition-[max-width] duration-300 ease-out">
+      <div class="flex items-center min-w-0">
+        <span id="headerLogoLink" aria-hidden="true" class="shrink-0 mr-2.5 sm:mr-3 rounded-xl block"><span role="img" aria-label="mEtEorsClashed5" style="background-image: url('/icon-192.png?v=2'); -webkit-touch-callout: none;" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-xs border border-black/5 dark:border-white/10 bg-cover bg-center block pointer-events-none select-none"></span></span>
+        <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <a id="headerBrandLink" href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer"
+            title="Join mEtEorsClashed5 Lobby on Discord"
+            class="text-base sm:text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 truncate inline-flex items-center gap-1">
+            <span class="truncate">mEtEorsClashed5 Lobby</span>
+            <svg class="w-3.5 h-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+          <button id="headerTagDesktop" type="button" onclick="copyText('#88Q2PUGL')" title="Copy Clan Tag" aria-label="Copy clan tag #88Q2PUGL"
+            class="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 active:scale-95 transition-transform duration-150 shrink-0">
+            <span>#88Q2PUGL</span>
+            <svg class="w-3 h-3 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <p id="headerSubtitle" class="text-[11px] sm:text-xs text-muted dark:text-zinc-400 truncate">Monthly Gold Pass Tracker</p>
+          <button id="headerTagMobile" type="button" onclick="copyText('#88Q2PUGL')" title="Copy Clan Tag" aria-label="Copy clan tag #88Q2PUGL"
+            class="sm:hidden inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white whitespace-nowrap shrink-0 active:scale-95 transition-transform duration-150">
+            <span>• #88Q2PUGL</span>
+          </button>
+        </div>
+      </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="syncStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="syncStatusText">Connecting...</span>
+        </div>
+        <button id="connStatusPill" type="button" onclick="if(this.dataset.msg) showToast(this.dataset.msg)" aria-live="polite" title="Connection status"
+          class="inline-flex items-center justify-center w-9 h-9 rounded-xl text-emerald-600 dark:text-emerald-400 [@media(hover:hover)]:hover:bg-zinc-100/80 [@media(hover:hover)]:dark:hover:bg-zinc-800/80 active:scale-[0.94] transition-colors duration-200 shrink-0">
+          <span id="connStatusIcon" class="w-[18px] h-[18px] flex items-center justify-center shrink-0"></span>
+        </button>
+        <button id="menuDrawerBtn" type="button" onclick="openSideDrawer()" title="Menu, Notifications &amp; Settings" aria-label="Open menu"
+          class="relative inline-flex items-center justify-center w-9 h-9 rounded-xl text-zinc-700 dark:text-zinc-200 [@media(hover:hover)]:hover:bg-zinc-100/80 [@media(hover:hover)]:dark:hover:bg-zinc-800/80 active:scale-[0.94] transition-transform duration-150 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+          <span id="menuUnreadDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-zinc-900 pointer-events-none"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-4 sm:pb-6 transition-[max-width] duration-300 ease-out">
+    <div id="trackerControlsRow" class="hidden">
+      <div class="flex items-center justify-between gap-2">
+      <div id="tabBar" class="inline-flex p-1 rounded-2xl bg-zinc-200/70 dark:bg-zinc-800/80 overflow-x-auto no-scrollbar max-w-full" role="tablist">
+        <button type="button" onclick="switchTab('Overview')" data-tab="Overview" class="tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-transform duration-150 active:scale-[0.97] whitespace-nowrap">Overview</button>
+      </div>
+      <button id="archiveBtn" type="button" onclick="openArchiveModal()" title="View Past &amp; All Months" aria-label="Open season archive"
+        class="relative inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-ink dark:hover:text-white hover:bg-zinc-50 dark:hover:bg-zinc-800 active:scale-[0.96] transition-transform duration-150 shadow-xs shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span id="archiveBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+      </div>
+    </div>
+
+    <div id="demoNoticeBanner" class="hidden mt-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-line dark:border-zinc-800 px-4 py-3 flex items-start sm:items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 animate-fade-up">
+      <div class="flex items-start sm:items-center gap-2.5">
+        <span class="mt-0.5 sm:mt-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold shrink-0">i</span>
+        <p id="demoNoticeText">Connected to your Google Sheet. Click <strong>Refresh</strong> to pull the latest numbers.</p>
+      </div>
+      <button type="button" onclick="document.getElementById('demoNoticeBanner').classList.add('hidden')" class="text-zinc-600 dark:text-zinc-300 hover:text-ink dark:hover:text-white font-semibold shrink-0 active:scale-95 transition-transform duration-150">Dismiss</button>
+    </div>
+
+    <section id="homeSection" class="hidden animate-fade-up space-y-4 sm:space-y-5">
+      <div id="homeLiveHub" class="hidden space-y-4 sm:space-y-5"></div>
+      <div id="homeEmptyFallback" class="min-h-[72vh] flex flex-col items-center justify-center text-center gap-3 px-6">
+        <div id="homeLoaderWrap" class="flex items-center justify-center">
+          <svg id="homeSpinnerSvg" class="w-10 h-10 text-blue-600 dark:text-zinc-100 loader-ring" viewBox="0 0 50 50" aria-hidden="true">
+            <circle cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" class="opacity-15"></circle>
+            <circle id="homeSpinnerArc" cx="25" cy="25" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" class="loader-arc"></circle>
+          </svg>
+        </div>
+        <span id="homeLoadTitle" class="text-xs font-semibold text-muted dark:text-zinc-400">Loading</span>
+        <div id="homeFailActions" class="hidden pt-1 flex items-center justify-center gap-2">
+          <button type="button" onclick="retryClanHomeInfo()" class="px-4 py-2 rounded-xl bg-zinc-200/80 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Retry</button>
+          <button type="button" onclick="switchMainView('tracker')" class="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Giveaway Tracker</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="clanboardSection" class="hidden animate-fade-up space-y-4 sm:space-y-5"></section>
+
+    <section id="overviewSection" class="hidden mt-4 sm:mt-5 space-y-6 animate-fade-up"></section>
+
+    <section id="leaderboardSection" class="hidden mt-4 sm:mt-5 animate-fade-up">
+      <div id="splitLayoutContainer" class="space-y-5 sm:space-y-6">
+        <!-- Left Column in Split View: Spotlight, Pinned Card, Chart, KPIs -->
+        <div id="splitLeftCol" class="space-y-5 sm:space-y-6">
+          <div id="leaderSpotlightCard" class="hidden rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple animate-fade-up">
+            <div id="leaderSpotlightInner" class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Current #1 Gold Pass Spot</span>
+                  <span id="spotlightMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">December 2026</span>
+                  <span id="spotlightCountdownPill" class="hidden px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">—</span>
+                  <span id="runnerUpPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100/80 dark:bg-zinc-800/70 text-zinc-500 dark:text-zinc-400">#2: —</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                  <h2 id="leaderName" class="text-xl sm:text-2xl font-bold tracking-tight text-ink dark:text-zinc-100">Loading...</h2>
+                  <button id="leaderTagBtn" type="button" onclick="copyTagFromSpotlight()" aria-label="Copy leader player tag" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200/80 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 font-mono text-xs font-medium active:scale-95 transition-transform duration-150" title="Copy Player Tag">
+                    <span id="leaderTag">#—</span>
+                    <svg class="w-3 h-3 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3">
+                <div class="grid grid-cols-3 gap-2 flex-1 sm:flex-initial">
+                  <div class="rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 px-3 py-2 text-center"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Wars</div><div id="leaderWarPts" class="text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 mt-0.5 font-mono">0.00</div></div>
+                  <div class="rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 px-3 py-2 text-center"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">CG</div><div id="leaderCgPts" class="text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 mt-0.5 font-mono">0.00</div></div>
+                  <div class="rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 px-3 py-2 text-center"><div class="text-[10px] font-medium text-muted dark:text-zinc-400">Raids</div><div id="leaderRaidPts" class="text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 mt-0.5 font-mono">0.00</div></div>
+                </div>
+                <div class="rounded-xl bg-amber-500/10 px-4 py-2 text-right shrink-0">
+                  <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">Total</div>
+                  <div id="leaderTotalPts" class="text-lg sm:text-xl font-extrabold text-amber-900 dark:text-amber-200 font-mono leading-tight">0.00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="pinnedPlayerCard" class="hidden rounded-2xl bg-blue-50/50 dark:bg-zinc-900 border border-blue-200/80 dark:border-zinc-800 p-4 shadow-apple animate-fade-up">
+            <div id="pinnedCardInner" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start sm:items-center justify-between gap-3 min-w-0 flex-1">
+                <div id="pinnedJumpArea" role="button" tabindex="0" onclick="jumpToPinnedPlayer()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();jumpToPinnedPlayer();}" title="Jump to your account on the leaderboard"
+                  class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer rounded-xl -m-1.5 p-1.5 hover:bg-blue-100/50 dark:hover:bg-zinc-800/60 transition-colors duration-150">
+                  <span id="pinnedRankBadge" class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-extrabold shrink-0">#—</span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span id="pinnedCardLabel" class="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-zinc-400">★ Your Pinned Account</span>
+                      <span id="pinnedTagText" class="text-[11px] font-mono text-zinc-500 dark:text-zinc-500">#—</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
+                      <span class="inline-flex items-center gap-1 min-w-0 max-w-full"><span id="pinnedNameText" class="text-sm sm:text-base font-extrabold text-ink dark:text-zinc-100 truncate">Player</span><svg id="pinnedVerifiedIcon" class="hidden w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                      <span id="pinnedGapText" class="text-xs font-medium text-blue-700 dark:text-zinc-400">—</span>
+                    </div>
+                  </div>
+                </div>
+                <button id="pinnedUnpinMobile" type="button" onclick="unpinPlayer()" title="Unpin account" aria-label="Unpin my account"
+                  class="sm:hidden w-7 h-7 rounded-lg bg-white/80 dark:bg-zinc-800 hover:bg-white dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white text-xs font-bold inline-flex items-center justify-center shrink-0 active:scale-90 transition-transform duration-150">✕</button>
+              </div>
+
+              <div id="pinnedActionsWrap" class="flex items-center justify-between sm:justify-end gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-blue-200/60 dark:border-zinc-800 shrink-0">
+                <span id="pinnedTotalPts" class="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 font-mono text-sm font-extrabold text-ink dark:text-zinc-100 shrink-0">0.00 pts</span>
+                <button id="pinnedExpandBtn" type="button" aria-expanded="false" onclick="togglePinnedExpand()"
+                  class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.97] transition-transform duration-150">
+                  <span id="pinnedExpandLabel">Breakdown</span>
+                  <svg id="pinnedExpandChevron" class="w-3.5 h-3.5 transition-transform duration-200 ease-out" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                <button id="pinnedUnpinDesktop" type="button" onclick="unpinPlayer()" title="Unpin account" aria-label="Unpin my account"
+                  class="hidden sm:inline-flex w-8 h-8 rounded-xl bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white text-xs font-bold items-center justify-center shrink-0 active:scale-90 transition-transform duration-150">✕</button>
+              </div>
+            </div>
+
+            <div id="pinnedAccordion" class="accordion-panel">
+              <div class="accordion-inner">
+                <div class="pt-3.5 mt-3.5 border-t border-blue-200/60 dark:border-zinc-800 space-y-3">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-white/80 dark:bg-zinc-800/60 p-3">
+                    <div id="pinnedGapTasks" class="text-xs font-medium text-zinc-700 dark:text-zinc-300 space-y-1">—</div>
+                    <div id="pinnedBarWrap" class="hidden sm:w-48 w-full space-y-1 shrink-0">
+                      <div class="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Wars</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>CG</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Raids</span>
+                      </div>
+                      <div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden flex">
+                        <div id="pinnedBarWar" class="h-full bg-rose-500 transition-[width] duration-500 ease-out" style="width: 0%"></div>
+                        <div id="pinnedBarCg" class="h-full bg-zinc-400 transition-[width] duration-500 ease-out" style="width: 0%"></div>
+                        <div id="pinnedBarRaid" class="h-full bg-amber-500 transition-[width] duration-500 ease-out" style="width: 0%"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" onclick="openPinnedPerformance('war')" title="Tap to view War pace & projection"
+                      class="text-left rounded-xl bg-white/80 dark:bg-zinc-800/60 hover:bg-white dark:hover:bg-zinc-800 p-3 flex items-center justify-between active:scale-[0.98] transition-transform duration-150">
+                      <div>
+                        <div class="text-xs font-bold text-ink dark:text-zinc-100">Regular Wars <span class="text-[10px] font-semibold text-rose-600 dark:text-rose-400">›</span></div>
+                        <div id="pinnedWarFormula" class="text-[11px] font-mono text-muted dark:text-zinc-400 mt-0.5">0 stars × 2</div>
+                      </div>
+                      <div id="pinnedWarPts" class="text-sm font-bold font-mono text-ink dark:text-zinc-100">0.00</div>
+                    </button>
+                    <div class="rounded-xl bg-white/80 dark:bg-zinc-800/60 p-3 flex items-center justify-between">
+                      <div>
+                        <div class="text-xs font-bold text-ink dark:text-zinc-100">Clan Games</div>
+                        <div id="pinnedCgFormula" class="text-[11px] font-mono text-muted dark:text-zinc-400 mt-0.5">0 ÷ 100</div>
+                      </div>
+                      <div id="pinnedCgPts" class="text-sm font-bold font-mono text-ink dark:text-zinc-100">0.00</div>
+                    </div>
+                    <button type="button" onclick="openPinnedPerformance('raid')" title="Tap to view Raid pace & projection"
+                      class="text-left rounded-xl bg-white/80 dark:bg-zinc-800/60 hover:bg-white dark:hover:bg-zinc-800 p-3 flex items-center justify-between active:scale-[0.98] transition-transform duration-150">
+                      <div>
+                        <div class="text-xs font-bold text-ink dark:text-zinc-100">Capital Raids <span class="text-[10px] font-semibold text-amber-600 dark:text-amber-400">›</span></div>
+                        <div id="pinnedRaidFormula" class="text-[11px] font-mono text-muted dark:text-zinc-400 mt-0.5">0 ÷ 1,250</div>
+                      </div>
+                      <div id="pinnedRaidPts" class="text-sm font-bold font-mono text-ink dark:text-zinc-100">0.00</div>
+                    </button>
+                  </div>
+
+                  <div id="pinnedNotesWrap" class="hidden rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                    <span class="font-semibold">Sheet Note:</span> <span id="pinnedNotesText"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="activityChartCard" class="hidden rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple animate-fade-up">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+              <div>
+                <h3 id="chartTitle" class="text-sm font-bold text-ink dark:text-zinc-100">Clan Activity Curve</h3>
+                <p id="chartSubtitle" class="text-xs text-muted dark:text-zinc-400">Cumulative points across Wars, CG &amp; Raids</p>
+              </div>
+              <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                <div id="chartModeWrap" class="hidden inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60">
+                  <button id="chartModeActualBtn" type="button" onclick="setChartMode('actual')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Current</button>
+                  <button id="chartModeEstBtn" type="button" onclick="setChartMode('estimate')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 active:scale-95">Month-End Est.</button>
+                </div>
+                <div id="chartScopePill" class="inline-flex items-center p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-line/60 dark:border-zinc-700/60 sm:ml-auto">
+                  <button id="chartScopeTop10Btn" type="button" onclick="setChartScope('top10')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95">Top 10</button>
+                  <button id="chartScopeAllBtn" type="button" onclick="setChartScope('all')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors duration-150 active:scale-95">All</button>
+                  <div id="chartPotentialToggleWrap" style="grid-template-columns: 0fr; opacity: 0; pointer-events: none; margin-left: 0px; margin-right: 0px; transition: grid-template-columns 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin 0.28s cubic-bezier(0.22, 1, 0.36, 1);" class="grid overflow-hidden">
+                    <div class="min-w-0 overflow-hidden flex items-center gap-1.5">
+                      <button id="chartPotentialToggleBtn" type="button" role="switch" aria-checked="true" aria-label="Show Potential line" title="Toggle Potential" onclick="toggleShowPotential()"
+                        class="relative inline-flex items-center w-8 h-[18px] rounded-full bg-blue-500 dark:bg-zinc-100 transition-colors duration-200 ease-out active:scale-95 shrink-0">
+                        <span id="chartPotentialKnob" class="inline-block w-3.5 h-3.5 rounded-full bg-white dark:bg-zinc-900 shadow-xs transition-transform duration-200 ease-out translate-x-[16px]"></span>
+                      </button>
+                      <svg id="chartPotentialFlag" class="w-3 h-3 shrink-0 text-blue-600 dark:text-zinc-100 transition-colors duration-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M5 3a1 1 0 0 1 1 1v1h11.5a1 1 0 0 1 .8 1.6L16.2 9.5l2.1 2.9a1 1 0 0 1-.8 1.6H6v6a1 1 0 1 1-2 0V4a1 1 0 0 1 1-1z"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 flex-nowrap max-w-full overflow-x-auto no-scrollbar">
+                  <span id="chartHighlightBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-500/10 text-amber-700 dark:text-amber-300">Leading</span>
+                  <button id="chartPotentialBadge" type="button" onclick="togglePotentialPlan()" aria-expanded="false" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 active:scale-95 transition-colors duration-150 cursor-pointer"><span id="chartPotentialBadgeText">Potential</span><svg id="chartPotentialBadgeChevron" class="w-3 h-3 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="relative h-48 sm:h-56 w-full"><canvas id="activityLineChart" class="w-full h-full block"></canvas></div>
+            <div id="chartPotentialPlan" class="accordion-panel"><div class="accordion-inner"><div class="mt-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-2.5 sm:p-3 space-y-2"><div class="flex items-center justify-between gap-2"><span id="chartPotentialPlanTitle" class="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Target for Potential</span><span id="chartPotentialPlanSub" class="text-[10px] font-mono text-emerald-700/80 dark:text-emerald-400/80"></span></div><div id="chartPotentialPlanGrid" class="grid grid-cols-3 gap-1.5 sm:gap-2"></div></div></div></div>
+          </div>
+
+          <div id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-xs font-medium text-muted dark:text-zinc-400">Tracked Roster</div><div class="mt-1 flex items-baseline justify-between gap-2"><span id="kpiTotalMembers" class="text-xl sm:text-2xl font-bold text-ink dark:text-zinc-100">0</span><span class="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">Members</span></div></div>
+            <div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-xs font-medium text-muted dark:text-zinc-400">Eligible Contenders</div><div class="mt-1 flex items-baseline justify-between gap-2"><span id="kpiEligibleCount" class="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">0</span><span class="text-[11px] font-medium text-emerald-600 dark:text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-full">Active</span></div></div>
+            <button type="button" onclick="openTopContributorsModal('war')" title="View Top 10 War Contributors" aria-label="View Top 10 War Contributors"
+              class="text-left rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 hover:border-rose-300/80 dark:hover:border-rose-500/40 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 p-4 shadow-apple active:scale-[0.98] transition-all duration-150 cursor-pointer">
+              <div class="flex items-center justify-between gap-1 text-xs font-medium text-muted dark:text-zinc-400">
+                <span class="truncate">Top War Contributor</span>
+                <span class="text-[10px] font-semibold text-rose-600 dark:text-rose-400 shrink-0">Top 10 ›</span>
+              </div>
+              <div class="mt-1 flex flex-col gap-0.5"><span id="kpiTopWarPlayer" class="text-sm sm:text-base font-bold text-ink dark:text-zinc-100 truncate">—</span><span id="kpiTopWarVal" class="text-xs font-mono font-semibold text-rose-600 dark:text-rose-400">0 ★</span></div>
+            </button>
+            <button type="button" onclick="openTopContributorsModal('raid')" title="View Top 10 Capital Raiders" aria-label="View Top 10 Capital Raiders"
+              class="text-left rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 hover:border-amber-300/80 dark:hover:border-amber-500/40 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 p-4 shadow-apple active:scale-[0.98] transition-all duration-150 cursor-pointer">
+              <div class="flex items-center justify-between gap-1 text-xs font-medium text-muted dark:text-zinc-400">
+                <span class="truncate">Top Capital Raider</span>
+                <span class="text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">Top 10 ›</span>
+              </div>
+              <div class="mt-1 flex flex-col gap-0.5"><span id="kpiTopRaidPlayer" class="text-sm sm:text-base font-bold text-ink dark:text-zinc-100 truncate">—</span><span id="kpiTopRaidVal" class="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">0</span></div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Column in Split View: Search Toolbar + Independently Scrollable Leaderboard -->
+        <div id="splitRightCol" class="space-y-5 sm:space-y-6">
+          <div id="leaderboardToolbar" class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3.5 sm:p-4 shadow-apple flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div id="searchWrap" class="relative flex-1 min-w-[220px]">
+              <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <input id="searchInput" type="text" oninput="onSearchInput()" aria-label="Search player name or tag" placeholder="Search player name or #PlayerTag..."
+                class="w-full pl-10 pr-9 py-2 rounded-xl bg-zinc-100/75 dark:bg-zinc-800/80 border border-transparent focus:border-zinc-300/80 dark:focus:border-zinc-700 text-sm text-ink dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-white dark:focus:bg-zinc-800" />
+              <kbd id="searchShortcutHint" class="hidden lg:inline-flex items-center justify-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-zinc-200/80 dark:bg-zinc-700/80 text-zinc-500 dark:text-zinc-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">/</kbd>
+              <button id="clearSearchBtn" type="button" onclick="clearSearch()" aria-label="Clear search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 text-xs font-bold active:scale-90 transition-transform duration-150">✕</button>
+            </div>
+            <div id="toolbarControls" class="flex flex-wrap items-center justify-between lg:justify-end gap-2 sm:gap-2.5 shrink-0">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-zinc-100/75 dark:bg-zinc-800/80 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/70 active:scale-[0.98] transition-transform duration-150">
+                <input id="hideAltsToggle" type="checkbox" onchange="renderLeaderboard({ animateRows: false, animateChart: false })" class="sr-only peer" />
+                <div class="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:bg-blue-500 dark:peer-checked:bg-zinc-100 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-zinc-200 peer-checked:after:bg-white dark:peer-checked:after:bg-zinc-900 after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-200 after:ease-out relative"></div>
+                <span class="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Hide Excluded Alts</span>
+              </label>
+              <select id="activityFilterSelect" aria-label="Filter by monthly activity" onchange="renderLeaderboard({ animateRows: false, animateChart: false })" title="Filter by monthly activity"
+                class="px-3 py-2 rounded-xl bg-zinc-100/75 dark:bg-zinc-800/80 border border-transparent focus:border-zinc-300/80 dark:focus:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 focus:outline-none">
+                <option value="all">All Activity</option>
+                <option value="active">Active (&gt;0 pts)</option>
+                <option value="inactive">0 pts (Inactive)</option>
+              </select>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs text-muted dark:text-zinc-400 hidden sm:inline">Sort:</span>
+                <select id="sortSelect" aria-label="Sort leaderboard" onchange="renderLeaderboard({ animateRows: false, animateChart: false })" class="px-3 py-2 rounded-xl bg-zinc-100/75 dark:bg-zinc-800/80 border border-transparent focus:border-zinc-300/80 dark:focus:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 focus:outline-none">
+                  <option value="total">Total Points (High → Low)</option>
+                  <option value="war">Regular Wars (High → Low)</option>
+                  <option value="cg">Clan Games (High → Low)</option>
+                  <option value="raid">Capital Raids (High → Low)</option>
+                  <option value="name">Player Name (A → Z)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden">
+            <div id="leaderboardTableScroll" class="overflow-x-auto">
+              <div id="leaderboardTableWrap">
+                <table id="leaderboardTable" class="w-full text-left border-collapse">
+                  <thead class="sticky top-0 z-10">
+                    <tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide sm:tracking-wider text-zinc-500 dark:text-zinc-400">
+                      <th class="py-3 sm:py-3.5 pl-2.5 sm:pl-6 pr-1 sm:pr-2 w-9 sm:w-16 whitespace-nowrap"><span class="sm:hidden">#</span><span class="hidden sm:inline">Rank</span></th>
+                      <th class="py-3 sm:py-3.5 px-1.5 sm:px-3 whitespace-nowrap">Player</th>
+                      <th class="py-3 sm:py-3.5 px-3 hidden sm:table-cell whitespace-nowrap">Status</th>
+                      <th class="py-3 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><span class="hidden md:inline">Regular Wars</span><span class="md:hidden">Wars</span><span class="block text-[9px] sm:text-[10px] font-normal normal-case text-zinc-400 dark:text-zinc-500 whitespace-nowrap">2/1 ★</span></th>
+                      <th class="py-3 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><span class="hidden md:inline">Clan Games</span><span class="md:hidden">CG</span><span class="block text-[9px] sm:text-[10px] font-normal normal-case text-zinc-400 dark:text-zinc-500 whitespace-nowrap">÷ 100</span></th>
+                      <th class="py-3 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><span class="hidden md:inline">Capital Raids</span><span class="md:hidden">Raids</span><span class="block text-[9px] sm:text-[10px] font-normal normal-case text-zinc-400 dark:text-zinc-500 whitespace-nowrap">÷ 1,250</span></th>
+                      <th class="py-3 sm:py-3.5 pl-1 sm:pl-3 pr-2.5 sm:pr-6 text-right whitespace-nowrap"><span class="sm:hidden">Total</span><span class="hidden sm:inline">Total Pts</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="leaderboardBody" class="divide-y divide-zinc-100 dark:divide-zinc-800/80 text-sm"></tbody>
+                </table>
+              </div>
+              <div id="leaderboardGrid" class="hidden p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+            <div id="emptyState" class="hidden py-12 px-4 text-center">
+              <p class="text-sm font-semibold text-ink dark:text-zinc-100">No matching clan members found</p>
+              <p class="text-xs text-muted dark:text-zinc-400 mt-1">Try clearing your search filter or showing excluded alts.</p>
+              <button type="button" onclick="resetFilters()" class="mt-3 px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-[0.97] transition-transform duration-150">Reset Filters</button>
+            </div>
+            <div class="px-4 sm:px-6 py-3 bg-zinc-50/70 dark:bg-zinc-800/35 border-t border-line dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-muted dark:text-zinc-400">
+              <span>Click any player row to inspect their breakdown • Tap ★ to pin your account.</span>
+              <span id="tableCountFooter" class="font-medium text-zinc-600 dark:text-zinc-300">Showing 0 players</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>(function(){var v=false;try{v=Boolean(JSON.parse(localStorage.getItem('meteors_coc_verified_v1')||'null')?.tag);}catch(e){}if(!v){document.getElementById('homeSection')?.classList.remove('hidden');return;}var p=location.pathname,q=location.search,t=p.indexOf("/giveaway-tracker")===0||/[?&](month|player)=/i.test(q);var c=p.indexOf("/clanboard")===0;document.getElementById(t?"trackerControlsRow":(c?"clanboardSection":"homeSection"))?.classList.remove("hidden");if(t&&!/\/giveaway-tracker\/overview/i.test(p)&&!/[?&]month=overview/i.test(q))document.getElementById("leaderboardSection")?.classList.remove("hidden");})();</script>
+
+  <footer id="siteFooter" class="hidden opacity-0 translate-y-3 transition-[opacity,transform] duration-300 ease-out border-t border-line dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-12">
+    <div id="footerInner" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out">
+      <div class="w-full space-y-3.5">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span id="footerClanName" class="font-semibold text-ink dark:text-zinc-100">mEtEorsClashed5</span><span>•</span><span id="footerTagline">Clash of Clans Companion</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-medium text-zinc-600 dark:text-zinc-300">
+            <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white">Discord</a>
+            <span class="text-zinc-300 dark:text-zinc-700">•</span>
+            <a id="footerClanLink" href="https://link.clashofclans.com/en?action=OpenClanProfile&tag=88Q2PUGL" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white">Clan Profile</a>
+            <span id="footerClanDot" class="text-zinc-300 dark:text-zinc-700">•</span>
+            <a href="https://discord.com/oauth2/authorize?client_id=1582732508900892806&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer" class="hover:text-ink dark:hover:text-white">Add App to Discord</a>
+            <span class="text-zinc-300 dark:text-zinc-700">•</span>
+            <button type="button" onclick="openRulesModal()" class="hover:text-ink dark:hover:text-white">Rules</button>
+            <span class="text-zinc-300 dark:text-zinc-700">•</span>
+            <button type="button" onclick="openModalEl('privacyModal')" class="hover:text-ink dark:hover:text-white">Privacy</button>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-line/70 dark:border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-500 text-center sm:text-left">
+          <div>Created by <span class="font-semibold text-zinc-700 dark:text-zinc-300">Fcciphee</span> • Created Nov 30, 2026</div>
+          <div>No tracking cookies • <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="underline hover:text-ink dark:hover:text-zinc-300">Supercell Fan Content Policy</a></div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="fixedBottomProbe" aria-hidden="true" class="fixed bottom-0 left-0 w-0 h-0 pointer-events-none"></div>
+  <button id="mobileBackToTopBtn" type="button" onclick="scrollToTopSmooth()" aria-label="Back to top"
+    class="sm:hidden fixed bottom-5 left-5 z-40 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-zinc-900/90 dark:bg-zinc-100/95 text-white dark:text-zinc-900 text-xs font-semibold shadow-lg backdrop-blur-sm opacity-0 translate-y-3 pointer-events-none transition-[opacity,transform] duration-200 ease-out active:scale-95">
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+    </svg>
+    <span>Top</span>
+  </button>
+
+  <div id="toast" class="fixed bottom-5 right-5 z-[70] pointer-events-none opacity-0 translate-y-2 transition-[opacity,transform] duration-200 ease-out">
+    <div class="px-4 py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-800 text-white border border-transparent dark:border-zinc-700 text-xs font-semibold shadow-lg flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span id="toastMessage">Copied to clipboard</span></div>
+  </div>
+
+  <div id="modalsContainer"></div>
+
+  <script src="/modals.js?v=68"></script>
+  <script src="/utils.js?v=38"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js"></script>
+  <script src="/assets/coc-assets.js?v=1"></script>
+  <script src="/drawer.js?v=66"></script>
+  <script src="/sheets.js?v=12"></script>
+  <script src="/chart.js?v=65"></script>
+  <script src="/leaderboard.js?v=8"></script>
+  <script src="/playerModal.js?v=12"></script>
+  <script src="/standingsCard.js?v=1"></script>
+  <script src="/clanboard.js?v=40"></script>
+  <script src="/app.js?v=85"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
