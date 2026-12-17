@@ -565,6 +565,7 @@ function applyVerifiedCocAccount(acc) {
   if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
   if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
   if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.clanInfoCache, false);
   syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane(false, true);
   if (typeof showToast === 'function') showToast(`Verified & linked ${norm.name}`);
 }
@@ -576,6 +577,7 @@ function setActiveCocAccount(tag) {
   if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
   if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
   if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.clanInfoCache, false);
   syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane();
   if (typeof showToast === 'function') showToast(`Switched to ${acc.name}`);
 }
@@ -597,6 +599,7 @@ function signOutCocAccount(tag) {
     if (typeof updateModalPinButton === 'function') updateModalPinButton();
     if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
     if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.clanInfoCache, false);
     setDrawerPage('main');
   if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
   else syncDrawerControls();
@@ -1314,18 +1317,42 @@ function startDiscordOAuth() {
 }
 function injectDrawerBrand() {
   const hdr = document.getElementById('drawerMainHeader');
-  if (hdr && !document.getElementById('drawerBotBrand')) {
-    hdr.classList.add('justify-between');
-    const d = document.createElement('div');
-    d.id = 'drawerBotBrand';
-    d.className = 'flex items-center gap-2 min-w-0 pl-0.5 select-none';
-    d.innerHTML = `<svg class="w-6 h-6 rounded-lg shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs><linearGradient id="cfTail" x1="14.5" y1="9.5" x2="6.2" y2="17.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="1"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="#2563EB"/><path d="M11.4 6.4L5.2 16l2.8 2.8 9.6-6.2z" fill="url(#cfTail)"/><circle cx="14.5" cy="9.5" r="4.3" fill="#FFFFFF"/></svg><span class="inline-block text-2xl font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
-    hdr.insertBefore(d, hdr.firstChild);
+  const sw = document.getElementById('drawerSearchWrap');
+  const form = sw?.querySelector('form');
+  if (hdr && form && !hdr.contains(form)) {
+    hdr.classList.add('justify-between', 'gap-2');
+    form.className = 'relative flex-1 min-w-0';
+    const inp = document.getElementById('drawerClanSearchInput');
+    if (inp) inp.className = 'w-full pl-3.5 pr-9 py-2 rounded-full bg-zinc-100/80 dark:bg-zinc-800/80 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none';
+    hdr.insertBefore(form, hdr.firstChild);
   }
-  const sc = document.getElementById('drawerSyncCard');
-  if (sc) sc.className = 'flex items-center justify-between gap-2 px-1 py-0.5';
-  const nb = document.getElementById('notifStatusBadge');
-  if (nb) nb.classList.replace('px-2', 'px-1') || null;
+  document.getElementById('drawerBotBrand')?.remove();
+  document.getElementById('drawerSyncCard')?.classList.add('hidden');
+  if (sw) {
+    sw.className = 'space-y-1';
+    const rc = document.getElementById('drawerRecentClans');
+    if (rc && rc.classList.contains('hidden')) sw.classList.add('hidden');
+    else sw.classList.remove('hidden');
+  }
+  const track = document.getElementById('drawerTrack');
+  const mainPane = track?.firstElementChild;
+  if (mainPane) {
+    mainPane.querySelectorAll('.rounded-2xl.bg-zinc-50, .rounded-2xl.dark\\:bg-zinc-800\\/60').forEach(box => {
+      if (box.id === 'drawerSyncCard' || box.closest('#drawerAcctForm')) return;
+      box.classList.remove('rounded-2xl', 'bg-zinc-50', 'dark:bg-zinc-800/60', 'divide-y', 'divide-line/60', 'dark:divide-zinc-700/60', 'p-3.5');
+      box.classList.add('bg-transparent', 'px-1', 'py-0.5');
+    });
+    mainPane.querySelectorAll('#drawerMenuSection a, #drawerMenuSection button, [onclick*="openRulesModal"], [onclick*="openArchiveModal"], [onclick*="openModalEl(\'privacyModal\')"], a[href*="docs.google.com"], a[href*="discord"]').forEach(row => {
+      row.classList.remove('p-3.5', 'hover:bg-zinc-100', 'dark:hover:bg-zinc-800');
+      row.classList.add('px-1', 'py-2', 'hover:opacity-75');
+    });
+  }
+  const cp = document.getElementById('drawerAcctCountPill');
+  if (cp) cp.className = cp.classList.contains('hidden') ? 'hidden' : 'text-[11px] font-semibold text-zinc-400 shrink-0';
+  const stBadge = document.getElementById('notifStatusBadge');
+  if (stBadge) stBadge.className = 'text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0';
+  const dSlot = document.getElementById('drawerDiscordSlot');
+  if (dSlot) dSlot.className = 'mt-1.5 flex items-center justify-between gap-2 text-[11px]';
 }
 async function syncWithDiscord(opts = {}) {
   const du = getDiscordUser();
