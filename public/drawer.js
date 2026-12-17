@@ -746,45 +746,79 @@ function fmtRem(ms) {
   const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60;
   return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
 }
+let _vdCat = 'All', _vdOpen = false;
+function toggleVillageDetails(tag) { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
+function setVillageDetailCat(cat) { _vdCat = cat; renderDrawerAccountPane(false); }
 function parseVillageExport(raw) {
   const j = JSON.parse(String(raw || '').trim());
   if (!j || typeof j !== 'object' || !j.tag) throw new Error('Invalid Village JSON');
   let ts = Number(j.timestamp) || Math.floor(Date.now() / 1000);
   if (ts > 1e12) ts = Math.floor(ts / 1000);
-  const baseMs = ts * 1000, timers = [], counts = {};
-  let huts = 0, hasBob = false, hasLab = false, hasPetHouse = false, walls = 0, wallMin = 99, wallMax = 0;
+  const baseMs = ts * 1000, timers = [], counts = {}, wallLevels = {}, itemsMap = new Map();
+  let huts = 0, hasBob = false, hasLab = false, hasPetHouse = false, walls = 0, wallMin = 99, wallMax = 0, th = 0, bh = 0;
+  const assets = window.COC_ASSETS || {};
   const catOf = k => /2$/.test(k) ? (/^(units|spells|siege)/i.test(k) ? 'Star Lab' : 'Builder Base') : (/^(units|spells|siege)/i.test(k) ? 'Lab' : (/^pets/i.test(k) ? 'Pet House' : 'Builder'));
+  const groupOf = (id, k) => {
+    if (assets[id]?.[1]) return assets[id][1];
+    if (/2$/.test(k)) return /^(units|spells)/i.test(k) ? 'BB Troop' : 'BB Defense';
+    if (/equipment/i.test(k)) return 'Equipment';
+    if (/spells/i.test(k)) return 'Spell';
+    if (/siege/i.test(k)) return 'Siege';
+    if (/units/i.test(k)) return 'Troop';
+    if (/pets/i.test(k)) return 'Pet';
+    if (/heroes/i.test(k)) return 'Hero';
+    if (/traps/i.test(k)) return 'Trap';
+    if (/helpers/i.test(k)) return 'Helper';
+    return 'Core';
+  };
   const scan = (arr, k) => {
     if (!Array.isArray(arr)) return;
     counts[k] = (counts[k] || 0) + arr.reduce((sum, x) => sum + (Number(x?.cnt) || 1), 0);
     arr.forEach(r => {
       if (!r || typeof r !== 'object') return;
       const id = Number(r.data), lvl = Number(r.lvl) || 0, c = Number(r.cnt) || 1;
+      const nm = assets[id]?.[0] || V_NAMES[id] || `${k.replace(/2$/, '').replace(/_/g, ' ')} #${id}`;
+      const grp = groupOf(id, k);
       if (k === 'buildings') {
+        if (id === 1000001) th = lvl;
         if (id === 1000015) huts += r.timer ? 1 : c;
         if (id === 1000064 || id === 1000069) hasBob = true;
         if (id === 1000007) hasLab = true;
         if (id === 1000068) hasPetHouse = true;
-        if (id === 1000010) { walls += c; wallMin = Math.min(wallMin, lvl); wallMax = Math.max(wallMax, lvl); }
+        if (id === 1000010) { walls += c; wallMin = Math.min(wallMin, lvl); wallMax = Math.max(wallMax, lvl); wallLevels[lvl] = (wallLevels[lvl] || 0) + c; }
       }
-      if (Number(r.timer) > 0) {
-        const nm = V_NAMES[id] || `${k.replace(/2$/, '').replace(/_/g, ' ')} #${id}`;
-        timers.push({ cat: catOf(k), label: `${nm} Lv.${lvl + 1}`, endMs: baseMs + Number(r.timer) * 1000 });
+      if (k === 'buildings2' && id === 1000034) bh = lvl;
+      if (id !== 1000010 && !/obstacles|decos/i.test(k)) {
+        const ik = `${grp}|${nm}|${lvl}`;
+        const prev = itemsMap.get(ik);
+        if (prev) prev.cnt += c;
+        else itemsMap.set(ik, { name: nm, grp, lvl, cnt: c, upgrading: Number(r.timer) > 0 });
       }
-      if (Number(r.helper_cooldown) > 0 && k === 'helpers') {
-        timers.push({ cat: 'Helper', label: `${V_NAMES[id] || 'Helper'} Ready`, endMs: baseMs + Number(r.helper_cooldown) * 1000 });
-      }
+      if (Number(r.timer) > 0) timers.push({ cat: catOf(k), label: `${nm} Lv.${lvl + 1}`, endMs: baseMs + Number(r.timer) * 1000 });
+      if (Number(r.helper_cooldown) > 0 && k === 'helpers') timers.push({ cat: 'Helper', label: `${nm} Ready`, endMs: baseMs + Number(r.helper_cooldown) * 1000 });
       if (Array.isArray(r.types)) r.types.forEach(tp => scan(tp.modules, k));
     });
   };
   Object.entries(j).forEach(([k, v]) => { if (Array.isArray(v)) scan(v, k); });
-  timers.sort((a, b) => a.endMs - b.endMs);
   const homeBusy = timers.filter(t => t.cat === 'Builder').length;
   const totalBuilders = Math.min(6, Math.max(huts + (hasBob ? 1 : 0), homeBusy));
   const ord = { 'Builder':1, 'Lab':2, 'Pet House':3, 'Builder Base':4, 'Star Lab':5, 'Helper':6 };
   timers.sort((a, b) => (ord[a.cat] || 9) - (ord[b.cat] || 9) || a.endMs - b.endMs);
-  return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, totalBuilders, hasLab, hasPetHouse, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', timers, counts };
+  const items = Array.from(itemsMap.values()).sort((a, b) => b.lvl - a.lvl || a.name.localeCompare(b.name));
+  return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, th, bh, totalBuilders, hasLab, hasPetHouse, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', wallLevels, timers, counts, items };
 }
+window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat') {
+  if (!vData?.items?.length) return '';
+  const cats = ['All', 'Defense', 'Army', 'Hero', 'Trap', 'Helper', 'Builder Base'];
+  const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : it.grp === _vdCat)));
+  const shown = vData.items.filter(matchCat);
+  const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l} ×${c}</span>`).join('') : '';
+  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2">
+    <div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>
+    ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
+    <div class="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto pr-0.5">${shown.map(it=>`<div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 flex items-center justify-between gap-1 text-[10px]"><span class="truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?` <span class="text-zinc-400">×${it.cnt}</span>`:''}</span><span class="font-mono font-bold shrink-0 ${it.upgrading?'text-blue-600 dark:text-sky-400':'text-zinc-500 dark:text-zinc-400'}">Lv.${it.lvl}</span></div>`).join('')}</div>
+  </div>`;
+};
 function saveVillageExportFor(curTag, rawText) {
   const err = document.getElementById('villageJsonErr');
   if (err) err.classList.add('hidden');
@@ -946,9 +980,11 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         </div>
         ${vPills}
         <div class="space-y-2">${vGroupedHtml}</div>
-        <div class="flex flex-wrap gap-1.5 pt-1 border-t border-line/60 dark:border-zinc-800 text-[9px] font-mono text-zinc-400">
-          ${vData.counts?.buildings ? `<span>Bldgs ${vData.counts.buildings}</span>` : ''}${vData.walls ? `<span>• ${vData.walls} Walls (${vData.wallRange})</span>` : ''}${vData.counts?.traps ? `<span>• Traps ${vData.counts.traps}</span>` : ''}${vData.counts?.units ? `<span>• Troops ${vData.counts.units}</span>` : ''}${vData.counts?.equipment ? `<span>• Equip ${vData.counts.equipment}</span>` : ''}
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-line/60 dark:border-zinc-800 text-[9.5px] font-mono text-zinc-400">
+          <span class="truncate">${[vData.th ? `TH${vData.th}` : '', vData.bh ? `BH${vData.bh}` : '', vData.counts?.buildings ? `Bldgs ${vData.counts.buildings}` : '', vData.walls ? `Walls ${vData.walls}` : ''].filter(Boolean).join(' • ')}</span>
+          ${vData.items?.length ? `<button type="button" onclick="toggleVillageDetails()" class="font-sans font-bold text-blue-600 dark:text-sky-400 shrink-0 hover:underline">${_vdOpen ? 'Hide Details' : `Full Details (${vData.items.length})`}</button>` : ''}
         </div>
+        ${_vdOpen ? window.getVillageDetailsHtml(vData) : ''}
       </div>` : `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2 text-[10px]">
@@ -1083,6 +1119,98 @@ function openClanSearchInDrawer() {
   openSideDrawer();
   setTimeout(() => document.getElementById('drawerClanSearchInput')?.focus(), 220);
 }
+const DISCORD_CLIENT_ID = '1582732508900892806';
+const DISCORD_USER_KEY = 'meteors_discord_user_v1';
+function getDiscordUser() { try { return JSON.parse(localStorage.getItem(DISCORD_USER_KEY) || 'null'); } catch (e) { return null; } }
+function saveDiscordUser(u) { try { if (u) localStorage.setItem(DISCORD_USER_KEY, JSON.stringify(u)); else localStorage.removeItem(DISCORD_USER_KEY); } catch (e) {} }
+function startDiscordOAuth() {
+  const redir = encodeURIComponent(window.location.origin + '/');
+  window.location.href = `https://discord.com/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${redir}&response_type=token&scope=identify`;
+}
+function injectDrawerBrand() {
+  const hdr = document.getElementById('drawerMainHeader');
+  if (!hdr || document.getElementById('drawerBotBrand')) return;
+  hdr.classList.add('justify-between');
+  const d = document.createElement('div');
+  d.id = 'drawerBotBrand';
+  d.className = 'flex items-center gap-2 min-w-0';
+  d.innerHTML = `<span role="img" aria-label="ClashFlare" style="background-image:url('/icon-192.png?v=2')" class="w-7 h-7 rounded-xl border border-black/5 dark:border-white/10 bg-cover bg-center shrink-0 block"></span><div class="min-w-0 flex items-center gap-1.5"><span class="text-sm font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">ClashFlare</span><span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:bg-sky-500/15 dark:text-sky-300">Bot</span></div>`;
+  hdr.insertBefore(d, hdr.firstChild);
+}
+async function syncWithDiscord(opts = {}) {
+  const du = getDiscordUser();
+  if (!opts.accessToken && (!du?.id || !du?.syncToken)) return null;
+  try {
+    const body = opts.accessToken
+      ? { accessToken: opts.accessToken, merge: opts.merge !== false, accounts: opts.merge !== false ? getVerifiedAccountsList() : [] }
+      : { discordId: du.id, syncToken: du.syncToken, merge: Boolean(opts.merge), addAccount: opts.addAccount || null, removeTag: opts.removeTag || '' };
+    const r = await fetch(`${COC_VERIFY_URL}/discord/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok || !d?.ok) return null;
+    saveDiscordUser({ ...d.user, syncToken: d.syncToken, syncedAt: Date.now() });
+    if (Array.isArray(d.accounts)) {
+      const clean = d.accounts.filter(x => x && x.tag).map(x => ({ tag: x.tag.toUpperCase(), name: x.name || x.tag, xp: x.xp || 0, th: x.th || 0, verifiedAt: x.verifiedAt || Date.now() }));
+      saveVerifiedAccountsList(clean);
+      const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+      const pick = (cur && clean.find(x => x.tag === cur.tag.toUpperCase())) || clean.find(x => x.tag === String(d.primaryTag || '').toUpperCase()) || clean[0] || null;
+      if (pick) {
+        localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(pick));
+        localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: pick.tag, name: pick.name }));
+        if (window.verifiedTagsSet) clean.forEach(a => window.verifiedTagsSet.add(a.tag));
+      } else if (!opts.merge && cur && !clean.length) {
+        localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY);
+      }
+      if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
+      if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(false);
+      if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
+      syncDrawerControls();
+      if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(false);
+    }
+    if (!opts.silent && typeof showToast === 'function') showToast(`Synced with Discord (@${d.user.username})`);
+    return d;
+  } catch (e) { return null; }
+}
+async function handleDiscordOAuthCallback() {
+  const h = window.location.hash || '';
+  if (!h.includes('access_token=')) return false;
+  const p = new URLSearchParams(h.slice(1)), tok = p.get('access_token');
+  try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+  if (!tok) return false;
+  await syncWithDiscord({ accessToken: tok, merge: true, silent: false });
+  return true;
+}
+function disconnectDiscord() {
+  saveDiscordUser(null);
+  syncDrawerControls();
+  if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(false);
+  if (typeof showToast === 'function') showToast('Disconnected Discord sync');
+}
+function renderDiscordSyncSlot() {
+  const anchor = document.getElementById('drawerAcctSignedIn')?.parentElement || document.getElementById('drawerAcctSignedOut')?.parentElement;
+  if (!anchor) return;
+  let slot = document.getElementById('drawerDiscordSlot');
+  if (!slot) { slot = document.createElement('div'); slot.id = 'drawerDiscordSlot'; anchor.appendChild(slot); }
+  const du = getDiscordUser();
+  slot.className = 'mt-2 rounded-xl bg-white dark:bg-zinc-900 border border-line/60 dark:border-zinc-700/60 p-2.5 flex items-center justify-between gap-2 text-[11px]';
+  slot.innerHTML = du?.id
+    ? `<div class="min-w-0 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100 truncate">Discord: @${escapeHtml(du.username || du.globalName || 'Linked')}</div><div class="text-[10px] text-zinc-400">Auto-syncs with /link</div></div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="syncWithDiscord({merge:false})" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold text-ink dark:text-zinc-100 active:scale-95">Sync</button><button type="button" onclick="disconnectDiscord()" class="text-[10px] text-zinc-400 hover:text-rose-500 px-1">✕</button></div>`
+    : `<div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Discord Account Sync</div><div class="text-[10px] text-zinc-400">Auto-sync CoC accounts with ClashFlare</div></div><button type="button" onclick="startDiscordOAuth()" class="px-2.5 py-1.5 rounded-lg bg-[#5865F2] text-white text-[10px] font-bold shrink-0 active:scale-95">Link Discord</button>`;
+}
+const _origApplyAcc = applyVerifiedCocAccount;
+applyVerifiedCocAccount = function (acc) {
+  _origApplyAcc(acc);
+  if (getDiscordUser()?.id && acc?.tag) syncWithDiscord({ addAccount: { tag: acc.tag.toUpperCase(), name: acc.name || acc.tag, xp: acc.xp || 0, th: acc.th || 0 }, silent: true });
+};
+const _origSignOut = signOutCocAccount;
+signOutCocAccount = function (tag) {
+  const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const rm = String(tag || cur?.tag || '').toUpperCase();
+  _origSignOut(tag);
+  if (getDiscordUser()?.id && rm) syncWithDiscord({ removeTag: rm, silent: true });
+};
+const _origOpenDr = openSideDrawer;
+openSideDrawer = function () { _origOpenDr(); injectDrawerBrand(); renderDiscordSyncSlot(); };
+
 const _origSyncDr = syncDrawerControls;
-syncDrawerControls = function () { _origSyncDr(); renderDrawerRecentClans(); };
+syncDrawerControls = function () { _origSyncDr(); injectDrawerBrand(); renderDiscordSyncSlot(); renderDrawerRecentClans(); };
 renderDrawerRecentClans();
