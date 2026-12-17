@@ -749,13 +749,28 @@ function fmtRem(ms) {
 let _vdCat = 'All', _vdOpen = false;
 function toggleVillageDetails() { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
 function setVillageDetailCat(cat) { _vdCat = cat; renderDrawerAccountPane(false); }
+let _idByName = null;
+function _getIdByName() {
+  if (_idByName && window._idByNameHasStatic === Boolean(window.COC_STATIC)) return _idByName;
+  const m = new Map();
+  const add = (id, nm) => { if (nm) m.set(String(nm).toLowerCase(), Number(id)); };
+  Object.entries(V_NAMES).forEach(([id, nm]) => add(id, nm));
+  if (window.COC_ASSETS) Object.entries(window.COC_ASSETS).forEach(([id, v]) => add(id, v?.[0]));
+  if (window.COC_STATIC) Object.entries(window.COC_STATIC).forEach(([id, v]) => add(id, v?.[0]));
+  _idByName = m; window._idByNameHasStatic = Boolean(window.COC_STATIC);
+  return m;
+}
 function _lookupAsset(id, fallbackName = '', fallbackGrp = '') {
-  const st = window.COC_STATIC?.[id], loc = window.COC_ASSETS?.[id];
+  const rid = id || _getIdByName().get(String(fallbackName || '').toLowerCase()) || 0;
+  const st = rid ? window.COC_STATIC?.[rid] : null, loc = rid ? window.COC_ASSETS?.[rid] : null;
+  const thMap = Array.isArray(st?.[3]) && st[3].length ? st[3] : null;
   return {
-    name: st?.[0] || loc?.[0] || V_NAMES[id] || fallbackName,
+    id: rid,
+    name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName,
     grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core',
     max: st?.[2] || 0,
-    thMap: st?.[3] || null
+    thMap,
+    icon: st?.[4] ? `https://assets.clashk.ing/${st[4]}` : ''
   };
 }
 function _maxForHall(stInfo, hallLvl) {
@@ -824,38 +839,60 @@ function parseVillageExport(raw) {
   const items = Array.from(itemsMap.values()).sort((a, b) => b.lvl - a.lvl || a.name.localeCompare(b.name));
   return { tag: '#' + String(j.tag).replace(/^#+/, '').toUpperCase(), exportedAt: baseMs, th, bh, totalBuilders, hasLab, hasPetHouse, walls, wallRange: walls ? (wallMin === wallMax ? `Lv.${wallMax}` : `Lv.${wallMin}-${wallMax}`) : '', wallLevels, timers, counts, items };
 }
-window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat') {
+window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat', fullPage = false) {
   if (!vData?.items?.length) return '';
   const cats = ['All', 'Defense', 'Army', 'Hero', 'Trap', 'Helper', 'Builder Base'];
   const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : (it.grp === _vdCat || (_vdCat === 'Defense' && it.grp === 'Resource')))));
   const resolved = vData.items.map(it => {
     const rid = it.id || Number(String(it.name || '').match(/#(\d+)/)?.[1]) || 0;
-    const inf = rid ? _lookupAsset(rid, it.name, it.grp) : null;
-    const grp = inf?.grp && it.grp === 'Core' ? inf.grp : it.grp;
+    const inf = _lookupAsset(rid, it.name, it.grp);
+    const grp = inf.grp && (it.grp === 'Core' || !it.grp) ? inf.grp : it.grp;
     const hall = grp.startsWith('BB') ? (vData.bh || 10) : (vData.th || 18);
-    const max = inf ? _maxForHall(inf, hall) : 0;
+    const max = _maxForHall(inf, hall);
     const pct = max > 0 ? Math.min(100, Math.round((it.lvl / max) * 100)) : 0;
-    return { ...it, name: inf?.name || it.name, grp, max, pct, maxed: max > 0 && it.lvl >= max };
+    return { ...it, name: inf.name || it.name, grp, icon: inf.icon, max, pct, maxed: max > 0 && it.lvl >= max };
   });
-  const shown = resolved.filter(matchCat).sort((a, b) => Number(a.maxed) - Number(b.maxed) || b.pct - a.pct || b.lvl - a.lvl || a.name.localeCompare(b.name));
-  const withMax = shown.filter(x => x.max > 0);
-  const curSum = withMax.reduce((s, x) => s + Math.min(x.lvl, x.max) * (x.cnt || 1), 0);
-  const maxSum = withMax.reduce((s, x) => s + x.max * (x.cnt || 1), 0);
-  const catPct = maxSum > 0 ? Math.round((curSum / maxSum) * 100) : 0;
-  const maxedCount = withMax.filter(x => x.maxed).reduce((s, x) => s + (x.cnt || 1), 0);
-  const totCount = withMax.reduce((s, x) => s + (x.cnt || 1), 0);
+  const shown = resolved.filter(matchCat);
+  const SECS = [
+    ['Heroes', ['Hero']],
+    ['Equipment', ['Equipment']],
+    ['Pets', ['Pet']],
+    ['Defenses & Guardians', ['Defense', 'Guardian']],
+    ['Traps', ['Trap']],
+    ['Troops & Sieges', ['Troop', 'Siege']],
+    ['Spells', ['Spell']],
+    ['Army & Resources', ['Army', 'Resource', 'Core']],
+    ['Helpers', ['Helper']],
+    ['Builder Base', ['BB Hero', 'BB Defense', 'BB Trap', 'BB Troop', 'BB Army', 'BB Resource', 'BB Core']]
+  ];
+  const calcStats = arr => {
+    const wm = arr.filter(x => x.max > 0);
+    const cSum = wm.reduce((s, x) => s + Math.min(x.lvl, x.max) * (x.cnt || 1), 0);
+    const mSum = wm.reduce((s, x) => s + x.max * (x.cnt || 1), 0);
+    const maxd = wm.filter(x => x.maxed).reduce((s, x) => s + (x.cnt || 1), 0);
+    const tot = wm.reduce((s, x) => s + (x.cnt || 1), 0);
+    return { pct: mSum > 0 ? Math.round((cSum / mSum) * 100) : 0, maxd, tot, has: mSum > 0 };
+  };
+  const overall = calcStats(shown);
   const wallMax = _maxForHall(_lookupAsset(1000010), vData.th || 18);
   const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax ? '/' + wallMax : ''} ×${c}</span>`).join('') : '';
-  const summaryBar = maxSum > 0 ? `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 space-y-1.5"><div class="flex items-center justify-between text-[10px] font-semibold"><span class="text-ink dark:text-zinc-200">${escapeHtml(_vdCat)} Progress • ${maxedCount}/${totCount} maxed</span><span class="font-mono font-extrabold ${catPct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${catPct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full transition-[width] duration-300 ${catPct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${catPct}%"></div></div></div>` : '';
-  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5">
+  const summaryBar = overall.has ? `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 space-y-1.5"><div class="flex items-center justify-between text-[10.5px] font-semibold"><span class="text-ink dark:text-zinc-200">${escapeHtml(_vdCat)} • ${overall.maxd}/${overall.tot} maxed</span><span class="font-mono font-extrabold ${overall.pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${overall.pct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${overall.pct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${overall.pct}%"></div></div></div>` : '';
+  const renderCard = it => {
+    const barCol = it.upgrading ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
+    const lvlTxt = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">Max ${it.lvl}</span>` : `${it.lvl}<span class="text-zinc-400">/${it.max}</span>`) : `Lv.${it.lvl}`;
+    return `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1.5 flex items-center gap-2 min-w-0">${it.icon ? `<img src="${escapeHtml(it.icon)}" alt="" loading="lazy" onerror="this.style.display='none'" class="w-6 h-6 rounded-md object-contain shrink-0" />` : ''}<div class="flex-1 min-w-0 space-y-1"><div class="flex items-center justify-between gap-1 text-[10px] leading-tight"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?` <span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div></div>`;
+  };
+  const sectionsHtml = SECS.map(([title, grps]) => {
+    const items = shown.filter(x => grps.includes(x.grp)).sort((a, b) => a.name.localeCompare(b.name) || b.lvl - a.lvl);
+    if (!items.length) return '';
+    const st = calcStats(items);
+    return `<div class="space-y-1.5"><div class="flex items-center justify-between text-[10.5px] font-bold px-0.5"><span class="text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="grid grid-cols-2 ${fullPage ? 'sm:grid-cols-3 lg:grid-cols-4' : ''} gap-1.5">${items.map(renderCard).join('')}</div></div>`;
+  }).join('');
+  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-3">
     <div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>
     ${summaryBar}
     ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto pr-0.5">${shown.map(it=>{
-      const barCol = it.upgrading ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
-      const lvlTxt = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">Max ${it.lvl}</span>` : `${it.lvl}<span class="text-zinc-400">/${it.max}</span>`) : `Lv.${it.lvl}`;
-      return `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2.5 py-2 space-y-1"><div class="flex items-center justify-between gap-2 text-[10.5px]"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?` <span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.upgrading?' <span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div>`;
-    }).join('')}</div>
+    <div class="${fullPage ? 'space-y-4' : 'space-y-3 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div>
   </div>`;
 };
 function saveVillageExportFor(curTag, rawText) {
