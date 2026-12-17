@@ -184,60 +184,69 @@ const towerAndFlagPlugin = {
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$timeMeta || {};
-    const bgHalo = dark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)';
-    const allMetas = chart.data.datasets.map((_, idx) => chart.getDatasetMeta(idx)?.data || []);
-    const placed = [];
+    const ds = chart.data.datasets, metas = ds.map((_, i) => chart.getDatasetMeta(i)?.data || []);
+    const boxes = [];
 
-    const drawSmartLbl = (pt, di, text, color, preferAbove) => {
-      if (!pt || isNaN(pt.x) || isNaN(pt.y)) return;
+    const placeSmart = (dsIdx, text, color, prefIdx, preferAbove) => {
+      if (dsIdx < 0 || !text) return;
+      const pts = metas[dsIdx]; if (!pts || !pts.length) return;
       ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
-      const tw = ctx.measureText(text).width;
-      const tx = Math.max(ca.left + 6, Math.min(ca.right - tw - 6, pt.x - tw * 0.5));
-      const cands = preferAbove ? [pt.y - 13, pt.y + 14, pt.y - 24, pt.y + 25] : [pt.y + 14, pt.y - 13, pt.y + 25, pt.y - 24];
-      let bestY = cands[0], bestScore = -1e9;
-      for (const cy of cands) {
-        if (cy < ca.top + 9 || cy > ca.bottom - 9) continue;
-        let minD = 999;
-        allMetas.forEach(m => {
-          const mp = m[di];
-          if (mp && !isNaN(mp.y)) minD = Math.min(minD, Math.abs(cy - mp.y));
-        });
-        placed.forEach(b => {
-          if (tx < b.r + 6 && tx + tw > b.l - 6) minD = Math.min(minD, Math.abs(cy - b.y));
-        });
-        if (minD > bestScore) { bestScore = minD; bestY = cy; }
+      const tw = ctx.measureText(text).width, th = 13;
+      const order = [];
+      for (let off = 0; off < pts.length; off++) {
+        if (prefIdx + off < pts.length) order.push(prefIdx + off);
+        if (off > 0 && prefIdx - off >= 0) order.push(prefIdx - off);
       }
-      bestY = Math.max(ca.top + 9, Math.min(ca.bottom - 9, bestY));
-      placed.push({ l: tx, r: tx + tw, y: bestY });
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = bgHalo;
-      ctx.strokeText(text, tx, bestY);
-      ctx.fillStyle = color; ctx.fillText(text, tx, bestY);
+      let best = null;
+      const dirs = preferAbove ? [-14, 14, -22, 22] : [14, -14, 22, -22];
+      for (const idx of order) {
+        const pt = pts[idx];
+        if (!pt || isNaN(pt.x) || isNaN(pt.y)) continue;
+        for (const dy of dirs) {
+          const tx = Math.max(ca.left + 6, Math.min(ca.right - tw - 6, pt.x - tw * 0.5));
+          const ty = Math.max(ca.top + 9, Math.min(ca.bottom - 9, pt.y + dy));
+          const bx = { x1: tx - 3, y1: ty - th / 2 - 2, x2: tx + tw + 3, y2: ty + th / 2 + 2 };
+          let pen = (idx === prefIdx ? 0 : 8) + (dy === dirs[0] ? 0 : 6);
+          for (const ob of boxes) {
+            if (bx.x1 < ob.x2 && bx.x2 > ob.x1 && bx.y1 < ob.y2 && bx.y2 > ob.y1) pen += 1000;
+          }
+          metas.forEach((m, mi) => {
+            const p2 = m[idx];
+            if (p2 && !isNaN(p2.x) && !isNaN(p2.y)) {
+              const distY = Math.abs(ty - p2.y);
+              if (distY < 13 && mi !== dsIdx) pen += 180;
+              else if (distY < 9 && mi === dsIdx) pen += 90;
+            }
+            m.forEach(q => {
+              if (q && !isNaN(q.x) && !isNaN(q.y) && q.x >= bx.x1 - 4 && q.x <= bx.x2 + 4 && Math.abs(q.y - ty) < 10) pen += 60;
+            });
+          });
+          if (!best || pen < best.pen) best = { tx, ty, bx, pen };
+        }
+      }
+      if (best) {
+        boxes.push(best.bx);
+        ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, best.tx, best.ty);
+      }
       ctx.restore();
     };
 
-    const ds = chart.data.datasets;
-    const lblIdx = Math.max(0, (cfg.lblIdx !== undefined ? cfg.lblIdx : cfg.todayIdx));
-    const lIdx = ds.findIndex(x => x.isLeader);
-    if (lIdx !== -1 && cfg.leaderLabel) drawSmartLbl(allMetas[lIdx]?.[lblIdx], lblIdx, cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', true);
-    const mIdx = ds.findIndex(x => x.isMain);
-    if (mIdx !== -1 && cfg.mainLabel) drawSmartLbl(allMetas[mIdx]?.[lblIdx], lblIdx, cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', true);
-    const aIdx = ds.findIndex(x => x.isAvg);
-    if (aIdx !== -1) {
-      const am = allMetas[aIdx] || [], ai = am.length - 1;
-      if (ai >= 0) drawSmartLbl(am[ai], ai, cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', false);
-    }
+    const lIdx = ds.findIndex(x => x.isLeader), mIdx = ds.findIndex(x => x.isMain), aIdx = ds.findIndex(x => x.isAvg);
+    const ti = cfg.todayIdx >= 0 ? cfg.todayIdx : 0;
+    placeSmart(lIdx, cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', ti, true);
+    placeSmart(mIdx, cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', ti, false);
+    placeSmart(aIdx, cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', (metas[aIdx]?.length || 1) - 1, false);
 
-    // Waving Red Flag placed neatly just left of the Potential tip dot with a small gap
     const pIdx = ds.findIndex(x => x.isPotential);
     if (pIdx !== -1) {
-      const pMeta = allMetas[pIdx] || [], potPt = pMeta[pMeta.length - 1];
+      const pMeta = metas[pIdx], potPt = pMeta[pMeta.length - 1];
       if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
         const red = dark ? '#F87171' : '#DC2626';
-        const px = potPt.x - 7, py = Math.max(ca.top + 13, Math.min(ca.bottom - 8, potPt.y));
-        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 10); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px, py - 10); ctx.lineTo(px - 11, py - 7.5); ctx.lineTo(px - 8.5, py - 4.5); ctx.lineTo(px - 11, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
+        const px = potPt.x - 10, py = Math.max(ca.top + 12, potPt.y);
+        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 9); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, py - 9); ctx.lineTo(px - 11, py - 6.5); ctx.lineTo(px - 8.5, py - 4); ctx.lineTo(px - 11, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
         ctx.restore();
       }
     }
@@ -438,15 +447,15 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (potShown) {
     const red = dark ? '#F87171' : '#DC2626';
     datasets.push({
-      label: `Potential (#${potInfo.rank})`, isPotential: true, tension: 0.25,
+      label: `Potential (#${potInfo.rank})`, isPotential: true, spanGaps: true, tension: 0.35,
       data: pts.map((p, i) => {
         if (i < todayIdx) return null;
         if (i === todayIdx) return youItem.cur;
         const ef = (p.day - curDay) / Math.max(1, lastDay - curDay);
-        return Number((youItem.cur + (potInfo.points[3] - youItem.cur) * ef).toFixed(2));
+        return Number((youItem.cur + (potInfo.points[3] - youItem.cur) * Math.pow(ef, 1.25)).toFixed(2));
       }),
       borderColor: red, backgroundColor: red, pointBackgroundColor: red, borderWidth: 2, borderDash: [4, 3],
-      pointRadius: pts.map((p, i) => i === pts.length - 1 ? 3.5 : 0), pointHoverRadius: 5.5, pointHitRadius: 12, order: 4
+      pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4 : 0), pointHoverRadius: 5.5, pointHitRadius: 12, order: 0
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
