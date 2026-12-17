@@ -768,12 +768,32 @@ function _getIdByName() {
   _idByName = m; window._idByNameHasStatic = Boolean(window.COC_STATIC);
   return m;
 }
+function _slugAsset(name) {
+  return String(name || '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+function _buildIconUrls(rid, name, grp, lvl = 1) {
+  const base = 'https://assets.clashk.ing/', s = _slugAsset(name);
+  if (!s) return [];
+  const g = rid ? Math.floor(rid / 1e6) : 0, v = String(grp || '').startsWith('BB') ? 'builder-base' : 'home-village', lv = Math.max(1, Number(lvl) || 1), out = [];
+  if (g === 4 || ['Troop', 'Siege', 'BB Troop'].includes(grp)) out.push(`${base}troops/${s}/icon.webp`, `${base}troops/${s}.webp`);
+  else if (g === 26 || grp === 'Spell') out.push(`${base}spells/${s}.webp`, `${base}spells/${s}/icon.webp`);
+  else if (g === 28 || ['Hero', 'BB Hero'].includes(grp)) out.push(`${base}heroes/${s}/icon.webp`, `${base}heroes/${s}.webp`);
+  else if (g === 73 || grp === 'Pet') out.push(`${base}pets/${s}/icon.webp`, `${base}pets/${s}.webp`);
+  else if (g === 90 || grp === 'Equipment') out.push(`${base}equipment/${s}.webp`, `${base}equipment/${s}/icon.webp`);
+  else if (g === 93 || grp === 'Helper') out.push(`${base}helpers/${s}/icon.webp`, `${base}helpers/${s}.webp`);
+  else if (g === 107 || grp === 'Guardian') out.push(`${base}guardians/${s}/icon.webp`, `${base}troops/${s}/icon.webp`);
+  else if (g === 12 || ['Trap', 'BB Trap'].includes(grp)) out.push(`${base}traps/${v}/${s}/level_${lv}.webp`, `${base}traps/${v}/${s}/icon.webp`, `${base}traps/${s}.webp`);
+  else if (g === 1 || ['Defense', 'Army', 'Resource', 'Core', 'Wall', 'BB Defense', 'BB Army', 'BB Resource', 'BB Core'].includes(grp)) out.push(`${base}buildings/${v}/${s}/level_${lv}.webp`, `${base}buildings/${v}/${s}/icon.webp`, `${base}buildings/${s}/icon.webp`);
+  const stIc = rid && window.COC_STATIC?.[rid]?.[4] ? window.COC_STATIC[rid][4].replace('{l}', String(lv)) : '';
+  if (stIc) out.push(`${base}${stIc}`);
+  return [...new Set(out)];
+}
 function _lookupAsset(id, fallbackName = '', fallbackGrp = '', lvl = 1) {
   const rid = id || _getIdByName().get(String(fallbackName || '').toLowerCase()) || 0;
   const st = rid ? window.COC_STATIC?.[rid] : null, loc = rid ? window.COC_ASSETS?.[rid] : null;
-  const thMap = Array.isArray(st?.[3]) && st[3].length ? st[3] : null;
-  const rawIc = st?.[4] ? st[4].replace('{l}', String(Math.max(1, lvl || 1))) : '';
-  return { id: rid, name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName, grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core', max: st?.[2] || 0, thMap, icon: rawIc ? `https://assets.clashk.ing/${rawIc}` : '', costs: Array.isArray(st?.[5]) ? st[5] : null, times: Array.isArray(st?.[6]) ? st[6] : null };
+  const name = st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName, grp = loc?.[1] || st?.[1] || fallbackGrp || 'Core';
+  const icons = _buildIconUrls(rid, name, grp, lvl);
+  return { id: rid, name, grp, max: st?.[2] || 0, thMap: Array.isArray(st?.[3]) && st[3].length ? st[3] : null, icon: icons[0] || '', iconFallbacks: icons.slice(1), costs: Array.isArray(st?.[5]) ? st[5] : null, times: Array.isArray(st?.[6]) ? st[6] : null };
 }
 function _maxForHall(stInfo, hallLvl) {
   if (!stInfo) return 0;
@@ -849,11 +869,8 @@ function parseVillageExport(raw) {
 }
 window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat', fullPage = false, pd = null) {
   if (!vData?.items?.length) return '';
-  const lay = _vdLay || 'grid', layFn = fullPage ? 'setHomeProfileVdLay' : 'setVillageDetailLayout';
   const cats = ['All', 'Defense', 'Army', 'Hero', 'Trap', 'Helper', 'Builder Base'];
   const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : (it.grp === _vdCat || (_vdCat === 'Defense' && it.grp === 'Resource')))));
-
-  // Resolve names, categories, icons & TH max
   const rawResolved = vData.items.map(it => {
     const rid = it.id || Number(String(it.name || '').match(/#(\d+)/)?.[1]) || 0;
     const inf = _lookupAsset(rid, it.name, it.grp, Math.max(1, it.lvl || 1));
@@ -862,22 +879,21 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
     const hall = grp.startsWith('BB') ? (vData.bh || 10) : (vData.th || 18);
     let max = _maxForHall(inf, hall);
     if (!max && rid >= 102000000 && rid < 103000000) max = 10;
-    return { ...it, rid, name: inf.name || it.name, grp, icon: inf.icon, max, costs: inf.costs, times: inf.times };
+    return { ...it, rid, name: inf.name || it.name, grp, icon: inf.icon, iconFallbacks: inf.iconFallbacks || [], max, costs: inf.costs, times: inf.times };
   });
-
-  // Cross-reference live pd.heroEquipment for any newest equipment (e.g., Legendary Blizzard Axe / Revenge Deck)
   if (pd?.heroEquipment?.length) {
-    const knownNames = new Set(rawResolved.filter(x => x.grp === 'Equipment' && !/#\d+/.test(x.name)).map(x => x.name.toLowerCase()));
-    const leftover = pd.heroEquipment.filter(e => e?.name && !knownNames.has(e.name.toLowerCase()));
+    const known = new Set(rawResolved.filter(x => x.grp === 'Equipment' && !/#\d+/.test(x.name)).map(x => x.name.toLowerCase()));
+    const leftover = pd.heroEquipment.filter(e => e?.name && !known.has(e.name.toLowerCase()));
     const pdEqMap = new Map(pd.heroEquipment.map(e => [e.name.toLowerCase(), e]));
     rawResolved.forEach(it => {
       if (it.grp === 'Equipment' && /#\d+/.test(it.name)) {
-        const idx = leftover.findIndex(e => e.level === it.lvl);
+        let idx = leftover.findIndex(e => e.level === it.lvl);
+        if (idx < 0 && leftover.length === 1) idx = 0;
         if (idx >= 0) {
           const hit = leftover.splice(idx, 1)[0];
-          it.name = hit.name;
-          it.max = hit.maxLevel || it.max || 27;
-          if (!it.icon) { const ex = Object.values(window.COC_STATIC || {}).find(v => v?.[1] === 'Equipment' && v?.[4]); const sl = hit.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); it.icon = ex ? `https://assets.clashk.ing/${ex[4].replace(/[^/]+(\.[a-z]+)$/i, sl + '$1')}` : `https://assets.clashk.ing/equipment/${sl}.webp`; }
+          it.name = hit.name; it.max = hit.maxLevel || it.max || 27;
+          const eq = _buildIconUrls(90000000, hit.name, 'Equipment', it.lvl || 1);
+          it.icon = eq[0] || it.icon; it.iconFallbacks = eq.slice(1);
         }
       } else if (it.grp === 'Equipment') {
         const liveEq = pdEqMap.get(it.name.toLowerCase());
@@ -885,56 +901,20 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
       }
     });
   }
-
-  // Merge multiple copies of the same item (e.g. Elixir Storage Lv.19 + Lv.18x2 + Lv.17 -> 1 clean cell)
-  const mergedMap = new Map();
+  const merged = new Map();
   rawResolved.forEach(it => {
-    const mk = `${it.grp}|${it.name}`;
-    const prev = mergedMap.get(mk);
-    const c = it.cnt || 1;
-    if (!prev) {
-      mergedMap.set(mk, { ...it, cnt: c, minLvl: it.lvl, maxLvl: it.lvl, sumLvl: it.lvl * c, anyUp: Boolean(it.upgrading) });
-    } else {
-      prev.cnt += c;
-      prev.minLvl = Math.min(prev.minLvl, it.lvl);
-      prev.maxLvl = Math.max(prev.maxLvl, it.lvl);
-      prev.sumLvl += it.lvl * c;
-      prev.anyUp = prev.anyUp || Boolean(it.upgrading);
-      if (it.max > prev.max) prev.max = it.max;
-    }
+    const mk = `${it.grp}|${it.name}`, prev = merged.get(mk), c = it.cnt || 1;
+    if (!prev) merged.set(mk, { ...it, cnt: c, minLvl: it.lvl, maxLvl: it.lvl, sumLvl: it.lvl * c, anyUp: Boolean(it.upgrading) });
+    else { prev.cnt += c; prev.minLvl = Math.min(prev.minLvl, it.lvl); prev.maxLvl = Math.max(prev.maxLvl, it.lvl); prev.sumLvl += it.lvl * c; prev.anyUp = prev.anyUp || Boolean(it.upgrading); if (it.max > prev.max) prev.max = it.max; }
   });
-
-  const resolved = Array.from(mergedMap.values()).map(it => {
-    const cap = it.max || 0;
-    const pct = cap > 0 ? Math.min(100, Math.round((it.sumLvl / (cap * it.cnt)) * 100)) : 0;
-    const maxed = cap > 0 && it.minLvl >= cap;
-    return { ...it, pct, maxed };
+  const resolved = Array.from(merged.values()).map(it => {
+    const cap = it.max || 0, pct = cap > 0 ? Math.min(100, Math.round((it.sumLvl / (cap * it.cnt)) * 100)) : 0;
+    return { ...it, pct, maxed: cap > 0 && it.minLvl >= cap };
   });
-
   const shown = resolved.filter(matchCat);
-  const SECS = [
-    ['Heroes', ['Hero']],
-    ['Equipment', ['Equipment']],
-    ['Pets', ['Pet']],
-    ['Defenses & Guardians', ['Defense', 'Guardian']],
-    ['Traps', ['Trap']],
-    ['Troops & Sieges', ['Troop', 'Siege']],
-    ['Spells', ['Spell']],
-    ['Army & Resources', ['Army', 'Resource', 'Core']],
-    ['Helpers', ['Helper']],
-    ['Builder Base', ['BB Hero', 'BB Defense', 'BB Trap', 'BB Troop', 'BB Army', 'BB Resource', 'BB Core']]
-  ];
-  const calcStats = arr => {
-    const wm = arr.filter(x => x.max > 0);
-    const cSum = wm.reduce((s, x) => s + Math.min(x.sumLvl, x.max * x.cnt), 0);
-    const mSum = wm.reduce((s, x) => s + x.max * x.cnt, 0);
-    const maxd = wm.filter(x => x.maxed).reduce((s, x) => s + x.cnt, 0);
-    const tot = wm.reduce((s, x) => s + x.cnt, 0);
-    return { pct: mSum > 0 ? Math.round((cSum / mSum) * 100) : 0, maxd, tot, has: mSum > 0 };
-  };
-  const overall = calcStats(shown);
-  const resRem = [0, 0, 0, 0, 0, 0, 0, 0];
-  const sums = { bld: { t:0, u:0, g:0, e:0, d:0 }, lab: { t:0, u:0, e:0, d:0 }, hero: { t:0, u:0, d:0, e:0 } };
+  const SECS = [['Heroes',['Hero']],['Equipment',['Equipment']],['Pets',['Pet']],['Defenses & Guardians',['Defense','Guardian']],['Traps',['Trap']],['Troops & Sieges',['Troop','Siege']],['Spells',['Spell']],['Army & Resources',['Army','Resource','Core']],['Helpers',['Helper']],['Builder Base',['BB Hero','BB Defense','BB Trap','BB Troop','BB Army','BB Resource','BB Core']]];
+  const calcStats = arr => { const wm = arr.filter(x => x.max > 0), cSum = wm.reduce((s, x) => s + Math.min(x.sumLvl, x.max * x.cnt), 0), mSum = wm.reduce((s, x) => s + x.max * x.cnt, 0); return { pct: mSum > 0 ? Math.round((cSum / mSum) * 100) : 0, maxd: wm.filter(x => x.maxed).reduce((s, x) => s + x.cnt, 0), tot: wm.reduce((s, x) => s + x.cnt, 0), has: mSum > 0 }; };
+  const overall = calcStats(shown), resRem = [0,0,0,0,0,0,0,0], sums = { bld:{t:0,u:0,g:0,e:0,d:0}, lab:{t:0,u:0,e:0,d:0}, hero:{t:0,u:0,d:0,e:0} };
   rawResolved.filter(matchCat).forEach(it => {
     if (!it.max) return;
     const c = it.cnt || 1, start = (it.lvl || 0) + (it.upgrading ? 2 : 1), end = it.max;
@@ -942,34 +922,22 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
     const isLab = ['Troop','Spell','Siege'].includes(it.grp), isHero = it.grp === 'Hero', isBld = ['Defense','Trap','Army','Resource','Core','Guardian'].includes(it.grp);
     for (let lv = start; lv <= end; lv++) {
       const sec = it.times?.[lv - 1] || 0;
-      if (isBld) { sums.bld.t += sec * c; sums.bld.u += c; }
-      else if (isLab) { sums.lab.t += sec * c; sums.lab.u += c; }
-      else if (isHero) { sums.hero.t += sec * c; sums.hero.u += c; }
+      if (isBld) { sums.bld.t += sec * c; sums.bld.u += c; } else if (isLab) { sums.lab.t += sec * c; sums.lab.u += c; } else if (isHero) { sums.hero.t += sec * c; sums.hero.u += c; }
       if (it.costs?.length) {
         const rc = it.costs[0];
-        if (rc === -1 && Array.isArray(it.costs[lv])) {
-          resRem[5] += (it.costs[lv][0] || 0) * c; resRem[6] += (it.costs[lv][1] || 0) * c; resRem[7] += (it.costs[lv][2] || 0) * c;
-        } else if (rc >= 0) {
-          const amt = (it.costs[lv] || 0) * c;
-          resRem[rc] += amt;
-          if (isBld) { if (rc === 0) sums.bld.g += amt; if (rc === 1) sums.bld.e += amt; if (rc === 2) sums.bld.d += amt; }
-          else if (isLab) { if (rc === 1) sums.lab.e += amt; if (rc === 2) sums.lab.d += amt; }
-          else if (isHero) { if (rc === 2) sums.hero.d += amt; if (rc === 1) sums.hero.e += amt; }
-        }
+        if (rc === -1 && Array.isArray(it.costs[lv])) { resRem[5] += (it.costs[lv][0]||0)*c; resRem[6] += (it.costs[lv][1]||0)*c; resRem[7] += (it.costs[lv][2]||0)*c; }
+        else if (rc >= 0) { const amt = (it.costs[lv]||0)*c; resRem[rc] += amt; if (isBld) { if (rc===0) sums.bld.g+=amt; if (rc===1) sums.bld.e+=amt; if (rc===2) sums.bld.d+=amt; } else if (isLab) { if (rc===1) sums.lab.e+=amt; if (rc===2) sums.lab.d+=amt; } else if (isHero) { if (rc===2) sums.hero.d+=amt; if (rc===1) sums.hero.e+=amt; } }
       }
     }
   });
   const wallInf = _lookupAsset(1000010), wallMax = _maxForHall(wallInf, vData.th || 18);
   if ((_vdCat === 'All' || _vdCat === 'Defense') && wallInf?.costs?.length && wallMax > 0 && vData.wallLevels) {
-    const wrc = wallInf.costs[0];
-    Object.entries(vData.wallLevels).forEach(([wl, wc]) => {
-      for (let lv = Number(wl) + 1; lv <= wallMax; lv++) { const amt = (wallInf.costs[lv] || 0) * Number(wc); resRem[wrc] += amt; sums.bld.g += amt; }
-    });
+    Object.entries(vData.wallLevels).forEach(([wl, wc]) => { for (let lv = Number(wl)+1; lv <= wallMax; lv++) { const amt = (wallInf.costs[lv]||0)*Number(wc); resRem[wallInf.costs[0]] += amt; sums.bld.g += amt; } });
   }
-  const fmtRes = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : (n >= 1e3 ? Math.round(n / 1e3) + 'K' : n.toLocaleString()));
+  const fmtRes = n => n >= 1e9 ? (n/1e9).toFixed(2)+'B' : (n >= 1e6 ? (n/1e6).toFixed(1)+'M' : (n >= 1e3 ? Math.round(n/1e3)+'K' : n.toLocaleString()));
   const fmtDays = sec => { const h = Math.round(sec / 3600), d = Math.floor(h / 24); return d > 0 ? `${d}d ${h % 24}h` : `${h}h`; };
-  const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax ? '/' + wallMax : ''} ×${c}</span>`).join('') : '';
-  const summaryBar = overall.has ? `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 p-3 space-y-2"><div class="flex items-center justify-between text-xs font-semibold"><span class="text-ink dark:text-zinc-100">Town Hall ${vData.th || ''} • ${escapeHtml(_vdCat)} Progress</span><span class="font-mono font-extrabold ${overall.pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${overall.pct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${overall.pct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${overall.pct}%"></div></div><div class="text-[10.5px] text-muted dark:text-zinc-400">${overall.maxd} of ${overall.tot} maxed for this Town Hall</div></div>` : '';
+  const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax?'/'+wallMax:''} ×${c}</span>`).join('') : '';
+  const summaryBar = overall.has ? `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 p-3 space-y-2"><div class="flex items-center justify-between text-xs font-semibold"><span class="text-ink dark:text-zinc-100">Town Hall ${vData.th || ''} • ${escapeHtml(_vdCat)} Progress</span><span class="font-mono font-extrabold ${overall.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-blue-600 dark:text-sky-400'}">${overall.pct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${overall.pct>=100?'bg-emerald-500':'bg-blue-600 dark:bg-sky-400'}" style="width:${overall.pct}%"></div></div><div class="text-[10.5px] text-muted dark:text-zinc-400">${overall.maxd} of ${overall.tot} maxed for this Town Hall</div></div>` : '';
   const leftCards = [
     sums.bld.u > 0 ? ['Builders', fmtDays(sums.bld.t), `${sums.bld.u} upgrades`, [sums.bld.g?`${fmtRes(sums.bld.g)} gold`:'', sums.bld.e?`${fmtRes(sums.bld.e)} elixir`:''].filter(Boolean).join(' • ')] : null,
     sums.lab.u > 0 ? ['Laboratory', fmtDays(sums.lab.t), `${sums.lab.u} upgrades`, [sums.lab.e?`${fmtRes(sums.lab.e)} elixir`:'', sums.lab.d?`${fmtRes(sums.lab.d)} DE`:''].filter(Boolean).join(' • ')] : null,
@@ -977,33 +945,25 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
     (resRem[5]+resRem[6]+resRem[7]) > 0 ? ['Equipment Ore', `${resRem[5].toLocaleString()} Shiny`, `${resRem[6].toLocaleString()} Glowy`, `${resRem[7].toLocaleString()} Starry`] : null
   ].filter(Boolean);
   const resChips = fullPage && leftCards.length ? `<div class="grid grid-cols-2 gap-2">${leftCards.map(([t, big, l1, l2])=>`<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-0.5"><div class="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">${t}</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${big}</div><div class="text-[10px] text-zinc-400">${l1}</div>${l2?`<div class="text-[10px] text-zinc-400 truncate">${l2}</div>`:''}</div>`).join('')}</div>` : '';
+  const fbFn = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.style.display='none';}";
   const renderCell = it => {
     const barCol = it.anyUp ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
     const lvlStr = it.minLvl === it.maxLvl ? `${it.maxLvl}` : `${it.minLvl}–${it.maxLvl}`;
-    const lvlTxt = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">Max ${it.maxLvl}</span>` : `${lvlStr}<span class="text-zinc-400">/${it.max}</span>`) : `Lv.${lvlStr}`;
-    const icHtml = it.icon ? `<img src="${escapeHtml(it.icon)}" alt="" onerror="this.style.display='none'" class="${lay === 'tiles' ? 'w-6 h-6' : 'w-5 h-5'} rounded object-contain shrink-0" />` : '';
-    if (lay === 'rows') {
-      return `<div class="bg-white dark:bg-zinc-900 px-2.5 py-1.5 flex items-center gap-2 min-w-0">${icHtml}<span class="text-[10.5px] font-semibold truncate text-ink dark:text-zinc-200 flex-1 min-w-0">${escapeHtml(it.name)}${it.cnt>1?`<span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.anyUp?'<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><div class="w-16 sm:w-24 shrink-0 flex items-center gap-1.5">${it.max>0?`<div class="flex-1 h-1.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div><span class="font-mono text-[9px] text-zinc-400 w-6 text-right tabular-nums">${it.pct}%</span>`:''}</div><span class="font-mono text-[10px] font-bold shrink-0 tabular-nums text-right w-12 text-ink dark:text-zinc-200">${lvlTxt}</span></div>`;
-    }
-    if (lay === 'tiles') {
-      return `<div class="bg-white dark:bg-zinc-900 p-1.5 flex flex-col items-center text-center gap-1 min-w-0">${icHtml || `<span class="text-[9px] font-bold text-zinc-400 truncate w-full">${escapeHtml(it.name)}</span>`}<div class="w-full truncate text-[9px] font-semibold text-ink dark:text-zinc-200 leading-none">${escapeHtml(it.name)}${it.cnt>1?` ×${it.cnt}`:''}</div><div class="font-mono text-[9px] font-bold leading-none tabular-nums">${lvlTxt}</div>${it.max>0?`<div class="h-[2.5px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div>`;
-    }
-    return `<div class="bg-white dark:bg-zinc-900 px-2 py-1.5 flex items-center gap-1.5 min-w-0">${icHtml}<div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-1 text-[9.5px] leading-tight"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?`<span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.anyUp?'<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="mt-1 h-[2.5px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div></div>`;
+    const lvlHtml = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">${it.maxLvl}/${it.max}</span>` : `<span class="text-ink dark:text-zinc-100">${lvlStr}</span><span class="text-zinc-400 dark:text-zinc-500">/${it.max}</span>`) : `<span class="text-ink dark:text-zinc-100">Lv.${lvlStr}</span>`;
+    const fbAttr = it.iconFallbacks?.length ? ` data-fb="${escapeHtml(it.iconFallbacks.join('|'))}"` : '';
+    const sz = fullPage ? 'w-10 h-10' : 'w-8 h-8';
+    const icHtml = it.icon ? `<img src="${escapeHtml(it.icon)}"${fbAttr} alt="" onerror="${fbFn}" class="${sz} object-contain shrink-0" />` : `<span class="${sz} rounded-xl bg-zinc-200/70 dark:bg-zinc-700/70 flex items-center justify-center text-[10px] font-bold text-zinc-500 dark:text-zinc-300 shrink-0">${escapeHtml(it.name.slice(0,2).toUpperCase())}</span>`;
+    const badge = it.cnt > 1 ? `<span class="absolute -top-1 -right-1 px-1 rounded-md bg-zinc-900/80 dark:bg-zinc-100/90 text-white dark:text-zinc-900 font-mono text-[8.5px] font-bold leading-tight">×${it.cnt}</span>` : (it.anyUp ? `<span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-zinc-900"></span>` : '');
+    return `<div title="${escapeHtml(it.name)}" class="rounded-2xl bg-zinc-50/90 dark:bg-zinc-800/55 border border-line/60 dark:border-zinc-700/50 p-2 flex flex-col items-center gap-1 min-w-0"><div class="relative flex items-center justify-center">${icHtml}${badge}</div><div class="w-full truncate text-[9.5px] font-semibold text-zinc-600 dark:text-zinc-300 text-center leading-tight">${escapeHtml(it.name)}</div><div class="font-mono text-[10px] font-extrabold leading-none tabular-nums">${lvlHtml}</div><div class="mt-0.5 h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.max>0?it.pct:100}%"></div></div></div>`;
   };
-  const gridCls = lay === 'rows' ? 'grid grid-cols-1 gap-px' : (lay === 'tiles' ? `grid grid-cols-3 ${fullPage ? 'sm:grid-cols-5 lg:grid-cols-6' : ''} gap-px` : `grid grid-cols-2 ${fullPage ? 'sm:grid-cols-3 lg:grid-cols-4' : ''} gap-px`);
+  const gridCls = fullPage ? 'grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-6 gap-2 p-2.5' : 'grid grid-cols-3 gap-1.5 p-2';
   const sectionsHtml = SECS.map(([title, grps]) => {
     const items = shown.filter(x => grps.includes(x.grp)).sort((a, b) => a.name.localeCompare(b.name));
     if (!items.length) return '';
     const st = calcStats(items);
-    return `<div class="rounded-2xl border border-line/70 dark:border-zinc-800 overflow-hidden bg-zinc-200/60 dark:bg-zinc-800/80"><div class="bg-zinc-50 dark:bg-zinc-800/70 px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10px] font-bold"><span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="${gridCls}">${items.map(renderCell).join('')}</div></div>`;
+    return `<div class="rounded-2xl border border-line/70 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-900"><div class="bg-zinc-50/90 dark:bg-zinc-800/60 px-3 py-2 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10.5px] font-bold"><span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="${gridCls}">${items.map(renderCell).join('')}</div></div>`;
   }).join('');
-  const layBtns = `<div class="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0">${[['grid','Grid'],['rows','Rows'],['tiles','Tiles']].map(([k,l])=>`<button type="button" onclick="${layFn}('${k}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${lay===k?'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs':'text-zinc-500 dark:text-zinc-400'}">${l}</button>`).join('')}</div>`;
-  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5">
-    <div class="flex items-start justify-between gap-2"><div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>${layBtns}</div>
-    ${summaryBar}${resChips}
-    ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
-    <div class="${fullPage ? 'space-y-3' : 'space-y-2.5 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div>
-  </div>`;
+  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="flex flex-wrap gap-1.5">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}">${c}</button>`).join('')}</div>${summaryBar}${resChips}${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}<div class="${fullPage ? 'space-y-3' : 'space-y-2.5 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div></div>`;
 };
 function saveVillageExportFor(curTag, rawText) {
   const err = document.getElementById('villageJsonErr');
@@ -1282,14 +1242,28 @@ function removeRecentClan(tag) {
   try { localStorage.setItem(RECENT_CLANS_KEY, JSON.stringify(next)); } catch (e) {}
   renderDrawerRecentClans();
 }
+let _drawerSearchActive = false;
+function renderDrawerSearchMode() {
+  const panel = document.getElementById('drawerSearchModePanel'), mainSecs = document.getElementById('drawerMainSections'), cancelBtn = document.getElementById('drawerSearchCancelBtn');
+  if (mainSecs) mainSecs.classList.toggle('hidden', _drawerSearchActive);
+  if (cancelBtn) cancelBtn.classList.toggle('hidden', !_drawerSearchActive);
+  if (!panel) return;
+  panel.classList.toggle('hidden', !_drawerSearchActive);
+  if (!_drawerSearchActive) return;
+  const raw = document.getElementById('drawerClanSearchInput')?.value.trim() || '', m = raw.match(/tag=([0-9A-Z]+)/i);
+  const tag = raw ? ('#' + String(m ? m[1] : raw).replace(/^#+/, '').replace(/\s+/g, '').toUpperCase()) : '', list = getRecentClans();
+  const quick = tag.length >= 4 ? `<button type="button" onclick="openClanFromSearch('${escapeHtml(tag)}')" class="w-full rounded-2xl bg-blue-50/80 dark:bg-zinc-800/80 px-3.5 py-3 flex items-center justify-between text-left text-xs active:scale-[0.99]"><span class="font-bold text-blue-600 dark:text-sky-400 truncate">Search Clan ${escapeHtml(tag)}</span><span class="text-blue-500 dark:text-sky-400 text-sm">›</span></button>` : '';
+  const rec = list.length
+    ? `<div class="space-y-1.5"><div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Recent Searches</span><button type="button" onclick="clearRecentClanSearches()" class="text-[11px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white">Clear all</button></div><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${list.map(c => `<div class="px-3.5 py-2.5 flex items-center justify-between gap-2"><button type="button" onclick="openClanFromSearch('${escapeHtml(c.tag)}')" class="flex items-center justify-between gap-2 min-w-0 flex-1 text-left"><span class="font-semibold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(c.name)}</span><span class="font-mono text-[10.5px] text-zinc-400 shrink-0">${escapeHtml(c.tag)}</span></button><button type="button" onclick="removeRecentClan('${escapeHtml(c.tag)}')" aria-label="Remove" class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] text-zinc-400 hover:text-rose-500 shrink-0">✕</button></div>`).join('')}</div></div>`
+    : `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-6 text-center space-y-1"><div class="text-xs font-bold text-ink dark:text-zinc-100">No recent searches</div><div class="text-[11px] text-muted dark:text-zinc-400">Type a Clan #Tag or paste a Clash of Clans link above.</div></div>`;
+  panel.innerHTML = quick + rec;
+}
+function setDrawerSearchMode(a) { _drawerSearchActive = Boolean(a); renderDrawerSearchMode(); }
+function exitDrawerSearchMode() { const i = document.getElementById('drawerClanSearchInput'); if (i) { i.value = ''; i.blur(); } setDrawerSearchMode(false); }
 function renderDrawerRecentClans() {
-  const box = document.getElementById('drawerRecentClans'), clr = document.getElementById('drawerRecentClearBtn');
-  if (!box) return;
-  const list = getRecentClans();
-  if (clr) clr.classList.toggle('hidden', !list.length);
-  box.classList.toggle('hidden', !list.length);
-  box.className = (list.length ? 'flex flex-wrap gap-x-3 gap-y-1 px-1 pt-0.5' : 'hidden');
-  box.innerHTML = list.map(c => `<span class="inline-flex items-center gap-1 max-w-full text-[11px]"><button type="button" onclick="openClanFromSearch('${escapeHtml(c.tag)}')" class="font-medium text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white truncate active:scale-95">${escapeHtml(c.name)}</button><button type="button" onclick="removeRecentClan('${escapeHtml(c.tag)}')" aria-label="Remove" class="text-[10px] text-zinc-400 hover:text-rose-500 leading-none">✕</button></span>`).join('');
+  document.getElementById('drawerRecentClans')?.classList.add('hidden');
+  document.getElementById('drawerRecentClearBtn')?.classList.add('hidden');
+  if (_drawerSearchActive) renderDrawerSearchMode();
 }
 function openClanFromSearch(tag) {
   if (typeof closeSideDrawer === 'function') closeSideDrawer();
@@ -1317,24 +1291,27 @@ function startDiscordOAuth() {
   window.location.href = `https://discord.com/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${redir}&response_type=token&scope=identify`;
 }
 function injectDrawerBrand() {
-  const hdr = document.getElementById('drawerMainHeader');
-  const sw = document.getElementById('drawerSearchWrap');
-  const form = sw?.querySelector('form');
+  const hdr = document.getElementById('drawerMainHeader'), sw = document.getElementById('drawerSearchWrap'), form = sw?.querySelector('form');
   if (hdr && form && !hdr.contains(form)) {
-    hdr.classList.add('justify-between', 'gap-2');
+    hdr.className = 'min-w-0 flex-1 flex items-center gap-2';
     form.className = 'relative flex-1 min-w-0';
     const inp = document.getElementById('drawerClanSearchInput');
-    if (inp) inp.className = 'w-full pl-3.5 pr-9 py-2 rounded-full bg-zinc-100/80 dark:bg-zinc-800/80 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none';
+    if (inp) {
+      inp.className = 'w-full pl-3.5 pr-9 py-2 rounded-full bg-zinc-100/80 dark:bg-zinc-800/80 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none';
+      inp.onfocus = () => setDrawerSearchMode(true);
+      inp.oninput = () => { if (!_drawerSearchActive) _drawerSearchActive = true; renderDrawerSearchMode(); };
+    }
     hdr.insertBefore(form, hdr.firstChild);
+    if (!document.getElementById('drawerSearchCancelBtn')) {
+      const cb = document.createElement('button');
+      cb.id = 'drawerSearchCancelBtn'; cb.type = 'button'; cb.textContent = 'Cancel';
+      cb.className = 'hidden text-xs font-semibold text-blue-600 dark:text-sky-400 shrink-0 px-1 active:scale-95';
+      cb.onclick = exitDrawerSearchMode; hdr.appendChild(cb);
+    }
   }
   document.getElementById('drawerBotBrand')?.remove();
-  document.getElementById('drawerSyncCard')?.classList.add('hidden');
-  if (sw) {
-    sw.className = 'space-y-1';
-    const rc = document.getElementById('drawerRecentClans');
-    if (rc && rc.classList.contains('hidden')) sw.classList.add('hidden');
-    else sw.classList.remove('hidden');
-  }
+  const sc = document.getElementById('drawerSyncCard'); if (sc) { sc.classList.add('hidden'); sc.hidden = true; }
+  if (sw) { sw.classList.add('hidden'); sw.hidden = true; }
   const track = document.getElementById('drawerTrack');
   const mainPane = track?.firstElementChild;
   if (mainPane) {
@@ -1433,7 +1410,7 @@ signOutCocAccount = function (tag) {
   if (getDiscordUser()?.id && rm) syncWithDiscord({ removeTag: rm, silent: true });
 };
 const _origOpenDr = openSideDrawer;
-openSideDrawer = function () { _origOpenDr(); injectDrawerBrand(); renderDiscordSyncSlot(); };
+openSideDrawer = function () { _drawerSearchActive = false; _origOpenDr(); injectDrawerBrand(); renderDiscordSyncSlot(); renderDrawerSearchMode(); };
 
 const _origSyncDr = syncDrawerControls;
 syncDrawerControls = function () { _origSyncDr(); injectDrawerBrand(); renderDiscordSyncSlot(); renderDrawerRecentClans(); };

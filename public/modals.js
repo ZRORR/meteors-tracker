@@ -392,7 +392,7 @@
 
           <div class="flex-1 overflow-hidden relative">
             <div id="drawerTrack" class="flex w-[200%] h-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-4 py-3.5 space-y-4 text-xs">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-4 pt-2.5 pb-4 space-y-3 text-xs">
                 <div id="drawerSyncCard" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 px-3.5 py-3 flex items-center justify-between gap-2.5">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <span id="drawerStatusIcon" class="w-[18px] h-[18px] flex items-center justify-center shrink-0 text-amber-500"></span>
@@ -412,6 +412,8 @@
                   <div id="drawerRecentClans" class="hidden space-y-1"></div>
                   <button id="drawerRecentClearBtn" type="button" onclick="clearRecentClanSearches()" class="hidden w-full text-center text-[10px] font-semibold text-zinc-400 hover:text-ink dark:hover:text-white pt-0.5">Clear recent</button>
                 </div>
+                <div id="drawerSearchModePanel" class="hidden space-y-3"></div>
+                <div id="drawerMainSections" class="space-y-4">
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Accounts</div>
                   <div id="drawerAcctCard" class="rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/70 px-3.5 py-3">
@@ -475,6 +477,7 @@
                     <a href="https://discord.gg/hSu7ugN65J" target="_blank" rel="noopener noreferrer" class="w-full px-3.5 py-3 flex items-center justify-between font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Join Discord</span><span class="text-zinc-400">↗</span></a>
                     <button type="button" onclick="closeSideDrawer(); setTimeout(() => openModalEl('privacyModal'), 140);" class="w-full px-3.5 py-3 flex items-center justify-between text-left font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Privacy &amp; Policy</span><span class="text-zinc-400">›</span></button>
                   </div>
+                </div>
                 </div>
               </div>
 
