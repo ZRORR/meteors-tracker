@@ -403,7 +403,7 @@ function setDrawerPage(page) {
   const panel = document.getElementById('sideDrawerPanel');
   if (panel) {
     ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isFull));
-    ['w-[86vw]','max-w-[340px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isFull));
+    ['w-[88vw]','max-w-[350px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isFull));
   }
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
@@ -415,7 +415,7 @@ function setDrawerPage(page) {
   document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
   document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
   const st = document.getElementById('drawerSubTitle');
-  if (st) st.textContent = page === 'account' ? 'Your Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
+  if (st) st.textContent = page === 'account' ? 'Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
 }
 function openSideDrawer() {
   setDrawerPage('main');
@@ -849,6 +849,7 @@ function parseVillageExport(raw) {
 }
 window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat', fullPage = false, pd = null) {
   if (!vData?.items?.length) return '';
+  const lay = _vdLay || 'grid', layFn = fullPage ? 'setHomeProfileVdLay' : 'setVillageDetailLayout';
   const cats = ['All', 'Defense', 'Army', 'Hero', 'Trap', 'Helper', 'Builder Base'];
   const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : (it.grp === _vdCat || (_vdCat === 'Defense' && it.grp === 'Resource')))));
 
@@ -1213,7 +1214,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
             <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
               <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)}</button>
-              ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open in CoC ↗</a>` : ''}
+              ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-amber-700 dark:text-amber-300 hover:underline">Open in CoC ↗</a>` : ''}<button type="button" onclick="closeSideDrawer(); viewPlayerInProfile('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}');" class="font-semibold text-blue-600 dark:text-sky-400 hover:underline">Profile ›</button>
             </div>
             ${roleBadges ? `<div class="flex flex-wrap gap-1 mt-1.5">${roleBadges}</div>` : ''}
           </div>
@@ -1338,7 +1339,7 @@ function injectDrawerBrand() {
   const mainPane = track?.firstElementChild;
   if (mainPane) {
     mainPane.querySelectorAll('.rounded-2xl.bg-zinc-50, .rounded-2xl.dark\\:bg-zinc-800\\/60').forEach(box => {
-      if (box.id === 'drawerSyncCard' || box.closest('#drawerAcctForm')) return;
+      if (box.id === 'drawerSyncCard' || box.id === 'drawerAcctCard' || box.closest('#drawerAcctForm')) return;
       box.classList.remove('rounded-2xl', 'bg-zinc-50', 'dark:bg-zinc-800/60', 'divide-y', 'divide-line/60', 'dark:divide-zinc-700/60', 'p-3.5');
       box.classList.add('bg-transparent', 'px-1', 'py-0.5');
     });
