@@ -420,7 +420,8 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
     setPotBadgeVisible(true, potInfo, youPt.x);
   } else setPotBadgeVisible(false);
 
-  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), hasPot ? potInfo.points[3] : 0));
+  const potShown = hasPot && isPotentialEnabled();
+  const scale = _niceRaceScale(Math.max(avgVal, ...vis.map(pt => pt.x), potShown ? potInfo.points[3] : 0));
   return { datasets, ranked, matchMap, xMax: scale.max, xStep: scale.step };
 }
 function renderActivityChart(players, searchQuery, opts = {}) {
