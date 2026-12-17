@@ -184,43 +184,46 @@ const towerAndFlagPlugin = {
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$timeMeta || {};
-
-    // Inline labels matching reference image (main blue line + dotted Average line)
+    const usedY = [];
     const drawLbl = (pt, text, color, preferAbove) => {
       if (!pt || isNaN(pt.x) || isNaN(pt.y)) return;
       ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
       const tw = ctx.measureText(text).width;
       const tx = Math.max(ca.left + 6, Math.min(ca.right - tw - 6, pt.x - tw * 0.5));
-      const ty = preferAbove ? Math.max(ca.top + 10, pt.y - 11) : Math.min(ca.bottom - 10, pt.y + 13);
+      let ty = preferAbove ? Math.max(ca.top + 10, pt.y - 11) : Math.min(ca.bottom - 10, pt.y + 13);
+      for (const uy of usedY) {
+        if (Math.abs(ty - uy) < 13) ty = preferAbove ? Math.max(ca.top + 10, uy - 13) : Math.min(ca.bottom - 10, uy + 13);
+      }
+      usedY.push(ty);
       ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(text, tx, ty);
       ctx.restore();
     };
 
-    const mMeta = chart.getDatasetMeta(0)?.data || [];
-    if (mMeta.length && cfg.mainLabel) {
-      const idx = cfg.todayIdx >= 0 ? cfg.todayIdx : mMeta.length - 1;
-      drawLbl(mMeta[idx], cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', true);
+    const ds = chart.data.datasets;
+    const lIdx = ds.findIndex(x => x.isLeader);
+    if (lIdx !== -1 && cfg.leaderLabel) {
+      const lm = chart.getDatasetMeta(lIdx)?.data || [];
+      drawLbl(lm[cfg.todayIdx >= 0 ? cfg.todayIdx : lm.length - 1], cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', true);
     }
-    const aMeta = chart.getDatasetMeta(1)?.data || [];
-    if (aMeta.length) {
-      const lastA = aMeta[aMeta.length - 1];
-      drawLbl(lastA, cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', false);
+    const mIdx = ds.findIndex(x => x.isMain);
+    if (mIdx !== -1 && cfg.mainLabel) {
+      const mm = chart.getDatasetMeta(mIdx)?.data || [];
+      drawLbl(mm[cfg.todayIdx >= 0 ? cfg.todayIdx : mm.length - 1], cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', true);
+    }
+    const aIdx = ds.findIndex(x => x.isAvg);
+    if (aIdx !== -1) {
+      const am = chart.getDatasetMeta(aIdx)?.data || [];
+      if (am.length) drawLbl(am[am.length - 1], cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', false);
     }
 
-    // Potential dashed lift + waving Red Flag at Month End
-    const pIdx = chart.data.datasets.findIndex(ds => ds.isPotential);
+    const pIdx = ds.findIndex(x => x.isPotential);
     if (pIdx !== -1) {
-      const potPt = chart.getDatasetMeta(pIdx)?.data?.[0], mLast = mMeta[mMeta.length - 1];
+      const pMeta = chart.getDatasetMeta(pIdx)?.data || [], potPt = pMeta[pMeta.length - 1];
       if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
         const red = dark ? '#F87171' : '#DC2626';
-        ctx.save();
-        if (mLast && !isNaN(mLast.x) && !isNaN(mLast.y)) {
-          ctx.strokeStyle = red; ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]);
-          ctx.beginPath(); ctx.moveTo(mLast.x, mLast.y); ctx.lineTo(potPt.x, potPt.y); ctx.stroke();
-        }
-        ctx.setLineDash([]); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
         const px = potPt.x, py = Math.max(ca.top + 13, potPt.y), dir = px > ca.right - 18 ? -1 : 1;
+        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 11); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(px, py - 11); ctx.lineTo(px + dir * 12, py - 8); ctx.lineTo(px + dir * 9.5, py - 5); ctx.lineTo(px + dir * 12, py - 2); ctx.lineTo(px, py - 2); ctx.closePath(); ctx.fill();
         ctx.restore();
@@ -252,11 +255,13 @@ function renderPotentialPlan(potInfo, estTot) {
 }
 function updateChartTheme() {
   if (!activityChartInstance) return;
-  const dark = isDarkMode(), ds = activityChartInstance.data.datasets;
-  if (ds[0]) { const b = dark ? '#38BDF8' : '#0284C7'; ds[0].borderColor = b; ds[0].pointBackgroundColor = b; }
-  if (ds[1]) { const s = dark ? '#94A3B8' : '#64748B'; ds[1].borderColor = s; ds[1].pointBackgroundColor = s; }
-  const p = ds.find(x => x.isPotential);
-  if (p) { const r = dark ? '#F87171' : '#DC2626'; p.borderColor = r; p.backgroundColor = r; p.pointBackgroundColor = r; }
+  const dark = isDarkMode();
+  activityChartInstance.data.datasets.forEach(ds => {
+    if (ds.isMain) { const b = dark ? '#38BDF8' : '#0284C7'; ds.borderColor = b; ds.pointBackgroundColor = b; }
+    else if (ds.isLeader) { const a = dark ? '#F59E0B' : '#D97706'; ds.borderColor = a; ds.pointBackgroundColor = a; }
+    else if (ds.isAvg) { const s = dark ? '#94A3B8' : '#64748B'; ds.borderColor = s; ds.pointBackgroundColor = s; }
+    else if (ds.isPotential) { const r = dark ? '#F87171' : '#DC2626'; ds.borderColor = r; ds.backgroundColor = r; ds.pointBackgroundColor = r; }
+  });
   const opts = activityChartInstance.options;
   opts.scales.x.ticks.color = dark ? '#A1A1AA' : '#71717A';
   opts.scales.y.ticks.color = dark ? '#A1A1AA' : '#71717A';
@@ -264,6 +269,7 @@ function updateChartTheme() {
   opts.plugins.tooltip.backgroundColor = dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)';
   activityChartInstance.update('none');
 }
+
 let _chartAnimRaf = 0;
 let _raidFetchBusy = new Set();
 
@@ -332,18 +338,14 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const curDay = sc?.status === 'past' ? lastDay : Math.max(1, nowParts.day || 1);
   const todayIso = `${yr}-${String(mo + 1).padStart(2,'0')}-${String(curDay).padStart(2,'0')}`;
 
-  // Build cumulative Raid timeline from saved raidHistory snapshots
-  const settledWk = settled?.wk || '';
-  const settledRaidMap = new Map();
+  const settledWk = settled?.wk || '', settledRaidMap = new Map();
   if (settled?.sheet) Object.entries(settled.sheet).forEach(([k, g]) => settledRaidMap.set(k.toUpperCase(), (Number(g) || 0) / 1250));
 
   const raidAtWk = (pl, upToWk) => {
     const tU = String(pl.tag || '').toUpperCase(), fbK = tU.replace(/^#/, '');
     if (!settledWk || upToWk >= settledWk) {
       let baseR = settledRaidMap.get(fbK) ?? Number(pl.raidPts || 0);
-      wkApi.forEach((m, wk) => {
-        if (wk > settledWk && wk <= upToWk) baseR += (m.get(tU) || 0);
-      });
+      wkApi.forEach((m, wk) => { if (wk > settledWk && wk <= upToWk) baseR += (m.get(tU) || 0); });
       return Math.min(Number(pl.raidPts || baseR), baseR);
     }
     let earlier = settledRaidMap.get(fbK) ?? Number(pl.raidPts || 0);
@@ -352,10 +354,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   };
 
   const pts = [{ day: 1, label: `${monShort} 1`, wk: null, isEstPt: false }];
-  fridays.forEach(wk => {
-    const d = parseInt(wk.slice(8, 10), 10);
-    if (d <= curDay) pts.push({ day: d, label: `${monShort} ${d}`, wk, isEstPt: false });
-  });
+  fridays.forEach(wk => { const d = parseInt(wk.slice(8, 10), 10); if (d <= curDay) pts.push({ day: d, label: `${monShort} ${d}`, wk, isEstPt: false }); });
   if (pts[pts.length - 1].day < curDay) pts.push({ day: curDay, label: sc?.status === 'past' ? `${monShort} ${lastDay}` : 'Today', wk: todayIso, isEstPt: false });
   const todayIdx = pts.length - 1;
   if (isEst && curDay < lastDay) {
@@ -378,37 +377,47 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
 
   const youItem = ranked.find(it => Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned))) || null;
   const searchItem = matchMap.size > 0 ? ranked.find(it => matchMap.has(it.key)) : null;
-  const top10 = ranked.slice(0, 10);
+  const top10 = ranked.slice(0, 10), leaderItem = ranked[0];
 
-  let mainName = '', mainSeries = [];
+  let mainName = '', mainLbl = '', mainSeries = [];
   if (searchItem) {
-    mainName = searchItem.pl.name;
+    mainName = searchItem.pl.name; mainLbl = searchItem.pl.name;
     mainSeries = pts.map(pt => seriesVal(searchItem, pt));
   } else if (scope === 'top10') {
-    mainName = 'Top 10 Avg';
+    mainName = 'Top 10 Avg'; mainLbl = 'Top 10';
     mainSeries = pts.map(pt => Number((top10.reduce((s, it) => s + seriesVal(it, pt), 0) / top10.length).toFixed(2)));
   } else if (youItem) {
-    mainName = youItem.pl.name;
+    mainName = youItem.pl.name; mainLbl = 'You';
     mainSeries = pts.map(pt => seriesVal(youItem, pt));
   } else {
-    mainName = ranked[0].pl.name;
-    mainSeries = pts.map(pt => seriesVal(ranked[0], pt));
+    mainName = leaderItem.pl.name; mainLbl = leaderItem.pl.name;
+    mainSeries = pts.map(pt => seriesVal(leaderItem, pt));
   }
 
   const avgSeries = pts.map(pt => Number((ranked.reduce((s, it) => s + seriesVal(it, pt), 0) / ranked.length).toFixed(2)));
-  const blue = dark ? '#38BDF8' : '#0284C7', slate = dark ? '#94A3B8' : '#64748B';
+  const blue = dark ? '#38BDF8' : '#0284C7', slate = dark ? '#94A3B8' : '#64748B', amber = dark ? '#F59E0B' : '#D97706';
+  const showLeader = Boolean(leaderItem && (searchItem ? searchItem.key !== leaderItem.key : (scope === 'top10' || (youItem && youItem.key !== leaderItem.key))));
+  const leaderSeries = showLeader ? pts.map(pt => seriesVal(leaderItem, pt)) : [];
 
   const datasets = [
     {
-      label: mainName, data: mainSeries, borderColor: blue, backgroundColor: blue, borderWidth: 2.3, tension: 0.25,
-      pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 2), pointHoverRadius: 5.5,
+      label: mainName, isMain: true, data: mainSeries, borderColor: blue, backgroundColor: blue, pointBackgroundColor: blue,
+      borderWidth: 2.3, tension: 0.25, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 2), pointHoverRadius: 5.5,
       segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 1
     },
     {
-      label: 'Clan Avg', data: avgSeries, borderColor: slate, backgroundColor: slate, borderWidth: 1.8, tension: 0.25,
-      borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 4, order: 2
+      label: 'Clan Avg', isAvg: true, data: avgSeries, borderColor: slate, backgroundColor: slate, pointBackgroundColor: slate,
+      borderWidth: 1.8, tension: 0.25, borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 4, order: 3
     }
   ];
+
+  if (showLeader) {
+    datasets.push({
+      label: `#1 ${leaderItem.pl.name}`, isLeader: true, data: leaderSeries, borderColor: amber, backgroundColor: amber, pointBackgroundColor: amber,
+      borderWidth: 2, tension: 0.25, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3 : 1.5), pointHoverRadius: 5,
+      segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 2
+    });
+  }
 
   const potInfo = (isEst && youItem && !searchItem && scope !== 'top10') ? getPinnedPotential(youItem.pl, players, estMap) : null;
   const hasPot = Boolean(potInfo && potInfo.points[3] > youItem.est);
@@ -417,18 +426,19 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (potShown) {
     const red = dark ? '#F87171' : '#DC2626';
     datasets.push({
-      label: `Potential (#${potInfo.rank})`, isPotential: true,
-      data: pts.map((p, i) => i === pts.length - 1 ? potInfo.points[3] : null),
-      borderColor: red, backgroundColor: red, pointBackgroundColor: red, pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, order: 0
+      label: `Potential (#${potInfo.rank})`, isPotential: true, spanGaps: true,
+      data: pts.map((p, i) => i === todayIdx ? youItem.cur : (i === pts.length - 1 ? potInfo.points[3] : null)),
+      borderColor: red, backgroundColor: red, pointBackgroundColor: red, borderWidth: 2, borderDash: [4, 3],
+      pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, order: 0
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
 
-  const maxY = Math.max(...mainSeries, ...avgSeries, potShown ? potInfo.points[3] : 0);
+  const maxY = Math.max(...mainSeries, ...avgSeries, ...leaderSeries, potShown ? potInfo.points[3] : 0);
   const scale = _niceLineScale(maxY);
   return {
     labels: pts.map(p => p.label), datasets, ranked, matchMap, yMax: scale.max, yStep: scale.step,
-    timeMeta: { mainLabel: searchItem ? searchItem.pl.name : (scope === 'top10' ? 'Top 10' : (youItem ? 'You' : ranked[0].pl.name)), avgLabel: 'Average', todayIdx }
+    timeMeta: { mainLabel: mainLbl, leaderLabel: showLeader ? `#1 ${leaderItem.pl.name}` : '', avgLabel: 'Average', todayIdx }
   };
 }
 
@@ -464,9 +474,10 @@ function renderActivityChart(players, searchQuery, opts = {}) {
 
   const shouldAnim = Boolean(opts && (opts.animate || opts.animateScope));
   const wasExisting = Boolean(activityChartInstance);
-  let oldY = [], oldYMax = built.yMax;
+  const oldByKey = new Map();
+  let oldYMax = built.yMax;
   if (wasExisting) {
-    oldY = activityChartInstance.data.datasets.map(ds => [...ds.data]);
+    activityChartInstance.data.datasets.forEach(ds => oldByKey.set(ds.isMain ? 'M' : (ds.isLeader ? 'L' : (ds.isAvg ? 'A' : 'P')), [...ds.data]));
     oldYMax = activityChartInstance.scales?.y?.max || built.yMax;
   } else {
     activityChartInstance = new Chart(canvas.getContext('2d'), {
@@ -490,7 +501,11 @@ function renderActivityChart(players, searchQuery, opts = {}) {
             borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
             padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
             callbacks: {
-              label(it) { return it.parsed.y === null ? null : `${it.dataset.label}: ${it.parsed.y.toFixed(2)} pts`; }
+              label(it) {
+                if (it.parsed.y === null) return null;
+                if (it.dataset.isPotential && it.dataIndex !== it.dataset.data.length - 1) return null;
+                return `${it.dataset.label}: ${it.parsed.y.toFixed(2)} pts`;
+              }
             }
           }
         }
@@ -507,13 +522,11 @@ function renderActivityChart(players, searchQuery, opts = {}) {
 
   const targets = built.datasets.map(ds => [...ds.data]);
   const starts = built.datasets.map((ds, di) => {
-    const prev = wasExisting && oldY[di];
+    const key = ds.isMain ? 'M' : (ds.isLeader ? 'L' : (ds.isAvg ? 'A' : 'P'));
+    const prev = wasExisting && oldByKey.get(key);
     return targets[di].map((v, k) => v === null ? null : (prev && typeof prev[k] === 'number' ? prev[k] : 0));
   });
-  if (!wasExisting) {
-    ch.data.datasets.forEach((ds, di) => ds.data = starts[di].map(v => v));
-    ch.update('none');
-  }
+  if (!wasExisting) { ch.data.datasets.forEach((ds, di) => ds.data = starts[di].map(v => v)); ch.update('none'); }
 
   const ease = x => 1 - Math.pow(1 - x, 3);
   let t0 = 0;
