@@ -929,7 +929,7 @@ function renderDrawerNotifPane() {
   const alerts = typeof getAlertsForAccount === 'function' ? getAlertsForAccount(tag, { includeClan: inClan }) : [];
   const chips = list.length > 1 ? `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${list.slice(0, 12).map(a => { const aT = String(a.tag || '').toUpperCase(), act = aT === tag, un = typeof getUnreadCountForAccount === 'function' ? getUnreadCountForAccount(aT, typeof isAcctInClan === 'function' ? isAcctInClan(aT) : false) > 0 : false; return `<button type="button" onclick="_notifViewTag='${escapeHtml(aT)}'; renderDrawerNotifPane();" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${act ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'} active:scale-95">${escapeHtml(a.name || aT)}${un && !act ? '<span class="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-rose-500 align-middle"></span>' : ''}</button>`; }).join('')}</div>` : '';
   const rows = alerts.length ? alerts.map(al => `<button type="button" onclick="openNotifTarget('${escapeHtml(al.url || './')}')" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-3.5 space-y-1 active:scale-[0.99] transition-transform"><div class="flex items-center justify-between gap-2"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(al.title || 'Alert')}</span><span class="text-[10px] font-mono text-zinc-400 shrink-0">${fmtRelTime(al.ts)}</span></div><div class="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">${escapeHtml(al.body || '')}</div><div class="pt-0.5"><span class="px-1.5 py-[1px] rounded text-[9px] font-semibold ${al.isClan ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'bg-blue-500/10 text-blue-700 dark:text-sky-300'}">${al.isClan ? 'Clan' : escapeHtml(acctObj?.name || tag || 'Account')}</span></div></button>`).join('') : `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-6 text-center space-y-1"><div class="text-xs font-bold text-ink dark:text-zinc-100">No recent alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Alerts from the last 7 days will appear here.</div></div>`;
-  pane.innerHTML = `<div class="flex items-center justify-between gap-2 px-1"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">${escapeHtml(acctObj?.name || tag || 'Recent Alerts')}</span><button type="button" onclick="if(typeof loadNotifHistory==='function') loadNotifHistory(true).then(renderDrawerNotifPane)" class="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline active:scale-95">Refresh</button></div>${chips}<div class="space-y-2">${rows}</div>`;
+  pane.innerHTML = `<div class="flex items-center justify-between gap-2 px-1"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">${escapeHtml(acctObj?.name || tag || 'Recent Alerts')}</span><div class="flex items-center gap-2.5"><button type="button" onclick="markAllAccountsNotifsSeen()" class="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95">Mark read</button><button type="button" onclick="if(typeof loadNotifHistory==='function') loadNotifHistory(true).then(renderDrawerNotifPane)" class="text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline active:scale-95">Refresh</button></div></div>${chips}<div class="space-y-2">${rows}</div>`;
 }
 function renderDrawerAccountPane(forceFetch = false, gentle = false) {
   const pane = document.getElementById('drawerAccountPane');
@@ -1134,7 +1134,7 @@ function injectDrawerBrand() {
   const d = document.createElement('div');
   d.id = 'drawerBotBrand';
   d.className = 'min-w-0 pl-0.5 select-none';
-  d.innerHTML = `<span class="inline-block text-xl font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
+  d.innerHTML = `<span class="inline-block text-2xl sm:text-[26px] font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
   hdr.insertBefore(d, hdr.firstChild);
 }
 async function syncWithDiscord(opts = {}) {
@@ -1191,10 +1191,16 @@ function renderDiscordSyncSlot() {
   let slot = document.getElementById('drawerDiscordSlot');
   if (!slot) { slot = document.createElement('div'); slot.id = 'drawerDiscordSlot'; anchor.appendChild(slot); }
   const du = getDiscordUser();
-  slot.className = 'mt-2 rounded-xl bg-white dark:bg-zinc-900 border border-line/60 dark:border-zinc-700/60 p-2.5 flex items-center justify-between gap-2 text-[11px]';
+  slot.className = 'mt-2 pt-2 border-t border-line/50 dark:border-zinc-800/70 flex items-center justify-between gap-2 text-[11px] px-0.5';
   slot.innerHTML = du?.id
-    ? `<div class="min-w-0 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100 truncate">Discord: @${escapeHtml(du.username || du.globalName || 'Linked')}</div><div class="text-[10px] text-zinc-400">Auto-syncs with /link</div></div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="syncWithDiscord({merge:false})" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold text-ink dark:text-zinc-100 active:scale-95">Sync</button><button type="button" onclick="disconnectDiscord()" class="text-[10px] text-zinc-400 hover:text-rose-500 px-1">✕</button></div>`
-    : `<div class="min-w-0"><div class="font-bold text-ink dark:text-zinc-100">Discord Account Sync</div><div class="text-[10px] text-zinc-400">Auto-sync CoC accounts with ClashFlare</div></div><button type="button" onclick="startDiscordOAuth()" class="px-2.5 py-1.5 rounded-lg bg-[#5865F2] text-white text-[10px] font-bold shrink-0 active:scale-95">Link Discord</button>`;
+    ? `<div class="min-w-0 flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Discord: <strong class="text-ink dark:text-zinc-200">@${escapeHtml(du.username || du.globalName || 'Linked')}</strong></span></div><button type="button" onclick="disconnectDiscord()" class="text-[10px] text-zinc-400 hover:text-rose-500 px-1 shrink-0">Unlink</button>`
+    : `<span class="text-zinc-500 dark:text-zinc-400 truncate">Sync accounts with Discord</span><button type="button" onclick="startDiscordOAuth()" class="px-2.5 py-1 rounded-lg bg-[#5865F2] text-white text-[10px] font-bold shrink-0 active:scale-95">Link Discord</button>`;
+}
+function markAllAccountsNotifsSeen() {
+  const list = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+  list.forEach(a => { if (a?.tag && typeof markAccountNotifsSeen === 'function') markAccountNotifsSeen(a.tag, true); });
+  if (!list.length && typeof markAccountNotifsSeen === 'function') markAccountNotifsSeen('', true);
+  renderDrawerNotifPane();
 }
 const _origApplyAcc = applyVerifiedCocAccount;
 applyVerifiedCocAccount = function (acc) {

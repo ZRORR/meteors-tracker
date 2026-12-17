@@ -196,7 +196,34 @@ function syncUnreadIndicators() {
   document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
   document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
   document.getElementById('drawerAcctUnreadDot')?.classList.toggle('hidden', !getAnyOtherAccountUnread(curTag));
-  document.getElementById('menuUnreadDot')?.classList.toggle('hidden', !(cbNew || trkNew || setNew));
+  const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+  const tags = accts.map(a => String(a?.tag || '').toUpperCase()).filter(Boolean);
+  if (!tags.length && curTag) tags.push(curTag);
+  const seenMap = typeof getNotifSeenMap === 'function' ? getNotifSeenMap() : {};
+  let totalUnread = 0;
+  tags.forEach(t => {
+    const aS = Number(seenMap[t] || 0);
+    totalUnread += getAlertsForAccount(t, { includeClan: false }).filter(it => it.ts > aS).length;
+  });
+  if (!curTag || isAcctInClan(curTag)) {
+    const cS = Number(seenMap._CLAN || 0);
+    totalUnread += getAlertsForAccount('', { includeClan: true }).filter(it => it.isClan && it.ts > cS).length;
+  }
+  const md = document.getElementById('menuUnreadDot');
+  if (md) {
+    const hasAny = totalUnread > 0 || cbNew || trkNew || setNew;
+    const lbl = totalUnread > 99 ? '99+' : (totalUnread > 0 ? String(totalUnread) : '');
+    const prev = md.dataset.cnt || '';
+    md.className = totalUnread > 0
+      ? 'absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center ring-2 ring-white dark:ring-zinc-900 pointer-events-none'
+      : 'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-zinc-900 pointer-events-none';
+    md.textContent = lbl;
+    md.classList.toggle('hidden', !hasAny);
+    md.dataset.cnt = lbl;
+    if (totalUnread > 0 && prev !== lbl && md.animate) {
+      md.animate([{ transform: 'scale(0.35)', opacity: 0.4 }, { transform: 'scale(1.2)', opacity: 1, offset: 0.65 }, { transform: 'scale(1)', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+    }
+  }
 }
 async function checkTrackerPushTimestamp() {
   const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
@@ -1122,6 +1149,7 @@ async function switchTab(tabName, opts = {}) {
 }
 
 async function onHeaderRefresh() {
+  if (typeof getDiscordUser === 'function' && getDiscordUser()?.id && typeof syncWithDiscord === 'function') syncWithDiscord({ merge: false, silent: true });
   const ico = document.getElementById('refreshIcon');
   if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
     if (ico) ico.classList.add('animate-spin');
