@@ -196,7 +196,13 @@ function syncUnreadIndicators() {
   document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
   document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
   document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
-  document.getElementById('drawerAcctUnreadDot')?.classList.toggle('hidden', !getAnyOtherAccountUnread(curTag));
+  const otherCnt = tags.filter(t => t !== curTag).reduce((sum, t) => sum + getUnreadCountForAccount(t, false), 0);
+  const ad = document.getElementById('drawerAcctUnreadDot');
+  if (ad) {
+    ad.className = 'min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none inline-flex items-center justify-center shrink-0 tabular-nums';
+    ad.textContent = otherCnt > 99 ? '99+' : String(otherCnt);
+    ad.classList.toggle('hidden', otherCnt <= 0);
+  }
   const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
   const tags = accts.map(a => String(a?.tag || '').toUpperCase()).filter(Boolean);
   if (!tags.length && curTag) tags.push(curTag);
