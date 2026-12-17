@@ -769,21 +769,25 @@ function _getIdByName() {
   return m;
 }
 function _slugAsset(name) {
-  return String(name || '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return String(name || '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
 }
 function _buildIconUrls(rid, name, grp, lvl = 1) {
   const base = 'https://assets.clashk.ing/', s = _slugAsset(name);
   if (!s) return [];
-  const g = rid ? Math.floor(rid / 1e6) : 0, v = String(grp || '').startsWith('BB') ? 'builder-base' : 'home-village', lv = Math.max(1, Number(lvl) || 1), out = [];
-  if (g === 4 || ['Troop', 'Siege', 'BB Troop'].includes(grp)) out.push(`${base}troops/${s}/icon.webp`, `${base}troops/${s}.webp`);
-  else if (g === 26 || grp === 'Spell') out.push(`${base}spells/${s}.webp`, `${base}spells/${s}/icon.webp`);
-  else if (g === 28 || ['Hero', 'BB Hero'].includes(grp)) out.push(`${base}heroes/${s}/icon.webp`, `${base}heroes/${s}.webp`);
-  else if (g === 73 || grp === 'Pet') out.push(`${base}pets/${s}/icon.webp`, `${base}pets/${s}.webp`);
-  else if (g === 90 || grp === 'Equipment') out.push(`${base}equipment/${s}.webp`, `${base}equipment/${s}/icon.webp`);
-  else if (g === 93 || grp === 'Helper') out.push(`${base}helpers/${s}/icon.webp`, `${base}helpers/${s}.webp`);
-  else if (g === 107 || grp === 'Guardian') out.push(`${base}guardians/${s}/icon.webp`, `${base}troops/${s}/icon.webp`);
-  else if (g === 12 || ['Trap', 'BB Trap'].includes(grp)) out.push(`${base}traps/${v}/${s}/level_${lv}.webp`, `${base}traps/${v}/${s}/icon.webp`, `${base}traps/${s}.webp`);
-  else if (g === 1 || ['Defense', 'Army', 'Resource', 'Core', 'Wall', 'BB Defense', 'BB Army', 'BB Resource', 'BB Core'].includes(grp)) out.push(`${base}buildings/${v}/${s}/level_${lv}.webp`, `${base}buildings/${v}/${s}/icon.webp`, `${base}buildings/${s}/icon.webp`);
+  const g = rid ? Math.floor(rid / 1e6) : 0, isBb = String(grp || '').startsWith('BB'), v = isBb ? 'builder-base' : 'home-village', lv = Math.max(1, Number(lvl) || 1);
+  const sClean = s.replace(/^bb_/, ''), slugs = [...new Set([s, sClean, sClean.replace(/s_hut$/, '_hut'), sClean.replace(/s_outpost$/, '_outpost'), sClean.replace(/-/g, '_')])];
+  const out = [];
+  slugs.forEach(sl => {
+    if (g === 4 || ['Troop', 'Siege', 'BB Troop'].includes(grp)) out.push(`${base}troops/${sl}/icon.webp`, `${base}troops/${sl}.webp`);
+    else if (g === 26 || grp === 'Spell') out.push(`${base}spells/${sl}.webp`, `${base}spells/${sl}/icon.webp`);
+    else if (g === 28 || ['Hero', 'BB Hero'].includes(grp)) out.push(`${base}heroes/${sl}/icon.webp`, `${base}heroes/${sl}.webp`);
+    else if (g === 73 || grp === 'Pet') out.push(`${base}pets/${sl}/icon.webp`, `${base}pets/${sl}.webp`);
+    else if (g === 90 || grp === 'Equipment') out.push(`${base}equipment/${sl}.webp`, `${base}equipment/${sl}/icon.webp`);
+    else if (g === 93 || grp === 'Helper') out.push(`${base}helpers/${sl}/icon.webp`, `${base}helpers/${sl}.webp`);
+    else if (g === 107 || grp === 'Guardian') out.push(`${base}guardians/${sl}/icon.webp`, `${base}troops/${sl}/icon.webp`);
+    else if (g === 12 || ['Trap', 'BB Trap'].includes(grp)) out.push(`${base}traps/${v}/${sl}/level_${lv}.webp`, `${base}traps/${v}/${sl}/level_1.webp`, `${base}traps/${v}/${sl}/icon.webp`, `${base}traps/${sl}.webp`);
+    else if (g === 1 || ['Defense', 'Army', 'Resource', 'Core', 'Wall', 'BB Defense', 'BB Army', 'BB Resource', 'BB Core'].includes(grp)) out.push(`${base}buildings/${v}/${sl}/level_${lv}.webp`, `${base}buildings/${v}/${sl}/level_1.webp`, `${base}buildings/${v}/${sl}/icon.webp`, `${base}buildings/${sl}/icon.webp`);
+  });
   const stIc = rid && window.COC_STATIC?.[rid]?.[4] ? window.COC_STATIC[rid][4].replace('{l}', String(lv)) : '';
   if (stIc) out.push(`${base}${stIc}`);
   return [...new Set(out)];
@@ -945,23 +949,24 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
     (resRem[5]+resRem[6]+resRem[7]) > 0 ? ['Equipment Ore', `${resRem[5].toLocaleString()} Shiny`, `${resRem[6].toLocaleString()} Glowy`, `${resRem[7].toLocaleString()} Starry`] : null
   ].filter(Boolean);
   const resChips = fullPage && leftCards.length ? `<div class="grid grid-cols-2 gap-2">${leftCards.map(([t, big, l1, l2])=>`<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-0.5"><div class="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">${t}</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${big}</div><div class="text-[10px] text-zinc-400">${l1}</div>${l2?`<div class="text-[10px] text-zinc-400 truncate">${l2}</div>`:''}</div>`).join('')}</div>` : '';
-  const fbFn = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.style.display='none';}";
+  const fbFn = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.classList.add('hidden');if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');}";
   const renderCell = it => {
     const barCol = it.anyUp ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
     const lvlStr = it.minLvl === it.maxLvl ? `${it.maxLvl}` : `${it.minLvl}–${it.maxLvl}`;
     const lvlHtml = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">${it.maxLvl}/${it.max}</span>` : `<span class="text-ink dark:text-zinc-100">${lvlStr}</span><span class="text-zinc-400 dark:text-zinc-500">/${it.max}</span>`) : `<span class="text-ink dark:text-zinc-100">Lv.${lvlStr}</span>`;
     const fbAttr = it.iconFallbacks?.length ? ` data-fb="${escapeHtml(it.iconFallbacks.join('|'))}"` : '';
     const sz = fullPage ? 'w-10 h-10' : 'w-8 h-8';
-    const icHtml = it.icon ? `<img src="${escapeHtml(it.icon)}"${fbAttr} alt="" onerror="${fbFn}" class="${sz} object-contain shrink-0" />` : `<span class="${sz} rounded-xl bg-zinc-200/70 dark:bg-zinc-700/70 flex items-center justify-center text-[10px] font-bold text-zinc-500 dark:text-zinc-300 shrink-0">${escapeHtml(it.name.slice(0,2).toUpperCase())}</span>`;
-    const badge = it.cnt > 1 ? `<span class="absolute -top-1 -right-1 px-1 rounded-md bg-zinc-900/80 dark:bg-zinc-100/90 text-white dark:text-zinc-900 font-mono text-[8.5px] font-bold leading-tight">×${it.cnt}</span>` : (it.anyUp ? `<span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-zinc-900"></span>` : '');
-    return `<div title="${escapeHtml(it.name)}" class="rounded-2xl bg-zinc-50/90 dark:bg-zinc-800/55 border border-line/60 dark:border-zinc-700/50 p-2 flex flex-col items-center gap-1 min-w-0"><div class="relative flex items-center justify-center">${icHtml}${badge}</div><div class="w-full truncate text-[9.5px] font-semibold text-zinc-600 dark:text-zinc-300 text-center leading-tight">${escapeHtml(it.name)}</div><div class="font-mono text-[10px] font-extrabold leading-none tabular-nums">${lvlHtml}</div><div class="mt-0.5 h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.max>0?it.pct:100}%"></div></div></div>`;
+    const noIcon = `<span class="${sz} rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-dashed border-zinc-300/80 dark:border-zinc-700 flex items-center justify-center text-zinc-400 dark:text-zinc-500 shrink-0 ${it.icon ? 'hidden' : ''}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 19.5h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5z"/></svg></span>`;
+    const icHtml = it.icon ? `<img src="${escapeHtml(it.icon)}"${fbAttr} alt="" onerror="${fbFn}" class="${sz} object-contain shrink-0" />${noIcon}` : noIcon;
+    const badge = it.cnt > 1 ? `<span class="absolute -top-1 -right-1 px-1 rounded-md bg-zinc-900/85 dark:bg-zinc-100/90 text-white dark:text-zinc-900 font-mono text-[8.5px] font-bold leading-tight">×${it.cnt}</span>` : (it.anyUp ? `<span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-zinc-900"></span>` : '');
+    return `<div title="${escapeHtml(it.name)}" class="bg-white dark:bg-zinc-900 px-1.5 py-2.5 flex flex-col items-center gap-1 min-w-0"><div class="relative flex items-center justify-center">${icHtml}${badge}</div><div class="w-full truncate text-[9.5px] font-semibold text-zinc-600 dark:text-zinc-300 text-center leading-tight">${escapeHtml(it.name)}</div><div class="font-mono text-[10px] font-extrabold leading-none tabular-nums">${lvlHtml}</div><div class="mt-0.5 h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.max>0?it.pct:100}%"></div></div></div>`;
   };
-  const gridCls = fullPage ? 'grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-6 gap-2 p-2.5' : 'grid grid-cols-3 gap-1.5 p-2';
+  const gridCls = fullPage ? 'grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-6 gap-px' : 'grid grid-cols-3 gap-px';
   const sectionsHtml = SECS.map(([title, grps]) => {
     const items = shown.filter(x => grps.includes(x.grp)).sort((a, b) => a.name.localeCompare(b.name));
     if (!items.length) return '';
     const st = calcStats(items);
-    return `<div class="rounded-2xl border border-line/70 dark:border-zinc-800 overflow-hidden bg-white dark:bg-zinc-900"><div class="bg-zinc-50/90 dark:bg-zinc-800/60 px-3 py-2 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10.5px] font-bold"><span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="${gridCls}">${items.map(renderCell).join('')}</div></div>`;
+    return `<div class="rounded-3xl border border-line/80 dark:border-zinc-800 overflow-hidden bg-zinc-200/70 dark:bg-zinc-800 shadow-apple"><div class="bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-line/80 dark:border-zinc-800 text-[11px] font-bold"><span class="text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">${title}</span>${st.has ? `<span class="font-mono ${st.pct>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-500 dark:text-zinc-400'}">${st.maxd}/${st.tot} • ${st.pct}%</span>` : ''}</div><div class="${gridCls}">${items.map(renderCell).join('')}</div></div>`;
   }).join('');
   return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="flex flex-wrap gap-1.5">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}">${c}</button>`).join('')}</div>${summaryBar}${resChips}${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}<div class="${fullPage ? 'space-y-3' : 'space-y-2.5 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div></div>`;
 };
