@@ -39,7 +39,7 @@ function updateChartModeButtons(canEst) {
   const on = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs transition-colors duration-150 active:scale-95';
   const off = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200 transition-colors duration-150 active:scale-95';
   a.className = mode === 'actual' ? on : off; e.className = mode === 'estimate' ? on : off;
-  if (sub) sub.textContent = mode === 'estimate' ? 'Projected point spread & potential target' : 'Clan point spread & average pace';
+  if (sub) sub.textContent = mode === 'estimate' ? 'Projected rank cascade & potential' : 'Ranked clan pace & distribution';
 }
 
 function setPotBadgeVisible(show, potInfo, estTot) {
@@ -187,12 +187,42 @@ const towerAndFlagPlugin = {
     ctx.fill();
     ctx.restore();
 
+    const tIdx = chart.data.datasets.findIndex(d => d.isTowers);
+    if (tIdx !== -1) {
+      const ds = chart.data.datasets[tIdx], meta = chart.getDatasetMeta(tIdx)?.data || [];
+      const pts = [];
+      meta.forEach((pt, i) => {
+        if (pt && ds.data[i] && !ds.data[i].hiddenInScope && !isNaN(pt.x) && !isNaN(pt.y)) pts.push(pt);
+      });
+      if (pts.length > 1) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(ca.left, 0, ca.right, 0);
+        grad.addColorStop(0, dark ? 'rgba(56, 189, 248, 0.01)' : 'rgba(37, 99, 235, 0.01)');
+        grad.addColorStop(1, dark ? 'rgba(56, 189, 248, 0.13)' : 'rgba(37, 99, 235, 0.10)');
+        ctx.beginPath(); ctx.moveTo(ca.left, pts[0].y);
+        pts.forEach((pt, i) => {
+          if (i === 0) ctx.lineTo(pt.x, pt.y);
+          else { const prev = pts[i - 1], my = (prev.y + pt.y) / 2; ctx.bezierCurveTo(prev.x, my, pt.x, my, pt.x, pt.y); }
+        });
+        ctx.lineTo(ca.left, pts[pts.length - 1].y); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+
+        ctx.beginPath();
+        pts.forEach((pt, i) => {
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else { const prev = pts[i - 1], my = (prev.y + pt.y) / 2; ctx.bezierCurveTo(prev.x, my, pt.x, my, pt.x, pt.y); }
+        });
+        ctx.strokeStyle = dark ? 'rgba(161, 161, 170, 0.28)' : 'rgba(113, 113, 122, 0.24)';
+        ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     const aIdx = chart.data.datasets.findIndex(d => d.isAvg);
     if (aIdx !== -1) {
       const avgPt = chart.getDatasetMeta(aIdx)?.data?.[0];
       if (avgPt && !isNaN(avgPt.x)) {
-        ctx.save();
-        ctx.strokeStyle = dark ? '#84CC16' : '#65A30D';
+        ctx.save(); ctx.strokeStyle = dark ? '#84CC16' : '#65A30D';
         ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(avgPt.x, ca.top + 18); ctx.lineTo(avgPt.x, ca.bottom - 2); ctx.stroke();
         ctx.restore();
@@ -330,21 +360,6 @@ function _niceRaceScale(v) {
   return { max: Math.ceil(raw / step) * step, step };
 }
 
-function _packSwarmY(items, xMax) {
-  const placed = [], map = new Map(), xThr = Math.max(2, xMax * 0.038);
-  items.forEach(it => {
-    const h = _hashKey(it.key);
-    const base = (it.isPinned || it.isLeader || it.isMatch) ? 50 : 22 + (h % 56);
-    let y = base;
-    for (let s = 0; s < 12; s++) {
-      if (!placed.some(o => Math.abs(o.x - it.x) < xThr && Math.abs(o.y - y) < 8.5)) break;
-      y = Math.max(17, Math.min(83, base + (Math.floor(s / 2) + 1) * 8.5 * (s % 2 === 0 ? 1 : -1)));
-    }
-    placed.push({ x: it.x, y }); map.set(it.key, Number(y.toFixed(2)));
-  });
-  return map;
-}
-
 function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) {
   const estMap = canEst ? getEstimateMap(players) : new Map();
   const matchMap = typeof getSearchMatchColorMap === 'function' ? getSearchMatchColorMap(players, searchQuery, dark) : new Map();
@@ -361,42 +376,37 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (!ranked.length) return null;
 
   const leaderKey = ranked[0].key;
-  const packInput = ranked.map((it, i) => ({
-    key: it.key, x: (scope === 'top10' && i >= 10) ? 0 : it.x,
-    isPinned: Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned)),
-    isLeader: it.key === leaderKey, isMatch: matchMap.has(it.key)
-  }));
-  const yMap = _packSwarmY(packInput, ranked[0].x);
-
-  const swarmPts = ranked.map((it, i) => {
+  const visCount = scope === 'top10' ? Math.min(10, ranked.length) : ranked.length;
+  const cascadePts = ranked.map((it, i) => {
     const rank = i + 1, hidden = scope === 'top10' && rank > 10, m = matchMap.get(it.key);
     const isPinned = Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned));
+    const y = hidden ? 14 : (visCount === 1 ? 50 : Number((84 - (i / (visCount - 1)) * 68).toFixed(2)));
     return {
-      x: hidden ? 0 : it.x, y: yMap.get(it.key) ?? 50, hiddenInScope: hidden,
+      x: hidden ? 0 : it.x, y, hiddenInScope: hidden,
       name: it.pl.name, tag: it.pl.tag, rank, warPts: it.warPts, cgPts: it.cgPts, raidPts: it.raidPts,
       actualTotal: it.actualTotal, isMatch: Boolean(m), matchIndex: m ? m.index : 0,
       isPinned, isLeader: it.key === leaderKey, showYouBadge: isPinned && !hidden
     };
   });
 
-  const cols = swarmPts.map(pt => pt.isMatch ? pal[(pt.matchIndex || 0) % pal.length]
+  const cols = cascadePts.map(pt => pt.isMatch ? pal[(pt.matchIndex || 0) % pal.length]
     : (pt.isPinned ? (dark ? '#38BDF8' : '#2563EB') : (pt.isLeader ? (dark ? '#F59E0B' : '#D97706')
     : (dark ? 'rgba(161, 161, 170, 0.55)' : 'rgba(113, 113, 122, 0.48)'))));
-  const vis = swarmPts.filter(pt => !pt.hiddenInScope);
+  const vis = cascadePts.filter(pt => !pt.hiddenInScope);
   const avgVal = Number((vis.reduce((s, pt) => s + pt.x, 0) / Math.max(1, vis.length)).toFixed(2));
   const lime = dark ? '#84CC16' : '#65A30D';
   const datasets = [
-    { type: 'scatter', label: isEst ? 'Est. Total' : 'Total Points', isTowers: true, isEst, data: swarmPts,
+    { type: 'scatter', label: isEst ? 'Est. Total' : 'Total Points', isTowers: true, isEst, data: cascadePts,
       borderColor: cols, backgroundColor: cols, pointBackgroundColor: cols, pointBorderColor: cols,
-      pointRadius: swarmPts.map(pt => pt.hiddenInScope ? 0 : ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.8)),
-      pointHoverRadius: swarmPts.map(pt => pt.hiddenInScope ? 0 : 7.5),
-      pointHitRadius: swarmPts.map(pt => pt.hiddenInScope ? 0 : 10), order: 2 },
+      pointRadius: cascadePts.map(pt => pt.hiddenInScope ? 0 : ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.2)),
+      pointHoverRadius: cascadePts.map(pt => pt.hiddenInScope ? 0 : 7.2),
+      pointHitRadius: cascadePts.map(pt => pt.hiddenInScope ? 0 : 10), order: 2 },
     { type: 'scatter', label: scope === 'top10' ? 'Top 10 Avg' : 'Clan Avg', avgShort: scope === 'top10' ? 'Top 10 Avg' : 'Avg',
       isAvg: true, data: [20, 35, 50, 65, 80].map(y => ({ x: avgVal, y })),
       borderColor: lime, backgroundColor: lime, pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 12, order: 1 }
   ];
 
-  const youPt = swarmPts.find(pt => pt.isPinned && !pt.hiddenInScope);
+  const youPt = cascadePts.find(pt => pt.isPinned && !pt.hiddenInScope);
   const youItem = youPt ? ranked.find(it => it.key === `${youPt.tag}|${youPt.name}`) : null;
   const potInfo = (isEst && youItem) ? getPinnedPotential(youItem.pl, players, estMap) : null;
   const hasPot = Boolean(potInfo && potInfo.points[3] > youPt.x);
@@ -456,17 +466,17 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     const targetPot = built.datasets[2]?.data?.[0] ? { ...built.datasets[2].data[0] } : null;
 
     ch.data.datasets = built.datasets;
-    ch.options.animation = false;
     if (!shouldAnim) {
       ch.options.scales.x.max = built.xMax; ch.options.scales.x.ticks.stepSize = built.xStep;
       ch.update('none'); return;
     }
 
-    const timings = targets.map(pt => {
-      const h = _hashKey(`${pt.tag}|${pt.name}`), prev = oldMap.get(`${pt.tag}|${pt.name}`);
-      return { sx: prev ? prev.x : 0, sy: prev ? prev.y : pt.y, dly: h % 220, span: 300 + ((h >>> 8) % 90) };
+    const timings = targets.map((pt, i) => {
+      const prev = oldMap.get(`${pt.tag}|${pt.name}`);
+      const dly = Math.min(220, i * (scope === 'top10' ? 14 : 5));
+      return { sx: prev ? prev.x : 0, sy: prev ? prev.y : pt.y, dly, span: 340 };
     });
-    const t0 = performance.now(), dur = 620;
+    const t0 = performance.now(), dur = 580;
     const step = (now) => {
       if (activityChartInstance !== ch) return;
       const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = 1 - Math.pow(1 - p, 3);
@@ -475,7 +485,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = 1 - Math.pow(1 - tp, 3);
         pt.x = tm.sx + (targets[i].x - tm.sx) * te;
         pt.y = tm.sy + (targets[i].y - tm.sy) * te;
-        tDs.pointRadius[i] = (tp < 1 && pt.x > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.8) : targetRadii[i];
+        tDs.pointRadius[i] = (tp < 1 && pt.x > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 5.6 : 3.2) : targetRadii[i];
       });
       const curAvg = oldAvg + (targetAvgX - oldAvg) * e;
       ch.data.datasets[1].data.forEach(pt => { pt.x = curAvg; });
@@ -510,8 +520,10 @@ function renderActivityChart(players, searchQuery, opts = {}) {
       plugins: {
         legend: { display: false },
         tooltip: {
+          animation: { duration: 180, easing: 'easeOutQuart' },
           backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
-          borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0, padding: 10, displayColors: true,
+          borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
+          padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
           callbacks: {
             title(items) {
               const it = items[0]; if (!it) return '';
