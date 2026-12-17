@@ -273,7 +273,7 @@ function syncDrawerAccount() {
         rw.classList.remove('hidden');
         const rMap = { leader: ['Leader', 'bg-amber-500/15 text-amber-800 dark:text-amber-300'], coLeader: ['Co-Leader', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'], admin: ['Elder', 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'], member: ['Member', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'] };
         const ri = m?.role ? rMap[m.role] : null;
-        rw.innerHTML = m ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">In Clan</span>` + (ri ? `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold ${ri[1]}">${ri[0]}</span>` : '') : `<span class="px-1.5 py-[1px] rounded text-[9px] leading-tight font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">Not in Clan</span>`;
+        rw.innerHTML = m ? `<span class="text-[11px] text-zinc-400">In Clan${ri ? ` • ${ri[0]}` : ''}</span>` : `<span class="text-[11px] text-zinc-400">Not in Clan</span>`;
       }
     }
   }
@@ -1284,8 +1284,8 @@ function renderDrawerRecentClans() {
   const list = getRecentClans();
   if (clr) clr.classList.toggle('hidden', !list.length);
   box.classList.toggle('hidden', !list.length);
-  box.className = (list.length ? 'flex flex-wrap gap-1.5 pt-0.5' : 'hidden');
-  box.innerHTML = list.map(c => `<div class="inline-flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 max-w-full"><button type="button" onclick="openClanFromSearch('${escapeHtml(c.tag)}')" class="text-[11px] font-semibold text-ink dark:text-zinc-100 truncate active:scale-95">${escapeHtml(c.name)}</button><button type="button" onclick="removeRecentClan('${escapeHtml(c.tag)}')" aria-label="Remove" class="text-[10px] text-zinc-400 hover:text-rose-500 leading-none">✕</button></div>`).join('');
+  box.className = (list.length ? 'flex flex-wrap gap-x-3 gap-y-1 px-1 pt-0.5' : 'hidden');
+  box.innerHTML = list.map(c => `<span class="inline-flex items-center gap-1 max-w-full text-[11px]"><button type="button" onclick="openClanFromSearch('${escapeHtml(c.tag)}')" class="font-medium text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-white truncate active:scale-95">${escapeHtml(c.name)}</button><button type="button" onclick="removeRecentClan('${escapeHtml(c.tag)}')" aria-label="Remove" class="text-[10px] text-zinc-400 hover:text-rose-500 leading-none">✕</button></span>`).join('');
 }
 function openClanFromSearch(tag) {
   if (typeof closeSideDrawer === 'function') closeSideDrawer();
@@ -1319,11 +1319,13 @@ function injectDrawerBrand() {
     const d = document.createElement('div');
     d.id = 'drawerBotBrand';
     d.className = 'flex items-center gap-2 min-w-0 pl-0.5 select-none';
-    d.innerHTML = `<svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs><linearGradient id="cfG" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse"><stop stop-color="#F59E0B"/><stop offset="1" stop-color="#EA580C"/></linearGradient></defs><path d="M13.5 2.5L4.5 13.5h6.5l-1.5 8 9-11h-6.5l1.5-8z" fill="url(#cfG)"/></svg><span class="inline-block text-2xl font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
+    d.innerHTML = `<svg class="w-6 h-6 rounded-lg shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs><linearGradient id="cfTail" x1="14.5" y1="9.5" x2="6.2" y2="17.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="1"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="#2563EB"/><path d="M11.4 6.4L5.2 16l2.8 2.8 9.6-6.2z" fill="url(#cfTail)"/><circle cx="14.5" cy="9.5" r="4.3" fill="#FFFFFF"/></svg><span class="inline-block text-2xl font-black italic tracking-tight leading-none text-ink dark:text-zinc-100">Clash<span class="bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent pr-1">Flare</span></span>`;
     hdr.insertBefore(d, hdr.firstChild);
   }
   const sc = document.getElementById('drawerSyncCard');
-  if (sc) sc.className = sc.className.replace(/\bp-3\.5\b|\bp-4\b/, 'px-3 py-2');
+  if (sc) sc.className = 'flex items-center justify-between gap-2 px-1 py-0.5';
+  const nb = document.getElementById('notifStatusBadge');
+  if (nb) nb.classList.replace('px-2', 'px-1') || null;
 }
 async function syncWithDiscord(opts = {}) {
   const du = getDiscordUser();
