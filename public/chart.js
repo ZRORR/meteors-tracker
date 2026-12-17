@@ -180,7 +180,7 @@ const towerAndFlagPlugin = {
     if (tIdx !== -1) {
       const ds = chart.data.datasets[tIdx], meta = chart.getDatasetMeta(tIdx), isEst = Boolean(ds.isEst);
       (meta?.data || []).forEach((pt, i) => {
-        if (!pt || !ds.data[i] || isNaN(pt.x) || isNaN(pt.y)) return;
+        if (!pt || !ds.data[i] || isNaN(pt.x) || isNaN(pt.y) || Math.abs(pt.y - yZero) < 0.5) return;
         ctx.save();
         ctx.strokeStyle = Array.isArray(ds.borderColor) ? ds.borderColor[i] : ds.borderColor;
         ctx.lineWidth = Array.isArray(ds.towerWidth) ? ds.towerWidth[i] : 1.1;
@@ -276,6 +276,16 @@ function updateChartTheme() {
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)';
   activityChartInstance.update('none');
 }
+let _chartAnimRaf = 0;
+
+function _niceChartMax(v) {
+  const raw = Math.max(10, Number(v || 0) * 1.12);
+  const p10 = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
+  const r = raw / p10;
+  const step = p10 * (r <= 15 ? 2 : (r <= 30 ? 5 : 10));
+  return Math.ceil(raw / step) * step;
+}
+
 function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) {
   const estMap = canEst ? getEstimateMap(players) : new Map();
   const matchMap = typeof getSearchMatchColorMap === 'function' ? getSearchMatchColorMap(players, searchQuery, dark) : new Map();
@@ -291,36 +301,38 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   }).filter(it => it.y > 0).sort((a, b) => b.y - a.y || b.warPts - a.warPts || a.pl.name.localeCompare(b.pl.name));
   if (!ranked.length) return null;
 
-  const shown = scope === 'top10' ? ranked.slice(0, 10) : ranked;
-  const rankMap = new Map(ranked.map((it, i) => [it.key, i + 1]));
-  const posMap = _getTowerPositions(shown.map(it => it.pl)), leaderKey = ranked[0].key;
-  const towerPts = shown.map(it => {
-    const m = matchMap.get(it.key);
+  const posMap = _getTowerPositions(ranked.map(it => it.pl)), leaderKey = ranked[0].key;
+  const towerPts = ranked.map((it, i) => {
+    const rank = i + 1, hidden = scope === 'top10' && rank > 10, m = matchMap.get(it.key);
     const isPinned = Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned));
     return {
-      x: posMap.get(it.key) ?? 50, y: it.y, name: it.pl.name, tag: it.pl.tag, rank: rankMap.get(it.key) || 0,
-      warPts: it.warPts, cgPts: it.cgPts, raidPts: it.raidPts, actualTotal: it.actualTotal,
-      isMatch: Boolean(m), matchIndex: m ? m.index : 0, isPinned, isLeader: it.key === leaderKey, showYouBadge: isPinned
+      x: posMap.get(it.key) ?? 50, y: hidden ? 0 : it.y, hiddenInScope: hidden,
+      name: it.pl.name, tag: it.pl.tag, rank, warPts: it.warPts, cgPts: it.cgPts, raidPts: it.raidPts,
+      actualTotal: it.actualTotal, isMatch: Boolean(m), matchIndex: m ? m.index : 0,
+      isPinned, isLeader: it.key === leaderKey, showYouBadge: isPinned && !hidden
     };
   });
 
   const cols = towerPts.map(pt => pt.isMatch ? pal[(pt.matchIndex || 0) % pal.length]
     : (pt.isPinned ? (dark ? '#38BDF8' : '#2563EB') : (pt.isLeader ? (dark ? '#F59E0B' : '#D97706')
     : (dark ? 'rgba(161, 161, 170, 0.34)' : 'rgba(113, 113, 122, 0.38)'))));
-  const avgVal = Number((towerPts.reduce((s, pt) => s + pt.y, 0) / towerPts.length).toFixed(2));
+  const vis = towerPts.filter(pt => !pt.hiddenInScope);
+  const avgVal = Number((vis.reduce((s, pt) => s + pt.y, 0) / Math.max(1, vis.length)).toFixed(2));
   const lime = dark ? '#84CC16' : '#65A30D';
   const datasets = [
     { type: 'scatter', label: isEst ? 'Est. Total' : 'Total Points', isTowers: true, isEst, data: towerPts,
       borderColor: cols, backgroundColor: cols, pointBackgroundColor: cols, pointBorderColor: cols,
       towerWidth: towerPts.map(pt => (pt.isMatch || pt.isPinned || pt.isLeader) ? 2.2 : 1.2),
-      pointRadius: towerPts.map(pt => (pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6), pointHoverRadius: 6, order: 2 },
+      pointRadius: towerPts.map(pt => pt.hiddenInScope ? 0 : ((pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6)),
+      pointHoverRadius: towerPts.map(pt => pt.hiddenInScope ? 0 : 6),
+      pointHitRadius: towerPts.map(pt => pt.hiddenInScope ? 0 : 8), order: 2 },
     { type: 'line', label: scope === 'top10' ? 'Top 10 Avg' : 'Clan Avg', isAvg: true,
       data: [{ x: 2, y: avgVal }, { x: 50, y: avgVal }, { x: 98, y: avgVal }], borderColor: lime, backgroundColor: lime,
       borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 4, tension: 0.35, fill: false, order: 1 }
   ];
 
-  const youPt = towerPts.find(pt => pt.isPinned);
-  const youItem = youPt ? shown.find(it => it.key === `${youPt.tag}|${youPt.name}`) : null;
+  const youPt = towerPts.find(pt => pt.isPinned && !pt.hiddenInScope);
+  const youItem = youPt ? ranked.find(it => it.key === `${youPt.tag}|${youPt.name}`) : null;
   const potInfo = (isEst && youItem) ? getPinnedPotential(youItem.pl, players, estMap) : null;
   const hasPot = Boolean(potInfo && potInfo.points[3] > youPt.y);
   updatePotentialToggleUi(hasPot);
@@ -329,16 +341,17 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
     datasets.push({ type: 'scatter', label: 'Potential', isPotential: true,
       data: [{ x: youPt.x, y: potInfo.points[3], fromY: youPt.y, potInfo }],
       borderColor: red, backgroundColor: red, pointBackgroundColor: red, pointBorderColor: red,
-      pointRadius: 3.5, pointHoverRadius: 6, order: 0 });
+      pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, order: 0 });
     setPotBadgeVisible(true, potInfo, youPt.y);
   } else setPotBadgeVisible(false);
 
-  const maxY = Math.max(avgVal, ...towerPts.map(pt => pt.y), hasPot ? potInfo.points[3] : 0);
-  return { datasets, ranked, matchMap, maxY };
+  const maxY = Math.max(avgVal, ...vis.map(pt => pt.y), hasPot ? potInfo.points[3] : 0);
+  return { datasets, ranked, matchMap, yMax: _niceChartMax(maxY) };
 }
 function renderActivityChart(players, searchQuery, opts = {}) {
   const card = document.getElementById('activityChartCard'), canvas = document.getElementById('activityLineChart');
   if (!card || !canvas) return;
+  if (_chartAnimRaf) { cancelAnimationFrame(_chartAnimRaf); _chartAnimRaf = 0; }
   if (typeof Chart === 'undefined' || currentTab === 'Overview' || !Array.isArray(players) || !players.length) {
     if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
     card.classList.add('hidden'); return;
@@ -365,15 +378,56 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     else hb.classList.add('hidden');
   }
 
-  if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
+  const shouldAnim = Boolean(opts && (opts.animate || opts.animateScope));
+  if (activityChartInstance) {
+    const ch = activityChartInstance;
+    const oldTowers = new Map((ch.data.datasets.find(d => d.isTowers)?.data || []).map(pt => [`${pt.tag}|${pt.name}`, pt.y]));
+    const oldAvg = ch.data.datasets.find(d => d.isAvg)?.data?.[0]?.y ?? built.datasets[1].data[0].y;
+    const oldPot = ch.data.datasets.find(d => d.isPotential)?.data?.[0] || null;
+    const oldYMax = ch.scales?.y?.max || built.yMax;
+    const targetTowers = built.datasets[0].data.map(pt => ({ ...pt }));
+    const targetRadii = [...built.datasets[0].pointRadius];
+    const targetAvgY = built.datasets[1].data[0].y;
+    const targetPot = built.datasets[2]?.data?.[0] ? { ...built.datasets[2].data[0] } : null;
+
+    ch.data.datasets = built.datasets;
+    ch.options.animation = false;
+    if (!shouldAnim) { ch.options.scales.y.max = built.yMax; ch.update('none'); return; }
+
+    const t0 = performance.now(), dur = 440;
+    const step = (now) => {
+      if (activityChartInstance !== ch) return;
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      const tDs = ch.data.datasets[0];
+      tDs.data.forEach((pt, i) => {
+        const sy = oldTowers.get(`${pt.tag}|${pt.name}`) ?? 0;
+        pt.y = sy + (targetTowers[i].y - sy) * e;
+        tDs.pointRadius[i] = (p < 1 && pt.y > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6) : targetRadii[i];
+      });
+      const curAvg = oldAvg + (targetAvgY - oldAvg) * e;
+      ch.data.datasets[1].data.forEach(pt => { pt.y = curAvg; });
+      if (targetPot && ch.data.datasets[2]?.data?.[0]) {
+        const sy = oldPot ? oldPot.y : targetPot.fromY, sf = oldPot ? oldPot.fromY : targetPot.fromY;
+        ch.data.datasets[2].data[0].y = sy + (targetPot.y - sy) * e;
+        ch.data.datasets[2].data[0].fromY = sf + (targetPot.fromY - sf) * e;
+      }
+      ch.options.scales.y.max = Number((oldYMax + (built.yMax - oldYMax) * e).toFixed(2));
+      ch.update('none');
+      if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+      else { _chartAnimRaf = 0; ch.options.scales.y.max = built.yMax; ch.update('none'); }
+    };
+    _chartAnimRaf = requestAnimationFrame(step);
+    return;
+  }
+
   activityChartInstance = new Chart(canvas.getContext('2d'), {
     type: 'scatter', data: { datasets: built.datasets }, plugins: [towerAndFlagPlugin],
     options: {
-      responsive: true, maintainAspectRatio: false, animation: opts && opts.animate ? { duration: 420 } : false,
+      responsive: true, maintainAspectRatio: false, animation: shouldAnim ? { duration: 420 } : false,
       interaction: { mode: 'nearest', intersect: false },
       scales: {
         x: { type: 'linear', min: 0, max: 100, grid: { display: false }, border: { display: false }, ticks: { display: false, color: dark ? '#A1A1AA' : '#71717A' } },
-        y: { beginAtZero: true, suggestedMax: Math.ceil(built.maxY * 1.12), border: { display: false },
+        y: { beginAtZero: true, max: built.yMax, border: { display: false },
           grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
           ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 } } }
       },
