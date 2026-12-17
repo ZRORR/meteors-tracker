@@ -276,3 +276,131 @@ function updateChartTheme() {
   opts.scales.y.grid.color = dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)';
   activityChartInstance.update('none');
 }
+function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) {
+  const estMap = canEst ? getEstimateMap(players) : new Map();
+  const matchMap = typeof getSearchMatchColorMap === 'function' ? getSearchMatchColorMap(players, searchQuery, dark) : new Map();
+  const pal = getChartMatchPalette(dark), pinned = typeof getPinnedPlayer === 'function' ? getPinnedPlayer() : null;
+
+  const ranked = players.map(pl => {
+    const key = `${pl.tag}|${pl.name}`, est = estMap.get(key);
+    const warPts = isEst && est ? est[1] : Number(pl.warPts || 0);
+    const cgPts = isEst && est ? Number((est[2] - est[1]).toFixed(2)) : Number(pl.cgPts || 0);
+    const raidPts = isEst && est ? Number((est[3] - est[2]).toFixed(2)) : Number(pl.raidPts || 0);
+    const y = isEst && est ? est[3] : Number(pl.totalPts || 0);
+    return { pl, key, warPts, cgPts, raidPts, y, actualTotal: Number(pl.totalPts || 0) };
+  }).filter(it => it.y > 0).sort((a, b) => b.y - a.y || b.warPts - a.warPts || a.pl.name.localeCompare(b.pl.name));
+  if (!ranked.length) return null;
+
+  const shown = scope === 'top10' ? ranked.slice(0, 10) : ranked;
+  const rankMap = new Map(ranked.map((it, i) => [it.key, i + 1]));
+  const posMap = _getTowerPositions(shown.map(it => it.pl)), leaderKey = ranked[0].key;
+  const towerPts = shown.map(it => {
+    const m = matchMap.get(it.key);
+    const isPinned = Boolean(pinned && typeof isSamePlayer === 'function' && isSamePlayer(it.pl, pinned));
+    return {
+      x: posMap.get(it.key) ?? 50, y: it.y, name: it.pl.name, tag: it.pl.tag, rank: rankMap.get(it.key) || 0,
+      warPts: it.warPts, cgPts: it.cgPts, raidPts: it.raidPts, actualTotal: it.actualTotal,
+      isMatch: Boolean(m), matchIndex: m ? m.index : 0, isPinned, isLeader: it.key === leaderKey, showYouBadge: isPinned
+    };
+  });
+
+  const cols = towerPts.map(pt => pt.isMatch ? pal[(pt.matchIndex || 0) % pal.length]
+    : (pt.isPinned ? (dark ? '#38BDF8' : '#2563EB') : (pt.isLeader ? (dark ? '#F59E0B' : '#D97706')
+    : (dark ? 'rgba(161, 161, 170, 0.34)' : 'rgba(113, 113, 122, 0.38)'))));
+  const avgVal = Number((towerPts.reduce((s, pt) => s + pt.y, 0) / towerPts.length).toFixed(2));
+  const lime = dark ? '#84CC16' : '#65A30D';
+  const datasets = [
+    { type: 'scatter', label: isEst ? 'Est. Total' : 'Total Points', isTowers: true, isEst, data: towerPts,
+      borderColor: cols, backgroundColor: cols, pointBackgroundColor: cols, pointBorderColor: cols,
+      towerWidth: towerPts.map(pt => (pt.isMatch || pt.isPinned || pt.isLeader) ? 2.2 : 1.2),
+      pointRadius: towerPts.map(pt => (pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6), pointHoverRadius: 6, order: 2 },
+    { type: 'line', label: scope === 'top10' ? 'Top 10 Avg' : 'Clan Avg', isAvg: true,
+      data: [{ x: 2, y: avgVal }, { x: 50, y: avgVal }, { x: 98, y: avgVal }], borderColor: lime, backgroundColor: lime,
+      borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 4, tension: 0.35, fill: false, order: 1 }
+  ];
+
+  const youPt = towerPts.find(pt => pt.isPinned);
+  const youItem = youPt ? shown.find(it => it.key === `${youPt.tag}|${youPt.name}`) : null;
+  const potInfo = (isEst && youItem) ? getPinnedPotential(youItem.pl, players, estMap) : null;
+  const hasPot = Boolean(potInfo && potInfo.points[3] > youPt.y);
+  updatePotentialToggleUi(hasPot);
+  if (hasPot && isPotentialEnabled()) {
+    const red = dark ? '#F87171' : '#DC2626';
+    datasets.push({ type: 'scatter', label: 'Potential', isPotential: true,
+      data: [{ x: youPt.x, y: potInfo.points[3], fromY: youPt.y, potInfo }],
+      borderColor: red, backgroundColor: red, pointBackgroundColor: red, pointBorderColor: red,
+      pointRadius: 3.5, pointHoverRadius: 6, order: 0 });
+    setPotBadgeVisible(true, potInfo, youPt.y);
+  } else setPotBadgeVisible(false);
+
+  const maxY = Math.max(avgVal, ...towerPts.map(pt => pt.y), hasPot ? potInfo.points[3] : 0);
+  return { datasets, ranked, matchMap, maxY };
+}
+function renderActivityChart(players, searchQuery, opts = {}) {
+  const card = document.getElementById('activityChartCard'), canvas = document.getElementById('activityLineChart');
+  if (!card || !canvas) return;
+  if (typeof Chart === 'undefined' || currentTab === 'Overview' || !Array.isArray(players) || !players.length) {
+    if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
+    card.classList.add('hidden'); return;
+  }
+
+  const sc = typeof getMonthScheduleInfo === 'function' ? getMonthScheduleInfo(currentTab, players) : null;
+  const canEst = Boolean(sc && sc.status !== 'past');
+  updateChartModeButtons(canEst);
+  const isEst = canEst && getChartMode() === 'estimate';
+  const scope = typeof getChartScope === 'function' ? getChartScope() : 'all';
+  if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
+
+  const dark = isDarkMode(), built = _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope);
+  if (!built) {
+    if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
+    card.classList.add('hidden'); return;
+  }
+  card.classList.remove('hidden');
+
+  const hb = document.getElementById('chartHighlightBadge');
+  if (hb) {
+    if (built.matchMap.size > 0) { hb.textContent = `${built.matchMap.size} Match${built.matchMap.size > 1 ? 'es' : ''}`; hb.classList.remove('hidden'); }
+    else if (built.ranked[0]) { hb.textContent = `Leading: ${built.ranked[0].pl.name}`; hb.classList.remove('hidden'); }
+    else hb.classList.add('hidden');
+  }
+
+  if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
+  activityChartInstance = new Chart(canvas.getContext('2d'), {
+    type: 'scatter', data: { datasets: built.datasets }, plugins: [towerAndFlagPlugin],
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: opts && opts.animate ? { duration: 420 } : false,
+      interaction: { mode: 'nearest', intersect: false },
+      scales: {
+        x: { type: 'linear', min: 0, max: 100, grid: { display: false }, border: { display: false }, ticks: { display: false, color: dark ? '#A1A1AA' : '#71717A' } },
+        y: { beginAtZero: true, suggestedMax: Math.ceil(built.maxY * 1.12), border: { display: false },
+          grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
+          ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 } } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
+          borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0, padding: 10, displayColors: true,
+          callbacks: {
+            title(items) {
+              const it = items[0]; if (!it) return '';
+              const ds = it.dataset, raw = it.raw;
+              if (ds.isPotential) return `Potential Target (#${raw.potInfo.rank})`;
+              if (ds.isAvg) return scope === 'top10' ? 'Top 10 Average' : 'Clan Average';
+              return `#${raw.rank} ${raw.name}${raw.isPinned ? ' (You)' : ''}${ds.isEst ? ' • Est.' : ''}`;
+            },
+            label(it) {
+              const ds = it.dataset, raw = it.raw;
+              if (ds.isPotential) return [`Target: ${raw.y.toFixed(2)} pts`, `+${(raw.y - raw.fromY).toFixed(2)} vs Est. (${raw.fromY.toFixed(2)})`];
+              if (ds.isAvg) return `Average: ${raw.y.toFixed(2)} pts`;
+              const lines = [`Total: ${raw.y.toFixed(2)} pts${ds.isEst ? ` (Actual: ${raw.actualTotal.toFixed(2)})` : ''}`];
+              lines.push(`Wars: ${raw.warPts.toFixed(2)} • CG: ${raw.cgPts.toFixed(2)} • Raids: ${raw.raidPts.toFixed(2)}`);
+              return lines;
+            }
+          }
+        }
+      }
+    }
+  });
+}
