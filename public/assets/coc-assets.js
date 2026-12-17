@@ -6,6 +6,7 @@ window.COC_ASSETS = {
   1000019:['Hidden Tesla','Defense'],1000020:['Spell Factory','Army'],1000021:['X-Bow','Defense'],1000023:['DE Drill','Resource'],
   1000024:['DE Storage','Resource'],1000026:['Dark Barracks','Army'],1000027:['Inferno Tower','Defense'],1000028:['Air Sweeper','Defense'],
   1000029:['Dark Spell Factory','Army'],1000031:['Eagle Artillery','Defense'],1000032:['Bomb Tower','Defense'],1000034:['Builder Hall','BB Core'],
+  1000033:['BB Wall','BB Core'],1000035:['BB Elixir Collector','BB Resource'],1000036:['BB Elixir Storage','BB Resource'],1000037:['BB Gold Mine','BB Resource'],1000038:['BB Gold Storage','BB Resource'],1000039:['Clock Tower','BB Core'],1000040:['Builder Barracks','BB Army'],1000041:['Double Cannon','BB Defense'],1000042:['BB Army Camp','BB Army'],1000043:['BB Hidden Tesla','BB Defense'],1000044:['BB Cannon','BB Defense'],1000045:['Multi Mortar','BB Defense'],1000047:["B.O.T.O's Shack",'BB Core'],1000053:['Battle Machine Altar','BB Core'],
   1000046:['Star Laboratory','BB Army'],1000048:['BB Archer Tower','BB Defense'],1000049:['Reinforcement Camp','BB Army'],1000050:['Firecrackers','BB Defense'],
   1000051:['Guard Post','BB Defense'],1000052:['Mega Tesla','BB Defense'],1000054:['Air Bombs','BB Defense'],1000055:['Crusher','BB Defense'],
   1000056:['Roaster','BB Defense'],1000057:['Giant Cannon','BB Defense'],1000058:['Gem Mine','BB Resource'],1000059:['Workshop','Army'],
@@ -43,4 +44,25 @@ window.COC_ASSETS = {
   26000016:['Clone Spell','Spell'],26000017:['Skeleton Spell','Spell'],26000028:['Bat Spell','Spell'],26000035:['Invisibility Spell','Spell'],
   26000053:['Recall Spell','Spell'],26000070:['Overgrowth Spell','Spell'],26000098:['Revive Spell','Spell'],26000109:['Ice Block Spell','Spell'],
   26000120:['Totem Spell','Spell'],26000123:['Angry Spell','Spell'],26000153:['Heroic Spell','Spell']
+};
+
+window.COC_STATIC_KEY = 'meteors_coc_static_v1';
+window.COC_STATIC = (() => { try { return JSON.parse(localStorage.getItem(window.COC_STATIC_KEY) || 'null')?.data || null; } catch (e) { return null; } })();
+window.loadStaticCocData = async function (force = false) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(window.COC_STATIC_KEY) || 'null');
+    if (!force && raw?.data && (Date.now() - (raw.at || 0) < 43200000)) { window.COC_STATIC = raw.data; return raw.data; }
+  } catch (e) {}
+  if (typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return null;
+  try {
+    const r = await fetch(`${COC_VERIFY_URL}?staticData=1`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d && typeof d === 'object' && Object.keys(d).length > 50) {
+      window.COC_STATIC = d;
+      try { localStorage.setItem(window.COC_STATIC_KEY, JSON.stringify({ at: Date.now(), data: d })); } catch (e) {}
+      return d;
+    }
+  } catch (e) {}
+  return null;
 };

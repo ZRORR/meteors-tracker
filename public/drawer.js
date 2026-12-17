@@ -747,8 +747,26 @@ function fmtRem(ms) {
   return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
 }
 let _vdCat = 'All', _vdOpen = false;
-function toggleVillageDetails(tag) { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
+function toggleVillageDetails() { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
 function setVillageDetailCat(cat) { _vdCat = cat; renderDrawerAccountPane(false); }
+function _lookupAsset(id, fallbackName = '', fallbackGrp = '') {
+  const st = window.COC_STATIC?.[id], loc = window.COC_ASSETS?.[id];
+  return {
+    name: st?.[0] || loc?.[0] || V_NAMES[id] || fallbackName,
+    grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core',
+    max: st?.[2] || 0,
+    thMap: st?.[3] || null
+  };
+}
+function _maxForHall(stInfo, hallLvl) {
+  if (!stInfo) return 0;
+  if (Array.isArray(stInfo.thMap) && hallLvl > 0) {
+    let best = 0;
+    for (const [req, lv] of stInfo.thMap) { if (req <= hallLvl && lv > best) best = lv; }
+    if (best > 0) return best;
+  }
+  return stInfo.max || 0;
+}
 function parseVillageExport(raw) {
   const j = JSON.parse(String(raw || '').trim());
   if (!j || typeof j !== 'object' || !j.tag) throw new Error('Invalid Village JSON');
@@ -756,10 +774,9 @@ function parseVillageExport(raw) {
   if (ts > 1e12) ts = Math.floor(ts / 1000);
   const baseMs = ts * 1000, timers = [], counts = {}, wallLevels = {}, itemsMap = new Map();
   let huts = 0, hasBob = false, hasLab = false, hasPetHouse = false, walls = 0, wallMin = 99, wallMax = 0, th = 0, bh = 0;
-  const assets = window.COC_ASSETS || {};
   const catOf = k => /2$/.test(k) ? (/^(units|spells|siege)/i.test(k) ? 'Star Lab' : 'Builder Base') : (/^(units|spells|siege)/i.test(k) ? 'Lab' : (/^pets/i.test(k) ? 'Pet House' : 'Builder'));
-  const groupOf = (id, k) => {
-    if (assets[id]?.[1]) return assets[id][1];
+  const groupOf = (id, k, defGrp) => {
+    if (defGrp && defGrp !== 'Core') return defGrp;
     if (/2$/.test(k)) return /^(units|spells)/i.test(k) ? 'BB Troop' : 'BB Defense';
     if (/equipment/i.test(k)) return 'Equipment';
     if (/spells/i.test(k)) return 'Spell';
@@ -777,8 +794,8 @@ function parseVillageExport(raw) {
     arr.forEach(r => {
       if (!r || typeof r !== 'object') return;
       const id = Number(r.data), lvl = Number(r.lvl) || 0, c = Number(r.cnt) || 1;
-      const nm = assets[id]?.[0] || V_NAMES[id] || `${k.replace(/2$/, '').replace(/_/g, ' ')} #${id}`;
-      const grp = groupOf(id, k);
+      const info = _lookupAsset(id, `${k.replace(/2$/, '').replace(/_/g, ' ')} #${id}`);
+      const nm = info.name, grp = groupOf(id, k, info.grp);
       if (k === 'buildings') {
         if (id === 1000001) th = lvl;
         if (id === 1000015) huts += r.timer ? 1 : c;
@@ -789,10 +806,10 @@ function parseVillageExport(raw) {
       }
       if (k === 'buildings2' && id === 1000034) bh = lvl;
       if (id !== 1000010 && !/obstacles|decos/i.test(k)) {
-        const ik = `${grp}|${nm}|${lvl}`;
+        const ik = `${id}|${lvl}`;
         const prev = itemsMap.get(ik);
         if (prev) prev.cnt += c;
-        else itemsMap.set(ik, { name: nm, grp, lvl, cnt: c, upgrading: Number(r.timer) > 0 });
+        else itemsMap.set(ik, { id, name: nm, grp, lvl, cnt: c, upgrading: Number(r.timer) > 0 });
       }
       if (Number(r.timer) > 0) timers.push({ cat: catOf(k), label: `${nm} Lv.${lvl + 1}`, endMs: baseMs + Number(r.timer) * 1000 });
       if (Number(r.helper_cooldown) > 0 && k === 'helpers') timers.push({ cat: 'Helper', label: `${nm} Ready`, endMs: baseMs + Number(r.helper_cooldown) * 1000 });
@@ -810,13 +827,35 @@ function parseVillageExport(raw) {
 window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat') {
   if (!vData?.items?.length) return '';
   const cats = ['All', 'Defense', 'Army', 'Hero', 'Trap', 'Helper', 'Builder Base'];
-  const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : it.grp === _vdCat)));
-  const shown = vData.items.filter(matchCat);
-  const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l} ×${c}</span>`).join('') : '';
-  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2">
+  const matchCat = it => _vdCat === 'All' ? true : (_vdCat === 'Army' ? ['Army','Troop','Spell','Siege','Pet','Equipment'].includes(it.grp) : (_vdCat === 'Hero' ? ['Hero','Pet','Equipment','Guardian'].includes(it.grp) : (_vdCat === 'Builder Base' ? it.grp.startsWith('BB') : (it.grp === _vdCat || (_vdCat === 'Defense' && it.grp === 'Resource')))));
+  const resolved = vData.items.map(it => {
+    const rid = it.id || Number(String(it.name || '').match(/#(\d+)/)?.[1]) || 0;
+    const inf = rid ? _lookupAsset(rid, it.name, it.grp) : null;
+    const grp = inf?.grp && it.grp === 'Core' ? inf.grp : it.grp;
+    const hall = grp.startsWith('BB') ? (vData.bh || 10) : (vData.th || 18);
+    const max = inf ? _maxForHall(inf, hall) : 0;
+    const pct = max > 0 ? Math.min(100, Math.round((it.lvl / max) * 100)) : 0;
+    return { ...it, name: inf?.name || it.name, grp, max, pct, maxed: max > 0 && it.lvl >= max };
+  });
+  const shown = resolved.filter(matchCat).sort((a, b) => Number(a.maxed) - Number(b.maxed) || b.pct - a.pct || b.lvl - a.lvl || a.name.localeCompare(b.name));
+  const withMax = shown.filter(x => x.max > 0);
+  const curSum = withMax.reduce((s, x) => s + Math.min(x.lvl, x.max) * (x.cnt || 1), 0);
+  const maxSum = withMax.reduce((s, x) => s + x.max * (x.cnt || 1), 0);
+  const catPct = maxSum > 0 ? Math.round((curSum / maxSum) * 100) : 0;
+  const maxedCount = withMax.filter(x => x.maxed).reduce((s, x) => s + (x.cnt || 1), 0);
+  const totCount = withMax.reduce((s, x) => s + (x.cnt || 1), 0);
+  const wallMax = _maxForHall(_lookupAsset(1000010), vData.th || 18);
+  const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax ? '/' + wallMax : ''} ×${c}</span>`).join('') : '';
+  const summaryBar = maxSum > 0 ? `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 space-y-1.5"><div class="flex items-center justify-between text-[10px] font-semibold"><span class="text-ink dark:text-zinc-200">${escapeHtml(_vdCat)} Progress • ${maxedCount}/${totCount} maxed</span><span class="font-mono font-extrabold ${catPct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${catPct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full transition-[width] duration-300 ${catPct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${catPct}%"></div></div></div>` : '';
+  return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5">
     <div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>
+    ${summaryBar}
     ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
-    <div class="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto pr-0.5">${shown.map(it=>`<div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1 flex items-center justify-between gap-1 text-[10px]"><span class="truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?` <span class="text-zinc-400">×${it.cnt}</span>`:''}</span><span class="font-mono font-bold shrink-0 ${it.upgrading?'text-blue-600 dark:text-sky-400':'text-zinc-500 dark:text-zinc-400'}">Lv.${it.lvl}</span></div>`).join('')}</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto pr-0.5">${shown.map(it=>{
+      const barCol = it.upgrading ? 'bg-blue-500' : (it.maxed ? 'bg-emerald-500' : 'bg-amber-500');
+      const lvlTxt = it.max > 0 ? (it.maxed ? `<span class="text-emerald-600 dark:text-emerald-400">Max ${it.lvl}</span>` : `${it.lvl}<span class="text-zinc-400">/${it.max}</span>`) : `Lv.${it.lvl}`;
+      return `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2.5 py-2 space-y-1"><div class="flex items-center justify-between gap-2 text-[10.5px]"><span class="font-semibold truncate text-ink dark:text-zinc-200">${escapeHtml(it.name)}${it.cnt>1?` <span class="font-normal text-zinc-400">×${it.cnt}</span>`:''}${it.upgrading?' <span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-500 align-middle"></span>':''}</span><span class="font-mono font-bold shrink-0 tabular-nums text-ink dark:text-zinc-200">${lvlTxt}</span></div>${it.max>0?`<div class="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden"><div class="h-full rounded-full ${barCol}" style="width:${it.pct}%"></div></div>`:''}</div>`;
+    }).join('')}</div>
   </div>`;
 };
 function saveVillageExportFor(curTag, rawText) {
