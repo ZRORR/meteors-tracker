@@ -353,12 +353,12 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const shown = scope === 'top10' ? ranked.slice(0, 10) : ranked;
   const matchFlags = shown.map(it => matchMap.has(it.key)), hasSearch = matchMap.size > 0;
   const bgGap = dark ? '#18181B' : '#FFFFFF';
-  const rad = shown.length <= 14 ? 4 : 2.5;
+  const rad = shown.length <= 14 ? 4 : 2, bw = shown.length <= 18 ? 1 : 0;
 
   const datasets = [
-    { label: 'Wars', data: shown.map(it => it.warA), backgroundColor: _barColors('244, 63, 94', matchFlags, hasSearch), borderColor: bgGap, borderWidth: 1, borderRadius: rad, borderSkipped: false, stack: 's' },
-    { label: 'CG', data: shown.map(it => it.cgA), backgroundColor: _barColors('16, 185, 129', matchFlags, hasSearch), borderColor: bgGap, borderWidth: 1, borderRadius: rad, borderSkipped: false, stack: 's' },
-    { label: 'Raids', data: shown.map(it => it.raidA), backgroundColor: _barColors('245, 158, 11', matchFlags, hasSearch), borderColor: bgGap, borderWidth: 1, borderRadius: rad, borderSkipped: false, stack: 's' },
+    { label: 'Wars', data: shown.map(it => it.warA), backgroundColor: _barColors('244, 63, 94', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
+    { label: 'CG', data: shown.map(it => it.cgA), backgroundColor: _barColors('16, 185, 129', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
+    { label: 'Raids', data: shown.map(it => it.raidA), backgroundColor: _barColors('245, 158, 11', matchFlags, hasSearch), borderColor: bgGap, borderWidth: bw, borderRadius: rad, borderSkipped: false, stack: 's' },
     { label: 'Est. Gain', isEstCap: true, data: shown.map(it => it.estGain),
       backgroundColor: matchFlags.map(f => dark ? `rgba(56, 189, 248, ${!hasSearch || f ? 0.34 : 0.08})` : `rgba(37, 99, 235, ${!hasSearch || f ? 0.24 : 0.06})`),
       borderColor: dark ? '#38BDF8' : '#2563EB', borderWidth: isEst ? 1.2 : 0, borderRadius: { topLeft: rad, topRight: rad }, borderSkipped: 'bottom', stack: 's' }
@@ -428,7 +428,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     activityChartInstance = new Chart(canvas.getContext('2d'), {
       type: 'bar', data: { labels: built.labels, datasets: built.datasets }, plugins: [towerAndFlagPlugin],
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
         barPercentage: 0.80, categoryPercentage: 0.88,
         interaction: { mode: 'index', intersect: false },
         scales: {
@@ -441,7 +441,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         plugins: {
           legend: { display: false },
           tooltip: {
-            animation: { duration: 170, easing: 'easeOutQuart' },
+            animation: { duration: 220, easing: 'easeOutCubic' },
             backgroundColor: dark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(24, 24, 27, 0.90)',
             borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
             padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
