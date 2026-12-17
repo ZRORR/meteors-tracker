@@ -243,7 +243,7 @@ const towerAndFlagPlugin = {
       const pMeta = metas[pIdx], potPt = pMeta[pMeta.length - 1];
       if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
         const red = dark ? '#F87171' : '#DC2626';
-        const px = potPt.x - 10, py = Math.max(ca.top + 12, potPt.y);
+        const px = potPt.x - 15, py = Math.max(ca.top + 12, potPt.y);
         ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 9); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(px, py - 9); ctx.lineTo(px - 11, py - 6.5); ctx.lineTo(px - 8.5, py - 4); ctx.lineTo(px - 11, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
@@ -423,7 +423,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const datasets = [
     {
       label: mainName, isMain: true, data: mainSeries, borderColor: blue, backgroundColor: blue, pointBackgroundColor: blue,
-      borderWidth: 2.3, tension: 0.25, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 2), pointHoverRadius: 5.5,
+      borderWidth: 2.3, tension: 0.25, clip: false, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 2), pointHoverRadius: 5.5,
       segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 1
     },
     {
@@ -435,7 +435,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (showLeader) {
     datasets.push({
       label: `#1 ${leaderItem.pl.name}`, isLeader: true, data: leaderSeries, borderColor: amber, backgroundColor: amber, pointBackgroundColor: amber,
-      borderWidth: 2, tension: 0.25, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3 : 1.5), pointHoverRadius: 5,
+      borderWidth: 2, tension: 0.25, clip: false, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3 : 1.5), pointHoverRadius: 5,
       segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 2
     });
   }
@@ -447,15 +447,10 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (potShown) {
     const red = dark ? '#F87171' : '#DC2626';
     datasets.push({
-      label: `Potential (#${potInfo.rank})`, isPotential: true, spanGaps: true, tension: 0.35,
-      data: pts.map((p, i) => {
-        if (i < todayIdx) return null;
-        if (i === todayIdx) return youItem.cur;
-        const ef = (p.day - curDay) / Math.max(1, lastDay - curDay);
-        return Number((youItem.cur + (potInfo.points[3] - youItem.cur) * Math.pow(ef, 1.25)).toFixed(2));
-      }),
-      borderColor: red, backgroundColor: red, pointBackgroundColor: red, borderWidth: 2, borderDash: [4, 3],
-      pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4 : 0), pointHoverRadius: 5.5, pointHitRadius: 12, order: 0
+      label: `Potential (#${potInfo.rank})`, isPotential: true, showLine: false, clip: false,
+      data: pts.map((p, i) => i === pts.length - 1 ? potInfo.points[3] : null),
+      borderColor: red, backgroundColor: red, pointBackgroundColor: red,
+      pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4.5 : 0), pointHoverRadius: 6, pointHitRadius: 12, order: 0
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
@@ -512,12 +507,17 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { offset: true, border: { display: false }, grid: { display: false },
+          x: { border: { display: false }, grid: { display: false },
             ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
           y: { beginAtZero: true, min: 0, max: built.yMax, border: { display: false },
             afterFit(axis) { axis.width = Math.max(axis.width, 34); },
+            afterBuildTicks(axis) {
+              const top = Math.round(axis.max), gap = Math.max(1, top * 0.14);
+              axis.ticks = axis.ticks.filter(t => t.value === 0 || (top - t.value) >= gap);
+              if (!axis.ticks.some(t => t.value === top)) axis.ticks.push({ value: top });
+            },
             grid: { color: dark ? 'rgba(63, 63, 70, 0.35)' : 'rgba(228, 228, 231, 0.65)' },
-            ticks: { stepSize: built.yStep, precision: 0, includeBounds: false, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, callback: v => Number.isInteger(v) ? v : '' } }
+            ticks: { stepSize: built.yStep, precision: 0, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, callback: v => Math.round(v) } }
         },
         plugins: {
           legend: { display: false },
