@@ -754,18 +754,23 @@ let _idByName = null;
 function _getIdByName() {
   if (_idByName && window._idByNameHasStatic === Boolean(window.COC_STATIC)) return _idByName;
   const m = new Map();
-  const add = (id, nm) => { if (nm) m.set(String(nm).toLowerCase(), Number(id)); };
-  Object.entries(V_NAMES).forEach(([id, nm]) => add(id, nm));
-  if (window.COC_ASSETS) Object.entries(window.COC_ASSETS).forEach(([id, v]) => add(id, v?.[0]));
-  if (window.COC_STATIC) Object.entries(window.COC_STATIC).forEach(([id, v]) => add(id, v?.[0]));
+  const add = (id, nm, hasIc = false) => {
+    if (!nm) return;
+    const k = String(nm).toLowerCase(), prev = m.get(k);
+    if (!prev || (hasIc && !window.COC_STATIC?.[prev]?.[4])) m.set(k, Number(id));
+  };
+  Object.entries(V_NAMES).forEach(([id, nm]) => add(id, nm, false));
+  if (window.COC_ASSETS) Object.entries(window.COC_ASSETS).forEach(([id, v]) => add(id, v?.[0], false));
+  if (window.COC_STATIC) Object.entries(window.COC_STATIC).forEach(([id, v]) => add(id, v?.[0], Boolean(v?.[4])));
   _idByName = m; window._idByNameHasStatic = Boolean(window.COC_STATIC);
   return m;
 }
-function _lookupAsset(id, fallbackName = '', fallbackGrp = '') {
+function _lookupAsset(id, fallbackName = '', fallbackGrp = '', lvl = 1) {
   const rid = id || _getIdByName().get(String(fallbackName || '').toLowerCase()) || 0;
   const st = rid ? window.COC_STATIC?.[rid] : null, loc = rid ? window.COC_ASSETS?.[rid] : null;
   const thMap = Array.isArray(st?.[3]) && st[3].length ? st[3] : null;
-  return { id: rid, name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName, grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core', max: st?.[2] || 0, thMap, icon: st?.[4] ? `https://assets.clashk.ing/${st[4]}` : '' };
+  const rawIc = st?.[4] ? st[4].replace('{l}', String(Math.max(1, lvl || 1))) : '';
+  return { id: rid, name: st?.[0] || loc?.[0] || V_NAMES[rid] || fallbackName, grp: loc?.[1] || st?.[1] || fallbackGrp || 'Core', max: st?.[2] || 0, thMap, icon: rawIc ? `https://assets.clashk.ing/${rawIc}` : '', costs: Array.isArray(st?.[5]) ? st[5] : null };
 }
 function _maxForHall(stInfo, hallLvl) {
   if (!stInfo) return 0;
@@ -777,8 +782,10 @@ function _maxForHall(stInfo, hallLvl) {
   return stInfo.max || 0;
 }
 window.getTimerIcon = function (t) {
-  const clean = String(fmtTimerLabel(t?.label || '')).replace(/\s+(?:Lv\.\d+|Ready)$/i, '').trim();
-  return _lookupAsset(t?.id || 0, clean)?.icon || '';
+  const lbl = fmtTimerLabel(t?.label || '');
+  const m = lbl.match(/\s+Lv\.(\d+)$/i);
+  const clean = lbl.replace(/\s+(?:Lv\.\d+|Ready)$/i, '').trim();
+  return _lookupAsset(t?.id || 0, clean, '', m ? Number(m[1]) : 1)?.icon || '';
 };
 function parseVillageExport(raw) {
   const j = JSON.parse(String(raw || '').trim());
@@ -845,13 +852,13 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
   // Resolve names, categories, icons & TH max
   const rawResolved = vData.items.map(it => {
     const rid = it.id || Number(String(it.name || '').match(/#(\d+)/)?.[1]) || 0;
-    const inf = _lookupAsset(rid, it.name, it.grp);
+    const inf = _lookupAsset(rid, it.name, it.grp, Math.max(1, it.lvl || 1));
     let grp = inf.grp && (it.grp === 'Core' || !it.grp) ? inf.grp : it.grp;
     if (rid >= 102000000 && rid < 103000000) grp = 'Defense';
     const hall = grp.startsWith('BB') ? (vData.bh || 10) : (vData.th || 18);
     let max = _maxForHall(inf, hall);
     if (!max && rid >= 102000000 && rid < 103000000) max = 10;
-    return { ...it, rid, name: inf.name || it.name, grp, icon: inf.icon, max };
+    return { ...it, rid, name: inf.name || it.name, grp, icon: inf.icon, max, costs: inf.costs };
   });
 
   // Cross-reference live pd.heroEquipment for any newest equipment (e.g., Legendary Blizzard Axe / Revenge Deck)
@@ -922,7 +929,23 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
     return { pct: mSum > 0 ? Math.round((cSum / mSum) * 100) : 0, maxd, tot, has: mSum > 0 };
   };
   const overall = calcStats(shown);
-  const wallMax = _maxForHall(_lookupAsset(1000010), vData.th || 18);
+  const resRem = [0, 0, 0, 0, 0];
+  rawResolved.filter(matchCat).forEach(it => {
+    if (!it.costs?.length || !it.max) return;
+    const rc = it.costs[0], start = (it.lvl || 0) + (it.upgrading ? 2 : 1), end = it.max;
+    for (let lv = start; lv <= end; lv++) resRem[rc] += (it.costs[lv] || 0) * (it.cnt || 1);
+  });
+  const wallInf = _lookupAsset(1000010);
+  const wallMax = _maxForHall(wallInf, vData.th || 18);
+  if ((_vdCat === 'All' || _vdCat === 'Defense') && wallInf?.costs?.length && wallMax > 0 && vData.wallLevels) {
+    const wrc = wallInf.costs[0];
+    Object.entries(vData.wallLevels).forEach(([wl, wc]) => {
+      for (let lv = Number(wl) + 1; lv <= wallMax; lv++) resRem[wrc] += (wallInf.costs[lv] || 0) * Number(wc);
+    });
+  }
+  const fmtRes = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : (n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n)));
+  const resMeta = [[0,'Gold','text-amber-600 dark:text-amber-400'],[1,'Elixir','text-fuchsia-600 dark:text-fuchsia-400'],[2,'DE','text-violet-600 dark:text-violet-400'],[3,'BB Gold','text-amber-500'],[4,'BB Elixir','text-cyan-600 dark:text-cyan-400']];
+  const resChips = resMeta.filter(([i]) => resRem[i] > 0).map(([i, lbl, cls]) => `<span class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 text-[10px] font-mono font-bold ${cls}">${lbl} ${fmtRes(resRem[i])}</span>`).join('');
   const wallsHtml = vData.wallLevels ? Object.entries(vData.wallLevels).sort((a,b)=>b[0]-a[0]).map(([l,c])=>`<span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px]">Lv.${l}${wallMax ? '/' + wallMax : ''} ×${c}</span>`).join('') : '';
   const summaryBar = overall.has ? `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 space-y-1.5"><div class="flex items-center justify-between text-[10.5px] font-semibold"><span class="text-ink dark:text-zinc-200">${escapeHtml(_vdCat)} • ${overall.maxd}/${overall.tot} maxed</span><span class="font-mono font-extrabold ${overall.pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-sky-400'}">${overall.pct}%</span></div><div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${overall.pct >= 100 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-sky-400'}" style="width:${overall.pct}%"></div></div></div>` : '';
 
@@ -951,7 +974,7 @@ window.getVillageDetailsHtml = function (vData, onCatFn = 'setVillageDetailCat',
   const layBtns = `<div class="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0">${[['grid','Grid'],['rows','Rows'],['tiles','Tiles']].map(([k,l])=>`<button type="button" onclick="${layFn}('${k}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${lay===k?'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs':'text-zinc-500 dark:text-zinc-400'}">${l}</button>`).join('')}</div>`;
   return `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2.5">
     <div class="flex items-start justify-between gap-2"><div class="flex flex-wrap gap-1">${cats.map(c=>`<button type="button" onclick="${onCatFn}('${c}')" class="px-2 py-0.5 rounded-md text-[9.5px] font-semibold ${_vdCat===c?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${c}</button>`).join('')}</div>${layBtns}</div>
-    ${summaryBar}
+    ${summaryBar}${resChips ? `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[9.5px] font-semibold text-zinc-400">Needed:</span>${resChips}</div>` : ''}
     ${wallsHtml && (_vdCat === 'All' || _vdCat === 'Defense') ? `<div class="flex flex-wrap items-center gap-1 text-[9.5px] text-zinc-500"><span class="font-semibold">Walls (${vData.walls}):</span>${wallsHtml}</div>` : ''}
     <div class="${fullPage ? 'space-y-3' : 'space-y-2.5 max-h-72 overflow-y-auto pr-0.5'}">${sectionsHtml}</div>
   </div>`;

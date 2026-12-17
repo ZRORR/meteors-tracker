@@ -46,7 +46,7 @@ window.COC_ASSETS = {
   26000120:['Totem Spell','Spell'],26000123:['Angry Spell','Spell'],26000153:['Heroic Spell','Spell']
 };
 
-window.COC_STATIC_KEY = 'meteors_coc_static_v5';
+window.COC_STATIC_KEY = 'meteors_coc_static_v6';
 window.COC_STATIC = (() => { try { return JSON.parse(localStorage.getItem(window.COC_STATIC_KEY) || 'null')?.data || null; } catch (e) { return null; } })();
 window.loadStaticCocData = async function (force = false) {
   try {
@@ -54,7 +54,7 @@ window.loadStaticCocData = async function (force = false) {
     if (!force && raw?.data && (Date.now() - (raw.at || 0) < 43200000)) { window.COC_STATIC = raw.data; return raw.data; }
   } catch (e) {}
   try {
-    const r = await fetch('/assets/coc-static.json?v=4');
+    const r = await fetch('/assets/coc-static.json?v=5');
     if (!r.ok) return null;
     const d = await r.json();
     if (d && typeof d === 'object' && Object.keys(d).length > 50) {
