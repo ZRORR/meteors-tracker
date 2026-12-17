@@ -184,48 +184,60 @@ const towerAndFlagPlugin = {
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$timeMeta || {};
-    const usedY = [];
-    const drawLbl = (pt, text, color, preferAbove) => {
+    const bgHalo = dark ? 'rgba(24, 24, 27, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+    const allMetas = chart.data.datasets.map((_, idx) => chart.getDatasetMeta(idx)?.data || []);
+    const placed = [];
+
+    const drawSmartLbl = (pt, di, text, color, preferAbove) => {
       if (!pt || isNaN(pt.x) || isNaN(pt.y)) return;
       ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
       const tw = ctx.measureText(text).width;
       const tx = Math.max(ca.left + 6, Math.min(ca.right - tw - 6, pt.x - tw * 0.5));
-      let ty = preferAbove ? Math.max(ca.top + 10, pt.y - 11) : Math.min(ca.bottom - 10, pt.y + 13);
-      for (const uy of usedY) {
-        if (Math.abs(ty - uy) < 13) ty = preferAbove ? Math.max(ca.top + 10, uy - 13) : Math.min(ca.bottom - 10, uy + 13);
+      const cands = preferAbove ? [pt.y - 13, pt.y + 14, pt.y - 24, pt.y + 25] : [pt.y + 14, pt.y - 13, pt.y + 25, pt.y - 24];
+      let bestY = cands[0], bestScore = -1e9;
+      for (const cy of cands) {
+        if (cy < ca.top + 9 || cy > ca.bottom - 9) continue;
+        let minD = 999;
+        allMetas.forEach(m => {
+          const mp = m[di];
+          if (mp && !isNaN(mp.y)) minD = Math.min(minD, Math.abs(cy - mp.y));
+        });
+        placed.forEach(b => {
+          if (tx < b.r + 6 && tx + tw > b.l - 6) minD = Math.min(minD, Math.abs(cy - b.y));
+        });
+        if (minD > bestScore) { bestScore = minD; bestY = cy; }
       }
-      usedY.push(ty);
-      ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, tx, ty);
+      bestY = Math.max(ca.top + 9, Math.min(ca.bottom - 9, bestY));
+      placed.push({ l: tx, r: tx + tw, y: bestY });
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = bgHalo;
+      ctx.strokeText(text, tx, bestY);
+      ctx.fillStyle = color; ctx.fillText(text, tx, bestY);
       ctx.restore();
     };
 
     const ds = chart.data.datasets;
+    const lblIdx = Math.max(0, (cfg.lblIdx !== undefined ? cfg.lblIdx : cfg.todayIdx));
     const lIdx = ds.findIndex(x => x.isLeader);
-    if (lIdx !== -1 && cfg.leaderLabel) {
-      const lm = chart.getDatasetMeta(lIdx)?.data || [];
-      drawLbl(lm[cfg.todayIdx >= 0 ? cfg.todayIdx : lm.length - 1], cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', true);
-    }
+    if (lIdx !== -1 && cfg.leaderLabel) drawSmartLbl(allMetas[lIdx]?.[lblIdx], lblIdx, cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', true);
     const mIdx = ds.findIndex(x => x.isMain);
-    if (mIdx !== -1 && cfg.mainLabel) {
-      const mm = chart.getDatasetMeta(mIdx)?.data || [];
-      drawLbl(mm[cfg.todayIdx >= 0 ? cfg.todayIdx : mm.length - 1], cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', true);
-    }
+    if (mIdx !== -1 && cfg.mainLabel) drawSmartLbl(allMetas[mIdx]?.[lblIdx], lblIdx, cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', true);
     const aIdx = ds.findIndex(x => x.isAvg);
     if (aIdx !== -1) {
-      const am = chart.getDatasetMeta(aIdx)?.data || [];
-      if (am.length) drawLbl(am[am.length - 1], cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', false);
+      const am = allMetas[aIdx] || [], ai = am.length - 1;
+      if (ai >= 0) drawSmartLbl(am[ai], ai, cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', false);
     }
 
+    // Waving Red Flag placed neatly just left of the Potential tip dot with a small gap
     const pIdx = ds.findIndex(x => x.isPotential);
     if (pIdx !== -1) {
-      const pMeta = chart.getDatasetMeta(pIdx)?.data || [], potPt = pMeta[pMeta.length - 1];
+      const pMeta = allMetas[pIdx] || [], potPt = pMeta[pMeta.length - 1];
       if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
         const red = dark ? '#F87171' : '#DC2626';
-        const px = potPt.x, py = Math.max(ca.top + 13, potPt.y), dir = px > ca.right - 18 ? -1 : 1;
-        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 11); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px, py - 11); ctx.lineTo(px + dir * 12, py - 8); ctx.lineTo(px + dir * 9.5, py - 5); ctx.lineTo(px + dir * 12, py - 2); ctx.lineTo(px, py - 2); ctx.closePath(); ctx.fill();
+        const px = potPt.x - 7, py = Math.max(ca.top + 13, Math.min(ca.bottom - 8, potPt.y));
+        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, py - 10); ctx.lineTo(px - 11, py - 7.5); ctx.lineTo(px - 8.5, py - 4.5); ctx.lineTo(px - 11, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
         ctx.restore();
       }
     }
@@ -426,10 +438,15 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   if (potShown) {
     const red = dark ? '#F87171' : '#DC2626';
     datasets.push({
-      label: `Potential (#${potInfo.rank})`, isPotential: true, spanGaps: true,
-      data: pts.map((p, i) => i === todayIdx ? youItem.cur : (i === pts.length - 1 ? potInfo.points[3] : null)),
+      label: `Potential (#${potInfo.rank})`, isPotential: true, tension: 0.25,
+      data: pts.map((p, i) => {
+        if (i < todayIdx) return null;
+        if (i === todayIdx) return youItem.cur;
+        const ef = (p.day - curDay) / Math.max(1, lastDay - curDay);
+        return Number((youItem.cur + (potInfo.points[3] - youItem.cur) * ef).toFixed(2));
+      }),
       borderColor: red, backgroundColor: red, pointBackgroundColor: red, borderWidth: 2, borderDash: [4, 3],
-      pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, order: 0
+      pointRadius: pts.map((p, i) => i === pts.length - 1 ? 3.5 : 0), pointHoverRadius: 5.5, pointHitRadius: 12, order: 4
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
@@ -438,7 +455,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const scale = _niceLineScale(maxY);
   return {
     labels: pts.map(p => p.label), datasets, ranked, matchMap, yMax: scale.max, yStep: scale.step,
-    timeMeta: { mainLabel: mainLbl, leaderLabel: showLeader ? `#1 ${leaderItem.pl.name}` : '', avgLabel: 'Average', todayIdx }
+    timeMeta: { mainLabel: mainLbl, leaderLabel: showLeader ? `#1 ${leaderItem.pl.name}` : '', avgLabel: 'Average', todayIdx, lblIdx: pts.length > todayIdx + 1 ? todayIdx + 1 : todayIdx }
   };
 }
 
@@ -486,7 +503,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { border: { display: false }, grid: { display: false },
+          x: { offset: true, border: { display: false }, grid: { display: false },
             ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
           y: { beginAtZero: true, min: 0, max: built.yMax, border: { display: false },
             afterFit(axis) { axis.width = Math.max(axis.width, 34); },
@@ -503,7 +520,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
             callbacks: {
               label(it) {
                 if (it.parsed.y === null) return null;
-                if (it.dataset.isPotential && it.dataIndex !== it.dataset.data.length - 1) return null;
+                if (it.dataset.isPotential && it.dataIndex <= (activityChartInstance?.$timeMeta?.todayIdx ?? 0)) return null;
                 return `${it.dataset.label}: ${it.parsed.y.toFixed(2)} pts`;
               }
             }
