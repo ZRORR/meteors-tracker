@@ -394,24 +394,29 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     ch.options.animation = false;
     if (!shouldAnim) { ch.options.scales.y.max = built.yMax; ch.update('none'); return; }
 
-    const t0 = performance.now(), dur = 440;
+    const timings = targetTowers.map(pt => {
+      const h = _hashKey(`${pt.tag}|${pt.name}`);
+      return { sy: oldTowers.get(`${pt.tag}|${pt.name}`) ?? 0, dly: h % 260, span: 300 + ((h >>> 8) % 90) };
+    });
+    const t0 = performance.now(), dur = 650;
     const step = (now) => {
       if (activityChartInstance !== ch) return;
-      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = 1 - Math.pow(1 - p, 3);
       const tDs = ch.data.datasets[0];
       tDs.data.forEach((pt, i) => {
-        const sy = oldTowers.get(`${pt.tag}|${pt.name}`) ?? 0;
-        pt.y = sy + (targetTowers[i].y - sy) * e;
-        tDs.pointRadius[i] = (p < 1 && pt.y > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6) : targetRadii[i];
+        const tm = timings[i], tp = Math.max(0, Math.min(1, (elapsed - tm.dly) / tm.span)), te = 1 - Math.pow(1 - tp, 3);
+        pt.y = tm.sy + (targetTowers[i].y - tm.sy) * te;
+        tDs.pointRadius[i] = (tp < 1 && pt.y > 0.5) ? ((pt.isMatch || pt.isPinned || pt.isLeader) ? 4 : 2.6) : targetRadii[i];
       });
       const curAvg = oldAvg + (targetAvgY - oldAvg) * e;
       ch.data.datasets[1].data.forEach(pt => { pt.y = curAvg; });
       if (targetPot && ch.data.datasets[2]?.data?.[0]) {
-        const sy = oldPot ? oldPot.y : targetPot.fromY, sf = oldPot ? oldPot.fromY : targetPot.fromY;
+        const youLive = tDs.data.find(pt => pt.isPinned && !pt.hiddenInScope);
+        const sy = oldPot ? oldPot.y : targetPot.fromY;
         ch.data.datasets[2].data[0].y = sy + (targetPot.y - sy) * e;
-        ch.data.datasets[2].data[0].fromY = sf + (targetPot.fromY - sf) * e;
+        ch.data.datasets[2].data[0].fromY = youLive ? youLive.y : targetPot.fromY;
       }
-      ch.options.scales.y.max = Number((oldYMax + (built.yMax - oldYMax) * e).toFixed(2));
+      ch.options.scales.y.max = Math.max(10, Math.round(oldYMax + (built.yMax - oldYMax) * e));
       ch.update('none');
       if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
       else { _chartAnimRaf = 0; ch.options.scales.y.max = built.yMax; ch.update('none'); }
@@ -428,8 +433,9 @@ function renderActivityChart(players, searchQuery, opts = {}) {
       scales: {
         x: { type: 'linear', min: 0, max: 100, grid: { display: false }, border: { display: false }, ticks: { display: false, color: dark ? '#A1A1AA' : '#71717A' } },
         y: { beginAtZero: true, max: built.yMax, border: { display: false },
+          afterFit(axis) { axis.width = Math.max(axis.width, 36); },
           grid: { color: dark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(228, 228, 231, 0.7)' },
-          ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 } } }
+          ticks: { precision: 0, maxTicksLimit: 6, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, callback: v => Number.isInteger(v) ? v : '' } }
       },
       plugins: {
         legend: { display: false },
