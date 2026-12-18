@@ -128,39 +128,56 @@ function showClanboardSkeleton() {
 async function initClanboardView(force = false) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
-  if (typeof trackedMonths !== 'undefined' && !trackedMonths.length && window._overviewPreload) await window._overviewPreload;
-  const m = getClanboardMonth(), needApi = force || !window.clanInfoCache || !window.clanInfoCache.raidSeasons;
-  if (needApi || (m && !sheetCache[m])) showClanboardSkeleton();
-  if (needApi) await loadClanHomeInfo(force);
-  if (m && (force || !sheetCache[m])) {
-    try {
-      const players = parseLeaderboardTable(await fetchGoogleSheetTab(m));
-      sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length };
-    } catch (e) {}
-  }
-  if (m && sheetCache[m]?.players?.length && typeof syncSharedDailyDeltas === 'function') {
-    await syncSharedDailyDeltas(m, sheetCache[m].players, force);
-  }
-  if (m) {
-    const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
-    window.raidHistoryCache = window.raidHistoryCache || {};
-    if (force || !window.raidHistoryCache[node]) {
-      let loaded = false;
-      if (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL) {
-        try {
-          const wr = await fetch(`${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' });
-          if (wr.ok) { window.raidHistoryCache[node] = (await wr.json()) || {}; loaded = true; }
-        } catch (e) {}
-      }
-      if (!loaded && typeof FIREBASE_RTDB_URL === 'string' && FIREBASE_RTDB_URL) {
-        try {
-          const hr = await fetch(`${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`, { cache: 'no-store' });
-          if (hr.ok) window.raidHistoryCache[node] = (await hr.json()) || {};
-        } catch (e) {}
+  try {
+    if (typeof trackedMonths !== 'undefined' && !trackedMonths.length && window._overviewPreload) {
+      await Promise.race([window._overviewPreload, new Promise(r => setTimeout(r, 3500))]);
+    }
+    const m = getClanboardMonth();
+    const hasClan = Boolean(window.clanInfoCache && window.clanInfoCache.name);
+    const needApi = force || !hasClan || !window.clanInfoCache.raidSeasons;
+    if (!hasClan) showClanboardSkeleton();
+    else renderClanboard();
+
+    const bgTasks = [];
+    if (needApi) {
+      bgTasks.push(
+        Promise.race([loadClanHomeInfo(force), new Promise(r => setTimeout(r, 7000))])
+          .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
+          .catch(() => {})
+      );
+    }
+    if (m && (force || !sheetCache[m])) {
+      bgTasks.push(
+        fetchGoogleSheetTab(m).then(tbl => {
+          const players = parseLeaderboardTable(tbl);
+          sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length };
+          if (players.length && typeof syncSharedDailyDeltas === 'function') {
+            return syncSharedDailyDeltas(m, players, force);
+          }
+        }).then(() => { if (currentMainView === 'clanboard') renderClanboard(); }).catch(() => {})
+      );
+    }
+    if (m) {
+      const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
+      window.raidHistoryCache = window.raidHistoryCache || {};
+      if (force || !window.raidHistoryCache[node]) {
+        const url = (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL)
+          ? `${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`
+          : `${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`;
+        bgTasks.push(
+          fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+            .then(d => { if (d) window.raidHistoryCache[node] = d; })
+            .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
+            .catch(() => {})
+        );
       }
     }
+    await Promise.all(bgTasks);
+  } catch (err) {
+    console.warn('initClanboardView error:', err);
+  } finally {
+    if (currentMainView === 'clanboard') renderClanboard();
   }
-  renderClanboard();
 }
 
 function setClanboardTab(t, opts = {}) {
@@ -227,22 +244,221 @@ function ensureWarRushData(members) {
   }
 }
 function rushToneCls(v) {
-  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
+  return v > 15 ? 'text-rose-600 dark:text-rose-400'
+    : (v > 0 ? 'text-amber-600 dark:text-amber-400'
+    : 'text-emerald-600 dark:text-emerald-400');
 }
-
 window.warOppPending = window.warOppPending || new Set();
 function ensureWarOppDetails(members) {
   if (typeof fetchCocPlayerDetails !== 'function' || !members?.length) return;
   members.forEach(m => {
     const t = String(m.oppTag || '').trim().toUpperCase();
-    if (!t || t === '#—' || m.oppName || window.cocPlayerDetailsCache?.[t]?.data || window.warOppPending.has(t)) return;
+    const cached = window.cocPlayerDetailsCache?.[t]?.data;
+    if (!t || t === '#—' || m.oppName || cached || window.warOppPending.has(t)) return;
     window.warOppPending.add(t);
     fetchCocPlayerDetails(t).then(res => {
-      if (res && typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'war') {
+      if (res && currentMainView === 'clanboard' && clanboardTab === 'war') {
         renderClanboard();
       }
     }).catch(() => {}).finally(() => window.warOppPending.delete(t));
   });
+}
+var WAR_VIEW_KEY = 'meteors_war_view_v1';
+var warViewMode = (() => {
+  try { return localStorage.getItem(WAR_VIEW_KEY) === 'table' ? 'table' : 'map'; }
+  catch (e) { return 'map'; }
+})();
+var warMapFull = false;
+var warMapState = { tx: 0, ty: 0, scale: 1, key: '' };
+function setWarViewMode(mode) {
+  warViewMode = mode === 'table' ? 'table' : 'map';
+  if (warViewMode === 'table') warMapFull = false;
+  try { localStorage.setItem(WAR_VIEW_KEY, warViewMode); } catch (e) {}
+  renderClanboard();
+}
+function toggleWarMapFullscreen(force) {
+  warMapFull = typeof force === 'boolean' ? force : !warMapFull;
+  document.documentElement.classList.toggle('modal-open', warMapFull);
+  renderClanboard();
+}
+function zoomWarMap(delta) {
+  const next = warMapState.scale + delta;
+  warMapState.scale = Math.min(1.85, Math.max(0.55, Number(next.toFixed(2))));
+  applyWarMapTransform();
+}
+function resetWarMapView() {
+  const vp = document.getElementById('warBattleViewport');
+  const fit = vp ? Math.min(1, Math.max(0.62, (vp.clientWidth - 20) / 640)) : 0.88;
+  warMapState.scale = Number(fit.toFixed(2));
+  warMapState.tx = vp ? Math.max(0, Math.round((vp.clientWidth - 640 * fit) / 2)) : 0;
+  warMapState.ty = 8;
+  applyWarMapTransform();
+}
+function applyWarMapTransform() {
+  const st = document.getElementById('warBattleStage');
+  const lbl = document.getElementById('warMapZoomLabel');
+  if (st) {
+    st.style.transform =
+      `translate3d(${warMapState.tx}px, ${warMapState.ty}px, 0) scale(${warMapState.scale})`;
+  }
+  if (lbl) lbl.textContent = `${Math.round(warMapState.scale * 100)}%`;
+}
+function initWarMapInteractions() {
+  const vp = document.getElementById('warBattleViewport');
+  if (!vp) return;
+  const nKey = `${vp.dataset.mapKey || ''}|${warMapFull ? 1 : 0}`;
+  if (warMapState.key !== nKey) {
+    warMapState.key = nKey;
+    requestAnimationFrame(resetWarMapView);
+  } else { applyWarMapTransform(); }
+  let drag = null;
+  vp.onpointerdown = (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.target.closest('[data-map-hud]')) return;
+    vp.setPointerCapture(e.pointerId);
+    drag = {
+      id: e.pointerId, sx: e.clientX, sy: e.clientY,
+      ox: warMapState.tx, oy: warMapState.ty, dist: 0,
+      el: e.target.closest('[data-ptag]')
+    };
+  };
+  vp.onpointermove = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    drag.dist = Math.hypot(dx, dy);
+    warMapState.tx = Math.round(drag.ox + dx);
+    warMapState.ty = Math.round(drag.oy + dy);
+    applyWarMapTransform();
+  };
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    try { vp.releasePointerCapture(e.pointerId); } catch (err) {}
+    const tap = drag.dist < 7 ? drag.el : null;
+    drag = null;
+    if (tap && typeof openProfileFromEl === 'function') {
+      if (warMapFull) toggleWarMapFullscreen(false);
+      openProfileFromEl(tap);
+    }
+  };
+  vp.onpointerup = endDrag;
+  vp.onpointercancel = () => { drag = null; };
+  vp.onwheel = (e) => { e.preventDefault(); zoomWarMap(e.deltaY < 0 ? 0.1 : -0.1); };
+}
+
+function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
+  if (!all.length) {
+    return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
+  }
+  const matchSet = new Set(list.map(x => x.pos));
+  const W = 640, rowH = 104, topPad = 64, H = topPad + all.length * rowH + 36;
+  const posOf = (idx, isOur) => {
+    const wave = Math.sin(idx * 0.85) * 34;
+    return { x: isOur ? (145 + wave) : (495 - wave), y: topPad + idx * rowH + 36 };
+  };
+  const ourC = all.map((_, i) => posOf(i, true));
+  const oppC = all.map((_, i) => posOf(i, false));
+  let svg = `<line x1="320" y1="20" x2="320" y2="${H - 20}" ` +
+    'stroke="currentColor" stroke-opacity="0.16" stroke-width="2" ' +
+    'stroke-dasharray="6 6" />';
+  let badges = '';
+
+  if (isPrep) {
+    all.forEach((m, i) => {
+      const a = ourC[i], b = oppC[i], dim = clanboardSearch && !matchSet.has(m.pos);
+      const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
+      const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
+      const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
+      const mP = mt > 0 && rv !== undefined ? (mt * 100 - rv * 1.2) : null;
+      const oP = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
+      const diff = mP !== null && oP !== null ? Math.round(mP - oP) : null;
+      svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" ` +
+        `stroke="currentColor" stroke-opacity="${dim ? 0.08 : 0.24}" ` +
+        'stroke-width="1.5" stroke-dasharray="4 4" />';
+      if (diff !== null) {
+        const c = diff >= 0
+          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30';
+        const topY = Math.round((a.y + b.y) / 2);
+        badges += `<div style="left:320px;top:${topY}px;transform:translate(-50%,-50%)" ` +
+          `class="absolute px-1.5 py-0.5 rounded-full border font-mono text-[9.5px] ` +
+          `font-bold pointer-events-none ${c} ${dim ? 'opacity-25' : ''}">` +
+          `${diff >= 0 ? '+' : ''}${diff}</div>`;
+      }
+    });
+  } else {
+    all.forEach((m, i) => {
+      const a = ourC[i], c = calcWarMemberPts(m, all);
+      const dim = clanboardSearch && !matchSet.has(m.pos);
+      c.hits.forEach((h, hi) => {
+        const j = all.findIndex(x => x.pos === h.defPos);
+        const b = j >= 0 ? oppC[j] : oppC[i];
+        const col = h.stars === 3 && (wt !== 'regular' || h.mult === 1)
+          ? '#10B981' : (h.stars >= 2 ? '#F59E0B' : '#94A3B8');
+        const cy = (a.y + b.y) / 2 + (hi === 0 ? -24 : 24);
+        svg += `<path d="M ${a.x} ${a.y} Q 320 ${cy} ${b.x} ${b.y}" fill="none" ` +
+          `stroke="${col}" stroke-opacity="${dim ? 0.15 : 0.78}" stroke-width="2" />`;
+      });
+    });
+  }
+
+  const card = (pos, name, tag, th, rush, isOur, stars, hitsStr, dim) => {
+    const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
+    const ic = th > 0
+      ? `<img src="${u}" alt="TH${th}" class="w-10 h-10 object-contain pointer-events-none" />`
+      : '<span class="w-9 h-9 rounded-xl bg-zinc-200 dark:bg-zinc-700 text-[10px] font-bold flex items-center justify-center">TH?</span>';
+    const ring = isOur ? 'border-emerald-500/45' : 'border-rose-500/45';
+    const rTxt = rush !== undefined
+      ? ` • <span class="${rushToneCls(rush)}">${rush === 0 ? 'Max' : rush + '%'}</span>` : '';
+    const stTxt = !isOur && stars > 0
+      ? `<div class="text-[9.5px] leading-none text-amber-500 mt-0.5">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : '';
+    const hTxt = isOur && hitsStr
+      ? `<div class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold leading-none mt-0.5">${hitsStr}</div>` : '';
+    const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
+    const pCol = isOur ? 'bg-emerald-600' : 'bg-rose-600';
+    return `<div ${tAttr} style="transform:translate(-50%,-50%)" ` +
+      `class="war-base-node absolute flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-30' : ''}">` +
+      `<div class="relative w-12 h-12 rounded-2xl border-2 ${ring} bg-white/90 dark:bg-zinc-900/90 shadow-sm flex items-center justify-center">${ic}` +
+      `<span class="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full ${pCol} text-white font-mono text-[9.5px] font-extrabold flex items-center justify-center">${pos}</span></div>` +
+      `<div class="mt-1 px-2 py-0.5 rounded-xl bg-white/95 dark:bg-zinc-900/95 border border-line/80 dark:border-zinc-700/80 shadow-xs text-center max-w-[126px]">` +
+      `<div class="text-[10.5px] font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(name)}</div>` +
+      `<div class="text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400">TH${th || '?'}${rTxt}</div>${stTxt}${hTxt}</div></div>`;
+  };
+
+  let nodes = '';
+  all.forEach((m, i) => {
+    const dim = clanboardSearch && !matchSet.has(m.pos);
+    const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
+    const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
+    const hStr = !isPrep ? `${(m.attacks || []).length}/${lim} hits` : '';
+    nodes += `<div style="position:absolute;left:${ourC[i].x}px;top:${ourC[i].y}px">` +
+      `${card(m.pos, m.name, m.tag, mt, rv, true, 0, hStr, dim)}</div>`;
+    const oppT = String(m.oppTag || '').trim().toUpperCase();
+    const oppNm = m.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || `Enemy #${m.pos}`;
+    const orv = oppT ? window.warRushCache[oppT] : undefined;
+    const bestS = !isPrep ? Math.max(0, ...all.flatMap(o => (o.attacks || []).filter(at => at.defPos === m.pos).map(at => at.stars || 0))) : 0;
+    nodes += `<div style="position:absolute;left:${oppC[i].x}px;top:${oppC[i].y}px">` +
+      `${card(m.pos, oppNm, oppT, m.oppTh || 0, orv, false, bestS, '', dim)}</div>`;
+  });
+
+  const stage = `<div id="warBattleStage" style="width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform" class="relative">` +
+    `<div class="absolute top-3 left-[145px] -translate-x-1/2 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold">${escapeHtml(d.name || 'Your Clan')}</div>` +
+    `<div class="absolute top-3 left-[495px] -translate-x-1/2 px-2.5 py-1 rounded-full bg-rose-600/90 text-white text-[10px] font-bold">${escapeHtml(d.warBoard?.oppName || 'Opponent')}</div>` +
+    `<svg width="${W}" height="${H}" class="absolute inset-0 pointer-events-none text-zinc-700 dark:text-zinc-200">${svg}</svg>` +
+    `${badges}${nodes}</div>`;
+
+  const hud = '<div data-map-hud="1" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-white/90 dark:bg-zinc-900/90 border border-line dark:border-zinc-700 rounded-xl p-1 shadow-sm text-[11px]">' +
+    '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">−</button>' +
+    '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold text-zinc-600 dark:text-zinc-300">100%</button>' +
+    '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">+</button>' +
+    '<span class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></span>' +
+    `<button type="button" onclick="toggleWarMapFullscreen()" class="px-2 h-6 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button></div>` +
+    '<div data-map-hud="1" class="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-white/85 dark:bg-zinc-900/85 border border-line/80 dark:border-zinc-700/80 text-[10px] text-zinc-600 dark:text-zinc-300 pointer-events-none">Drag to pan • Tap base for profile</div>';
+
+  const vpCls = warMapFull
+    ? 'fixed inset-0 z-50 war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing'
+    : 'relative h-[440px] lg:h-[calc(100vh-11.5rem)] w-full war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing';
+
+  return `<div id="warBattleViewport" data-map-key="${all.length}|${isPrep ? 1 : 0}" style="touch-action:none" class="${vpCls}">${hud}${stage}</div>`;
 }
 
 function renderWarBoard(d, canCopy) {
@@ -354,7 +570,7 @@ function renderWarBoard(d, canCopy) {
     const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div><div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div></div><div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>Us: ${ourPct.toFixed(1)}% (${Math.round(ourSum/all.length)})</span><span>Opp: ${oppPct.toFixed(1)}% (${Math.round(oppSum/all.length)})</span></div></div>`;
   }
-  const body = warViewMode === 'map' ? renderWarBattlefield(d, all, list, isPrep, wt, lim) : tbl;
+  let body = tbl; if (warViewMode === 'map') { try { body = renderWarBattlefield(d, all, list, isPrep, wt, lim); } catch (e) { console.warn(e); body = tbl; } }
   return { title: 'War Board', bar, tbl: body, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
 }
 

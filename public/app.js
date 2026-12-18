@@ -206,7 +206,7 @@ function syncAuthGateUI() {
   const locked = isAuthGateActive() || isCocVerificationPending();
   const td = document.getElementById('headerTagDesktop'), sb = document.getElementById('syncStatusBadge');
   if (td) { td.classList.add('hidden'); td.classList.toggle('sm:inline-flex', !locked); }
-  if (sb) { sb.classList.add('hidden'); sb.classList.toggle('sm:inline-flex', !locked); }
+  if (sb) sb.className = 'hidden';
   document.getElementById('headerTagMobile')?.classList.toggle('hidden', locked || currentMainView !== 'tracker');
   document.getElementById('footerClanLink')?.classList.toggle('hidden', locked);
   document.getElementById('footerClanDot')?.classList.toggle('hidden', locked);
@@ -925,7 +925,7 @@ function setSyncStatus(state, text) {
   const mobileLabel = document.getElementById('mobileSyncText');
   const badge = document.getElementById('syncStatusBadge');
   const dDot = document.getElementById('drawerSyncDot');
-  const vis = isAuthGateActive() ? 'hidden' : 'hidden sm:inline-flex';
+  const vis = 'hidden';
 
   label.textContent = text;
   mobileLabel.textContent = text;
