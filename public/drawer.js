@@ -578,7 +578,9 @@ function applyVerifiedCocAccount(acc) {
   if (typeof refreshPinnedUiOnly === 'function') refreshPinnedUiOnly();
   if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
   if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.clanInfoCache, false);
-  syncDrawerControls(); syncPushSubscription(false); renderDrawerAccountPane(false, true);
+  if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
+  else syncDrawerControls();
+  syncPushSubscription(false); renderDrawerAccountPane(false, true);
   if (typeof showToast === 'function') showToast(`Verified & linked ${norm.name}`);
 }
 function setActiveCocAccount(tag) {

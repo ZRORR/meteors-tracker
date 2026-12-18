@@ -862,14 +862,13 @@ function applySplitView(enabled) {
   const pinnedActionsWrap = document.getElementById('pinnedActionsWrap');
   const splitBtn = document.getElementById('splitViewBtn');
 
-  const isWide = activeSplit || (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard');
-  const maxWClass = isWide ? 'max-w-6xl lg:max-w-[1440px]' : 'max-w-6xl';
+  const maxWClass = 'max-w-6xl';
 
   if (headerInner) {
     headerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2.5 sm:gap-3 transition-[max-width] duration-300 ease-out`;
   }
   if (mainContainer) {
-    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-4 sm:pb-6 transition-[max-width] duration-300 ease-out`;
+    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-24 md:pb-8 sm:pt-4 transition-[max-width] duration-300 ease-out`;
   }
   if (footerInner) {
     footerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out`;
@@ -1292,7 +1291,8 @@ function updateMobileBackToTop() {
   if (!btn) return;
   const shouldShow = window.scrollY > 420;
   const footer = document.querySelector('footer');
-  let bottomPx = 20;
+  const hasMob = window.innerWidth < 768 && typeof isAuthGateActive === 'function' && !isAuthGateActive();
+  let bottomPx = hasMob ? 78 : 20;
   if (footer) {
     const probe = document.getElementById('fixedBottomProbe');
     const vpBottom = probe ? probe.getBoundingClientRect().bottom : window.innerHeight;
