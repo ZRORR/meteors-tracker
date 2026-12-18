@@ -1477,7 +1477,11 @@ window.refreshProgressIcons = async function () {
   if (typeof showToast === 'function') showToast('Icons & data up to date!');
 };
 
-window.addEventListener('resize', () => { if (typeof syncAppNavigation === 'function') syncAppNavigation(); });
+var _lastDeskBp = window.innerWidth >= 1024;
+window.addEventListener('resize', () => {
+  const d = window.innerWidth >= 1024;
+  if (d !== _lastDeskBp) { _lastDeskBp = d; if (typeof syncAppNavigation === 'function') syncAppNavigation(); }
+});
 
 var _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
 function syncDrawerClanboardMenu(isBoard, isMeteors = true) {

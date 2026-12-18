@@ -868,7 +868,7 @@ function applySplitView(enabled) {
     headerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2.5 sm:gap-3 transition-[max-width] duration-300 ease-out`;
   }
   if (mainContainer) {
-    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-24 md:pb-8 sm:pt-4 transition-[max-width] duration-300 ease-out`;
+    mainContainer.className = `flex-1 ${maxWClass} w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-4 sm:pb-6 transition-[max-width] duration-300 ease-out`;
   }
   if (footerInner) {
     footerInner.className = `${maxWClass} mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted dark:text-zinc-400 transition-[max-width] duration-300 ease-out`;
@@ -1286,13 +1286,17 @@ function scrollToTopSmooth() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+let _bttRaf = 0;
 function updateMobileBackToTop() {
+  if (_bttRaf) return;
+  _bttRaf = requestAnimationFrame(() => { _bttRaf = 0; _runMobileBackToTop(); });
+}
+function _runMobileBackToTop() {
   const btn = document.getElementById('mobileBackToTopBtn');
   if (!btn) return;
   const shouldShow = window.scrollY > 420;
   const footer = document.querySelector('footer');
-  const hasMob = window.innerWidth < 768 && typeof isAuthGateActive === 'function' && !isAuthGateActive();
-  let bottomPx = hasMob ? 78 : 20;
+  let bottomPx = 20;
   if (footer) {
     const probe = document.getElementById('fixedBottomProbe');
     const vpBottom = probe ? probe.getBoundingClientRect().bottom : window.innerHeight;

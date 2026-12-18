@@ -92,12 +92,6 @@ html.theme-transitioning *::after { transition: none !important; }
   box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 18px 44px -10px rgba(0,0,0,0.55);
 }
 
-.glass-bar {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-}
-.dark .glass-bar { background: rgba(24, 24, 27, 0.86); }
 
 #pinnedPlayerCard {
   background: #ffffff !important;
