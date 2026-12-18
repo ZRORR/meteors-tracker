@@ -472,7 +472,7 @@ function drawWarTerrainDots() {
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `v2|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
+  const cKey = `v3|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -487,256 +487,159 @@ function drawWarTerrainDots() {
     return;
   }
 
+  // Palette (sampled from the reference): sand tones only
+  const HEX = ['#7b6149', '#987d5c', '#a98c67', '#c3a57a', '#d7b98c', '#e2c498', '#f3d6a9', '#fde5b9'];
+  const PAL = HEX.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  const lo = dark ? 0 : 2, hi = dark ? 4.2 : 7;
+  const ramp = t => {
+    const f = lo + Math.max(0, Math.min(1, t)) * (hi - lo);
+    const i = Math.min(PAL.length - 2, Math.floor(f)), u = f - i;
+    return [0, 1, 2].map(k => PAL[i][k] + (PAL[i + 1][k] - PAL[i][k]) * u);
+  };
+  const rgba = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+
   const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
-  const sea = 0.34;
   const isOpp = side === 'opp';
   const nSeed = isOpp ? 137 : 42;
 
-  // 1. Mountainous ridged heightfield + river valley + flat clearings
+  // 1. Soft rolling heightfield, domain-warped so nothing looks gridded, with a dry wash and flat clearings
   for (let gy = 0; gy < gh; gy++) {
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
       const x = gx * sc, nx = (x / W) * 2 - 1;
+      const wx = x + (_fbm(x * 0.0042, y * 0.0042, nSeed + 5) - 0.5) * 150;
+      const wy = y + (_fbm(x * 0.0042 + 9.1, y * 0.0042 + 3.7, nSeed + 9) - 0.5) * 150;
+      let z = _fbm(wx * 0.0036, wy * 0.0036, nSeed);
+      z = z * 0.8 + _valNoise(wx * 0.012, wy * 0.012, nSeed + 31) * 0.2;
+      z = 0.5 + (z - 0.5) * 2.1;
       const rivX = isOpp
         ? (0.28 * Math.sin(ny * 2.6 + 0.5) - 0.12)
         : (-0.28 * Math.sin(ny * 2.6 + 0.2) + 0.14);
-      const river = Math.exp(-Math.pow((nx - rivX) / 0.06, 2)) * 0.36;
-      const ridge = _ridged(x * 0.0068, y * 0.0068, nSeed);
-      const baseN = _fbm(x * 0.0055, y * 0.0055, nSeed + 71);
-      const edgeDip = Math.max(0, (Math.abs(nx) - 0.88) * 1.3) + Math.max(0, (Math.abs(ny) - 0.92) * 1.1);
-      let z = 0.26 + ridge * 0.54 + baseN * 0.24 - river - edgeDip;
+      z -= Math.exp(-Math.pow((nx - rivX) / 0.07, 2)) * 0.12;
       for (let i = 0; i < pts.length; i++) {
-        const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 8));
-        if (dBase < 64) {
-          const w = Math.pow(1 - dBase / 64, 1.4);
-          z = z * (1 - w * 0.78) + 0.50 * (w * 0.78);
+        const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 10));
+        if (dBase < 66) {
+          const w = Math.pow(1 - dBase / 66, 1.3) * 0.85;
+          z = z * (1 - w) + 0.5 * w;
         }
       }
-      elev[gy * gw + gx] = Math.max(0, Math.min(1, z));
+      elev[gy * gw + gx] = z;
     }
   }
 
+  // 2. Hillshade mapped through the palette ramp (no hard lines or hatching)
   const off = document.createElement('canvas');
   off.width = gw; off.height = gh;
   const ctx = off.getContext('2d');
   const img = ctx.createImageData(gw, gh);
   const px = img.data;
-  const mix = (a, b, t) => a + (b - a) * t;
-
-  for (let gy = 1; gy < gh - 1; gy++) {
-    for (let gx = 1; gx < gw - 1; gx++) {
-      const idx = gy * gw + gx, z = elev[idx];
-      const dzx = elev[idx + 1] - elev[idx - 1];
-      const dzy = elev[idx + gw] - elev[idx - gw];
-      const slope = Math.hypot(dzx, dzy);
-      // 3D directional lighting dot product from NW
-      const nx3 = -dzx * 16, ny3 = -dzy * 16, nz3 = 1;
-      const nLen = Math.hypot(nx3, ny3, nz3);
-      const lambert = (nx3 * -0.58 + ny3 * -0.58 + nz3 * 0.57) / nLen;
-      const shade = lambert - 0.57;
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 8 : 11);
-      let r, g, b;
-
-      if (z < sea) {
-        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.17);
-        const wave = cd > 0.004 && cd < 0.16 && Math.abs((z * 58) % 1 - 0.5) < 0.11;
-        if (dark) {
-          r = mix(20, 32, sh); g = mix(28, 50, sh); b = mix(34, 58, sh);
-          if (wave) { r += 15 * sh; g += 22 * sh; b += 24 * sh; }
-        } else {
-          r = mix(124, 162, sh); g = mix(162, 192, sh); b = mix(166, 184, sh);
-          if (wave) { r -= 26 * sh; g -= 22 * sh; b -= 20 * sh; }
-        }
-      } else {
-        const minNb = Math.min(elev[idx - 1], elev[idx + 1], elev[idx - gw], elev[idx + gw]);
-        if (minNb < sea) {
-          r = dark ? 92 : 66; g = dark ? 104 : 52; b = dark ? 102 : 34;
-        } else {
-          if (isOpp) {
-            if (z < 0.44) { r = dark ? 48 : 222; g = dark ? 39 : 196; b = dark ? 34 : 154; }
-            else if (z > 0.67) {
-              const pk = Math.min(1, (z - 0.67) / 0.25);
-              r = dark ? mix(66, 102, pk) : mix(212, 232, pk);
-              g = dark ? mix(48, 80, pk) : mix(156, 194, pk);
-              b = dark ? mix(42, 70, pk) : mix(120, 168, pk);
-            } else { r = dark ? 48 : 210; g = dark ? 40 : 182; b = dark ? 36 : 132; }
-          } else {
-            if (z < 0.44) { r = dark ? 44 : 222; g = dark ? 42 : 206; b = dark ? 34 : 158; }
-            else if (z > 0.67) {
-              const pk = Math.min(1, (z - 0.67) / 0.25);
-              r = dark ? mix(56, 98, pk) : mix(210, 234, pk);
-              g = dark ? mix(54, 92, pk) : mix(186, 214, pk);
-              b = dark ? mix(42, 78, pk) : mix(126, 176, pk);
-            } else { r = dark ? 38 : 180; g = dark ? 54 : 200; b = dark ? 38 : 126; }
-          }
-          // Strong 3D relief shading
-          const sFac = shade * (dark ? 92 : 135);
-          r += sFac; g += sFac; b += sFac;
-          // Topographic contour lines
-          if (z > sea + 0.05 && Math.abs((z * 14) % 1 - 0.5) < 0.036) {
-            if (dark) { r += 8; g += 8; b += 7; } else { r -= 16; g -= 14; b -= 12; }
-          }
-          // Engraved mountain slope hachures flowing perpendicular to contour
-          if (slope > 0.015) {
-            const ang = Math.atan2(dzy, dzx);
-            const proj = gx * Math.cos(ang + 1.57) + gy * Math.sin(ang + 1.57);
-            const hatch = Math.sin(proj * 1.45 + z * 22) > 0.2;
-            if (hatch) {
-              const hInk = Math.min(1, (slope - 0.015) * 28);
-              if (dark) { r -= 10 * hInk; g -= 9 * hInk; b -= 8 * hInk; }
-              else { r -= 28 * hInk; g -= 24 * hInk; b -= 18 * hInk; }
-            }
-          }
-        }
-      }
-      const p = idx * 4;
-      px[p] = Math.max(0, Math.min(255, r + grain));
-      px[p + 1] = Math.max(0, Math.min(255, g + grain));
-      px[p + 2] = Math.max(0, Math.min(255, b + grain));
-      px[p + 3] = 255;
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const idx = gy * gw + gx;
+      const xl = gx > 0 ? idx - 1 : idx, xr = gx < gw - 1 ? idx + 1 : idx;
+      const yu = gy > 0 ? idx - gw : idx, yd = gy < gh - 1 ? idx + gw : idx;
+      const dzx = elev[xr] - elev[xl], dzy = elev[yd] - elev[yu];
+      const nx3 = -dzx * 5, ny3 = -dzy * 5;
+      const lam = (nx3 * -0.6 + ny3 * -0.6 + 0.53) / Math.hypot(nx3, ny3, 1);
+      const shade = lam - 0.53;
+      const x = gx * sc, y = gy * sc;
+      const mottle = (_fbm(x * 0.021, y * 0.021, nSeed + 211) - 0.5) * 0.16;
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 0.045;
+      const t = (dark ? 0.36 : 0.5) + (elev[idx] - 0.5) * 0.4 + shade * 1.7 + mottle + grain;
+      const c = ramp(t), p = idx * 4;
+      px[p] = c[0]; px[p + 1] = c[1]; px[p + 2] = c[2]; px[p + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
 
-  const hi = document.createElement('canvas');
-  hi.width = Math.round(W * dpr); hi.height = Math.round(H * dpr);
-  const hctx = hi.getContext('2d');
+  const hi2 = document.createElement('canvas');
+  hi2.width = Math.round(W * dpr); hi2.height = Math.round(H * dpr);
+  const hctx = hi2.getContext('2d');
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   hctx.imageSmoothingEnabled = true;
+  hctx.imageSmoothingQuality = 'high';
   hctx.drawImage(off, 0, 0, W, H);
+
+  // 3. Worn clearing under each base and a trodden trail between them
+  pts.forEach(([bx, by]) => {
+    const cy = by + 12;
+    const g = hctx.createRadialGradient(bx, cy, 6, bx, cy, 58);
+    g.addColorStop(0, rgba(dark ? '#d7b98c' : '#fde5b9', dark ? 0.26 : 0.4));
+    g.addColorStop(0.6, rgba(dark ? '#d7b98c' : '#fde5b9', dark ? 0.1 : 0.15));
+    g.addColorStop(1, rgba('#fde5b9', 0));
+    hctx.fillStyle = g;
+    hctx.beginPath(); hctx.ellipse(bx, cy, 58, 44, 0, 0, Math.PI * 2); hctx.fill();
+  });
+  if (pts.length > 2) {
+    hctx.save();
+    hctx.lineCap = 'round'; hctx.lineJoin = 'round';
+    const trail = () => {
+      hctx.beginPath();
+      hctx.moveTo(pts[0][0], pts[0][1] + 10);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2 + 10;
+        hctx.quadraticCurveTo(pts[i][0], pts[i][1] + 10, mx, my);
+      }
+      hctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 10);
+      hctx.stroke();
+    };
+    hctx.strokeStyle = rgba('#7b6149', 0.1); hctx.lineWidth = 6; trail();
+    hctx.strokeStyle = rgba(dark ? '#d7b98c' : '#fde5b9', dark ? 0.22 : 0.34); hctx.lineWidth = 3.5; trail();
+    hctx.restore();
+  }
 
   hctx.save();
   hctx.font = 'italic 700 18px Georgia, serif';
   hctx.textAlign = 'center';
-  hctx.fillStyle = dark ? 'rgba(255,245,225,0.10)' : 'rgba(68,50,28,0.16)';
+  hctx.fillStyle = dark ? rgba('#fde5b9', 0.14) : rgba('#7b6149', 0.3);
   hctx.fillText(isOpp ? 'Enemy Vanguard' : 'Ally Vanguard', W * 0.5, 118);
   if (H > 460) hctx.fillText('Core Line', W * 0.5, H * 0.54);
   if (H > 680) hctx.fillText('Lower Flank', W * 0.5, H - 140);
   hctx.restore();
 
-  pts.forEach(([px0, py0]) => {
-    const cy0 = py0 + 12;
-    const g = hctx.createRadialGradient(px0, cy0, 4, px0, cy0, 52);
-    g.addColorStop(0, dark ? 'rgba(255,238,205,0.20)' : 'rgba(255,250,235,0.45)');
-    g.addColorStop(0.65, dark ? 'rgba(255,238,205,0.07)' : 'rgba(255,250,235,0.16)');
-    g.addColorStop(1, 'rgba(255,238,205,0)');
-    hctx.fillStyle = g;
-    hctx.beginPath(); hctx.ellipse(px0, cy0, 52, 40, 0, 0, Math.PI * 2); hctx.fill();
-    hctx.strokeStyle = dark ? 'rgba(255,238,205,0.13)' : 'rgba(84,60,34,0.18)';
-    hctx.lineWidth = 1;
-    hctx.beginPath(); hctx.ellipse(px0, cy0, 40, 28, 0, 0, Math.PI * 2); hctx.stroke();
-  });
-  if (pts.length > 2) {
-    hctx.save();
-    hctx.strokeStyle = dark ? 'rgba(240,224,192,0.20)' : 'rgba(84,60,34,0.30)';
-    hctx.lineWidth = 1.4; hctx.setLineDash([3, 7]); hctx.lineCap = 'round';
-    hctx.beginPath();
-    hctx.moveTo(pts[0][0], pts[0][1] + 8);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2 + 8;
-      hctx.quadraticCurveTo(pts[i][0], pts[i][1] + 8, mx, my);
-    }
-    hctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 8);
-    hctx.stroke();
-    hctx.restore();
-  }
-
-  // Stylized multi-tier curved pines + leafy oak clusters strictly in mid-elevation valleys
+  // 4. Pine stands: clustered by a density field, thick in the lowlands, bare on the ridges
   let sd = isOpp ? 3141 : 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
   const trees = [];
-  for (let i = 0; i < 110; i++) {
-    const tx = 48 + rnd() * (W - 96), ty = 72 + rnd() * (H - 120);
-    const gx = Math.floor(tx / sc), gy = Math.floor(ty / sc);
-    const gz = elev[gy * gw + gx] || 0;
-    const minNear = Math.min(gz, elev[Math.max(0, gy - 4) * gw + gx] || 0, elev[Math.min(gh - 1, gy + 4) * gw + gx] || 0);
-    if (minNear < sea + 0.08 || gz > 0.67) continue;
-    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 58)) continue;
-    trees.push({ x: tx, y: ty, sc: 0.72 + rnd() * 0.42, oak: rnd() > 0.62 });
+  const tries = Math.round((W * H) / 240);
+  for (let i = 0; i < tries; i++) {
+    const tx = 20 + rnd() * (W - 40), ty = 40 + rnd() * (H - 60);
+    const fd = _fbm(tx * 0.0065 + 50, ty * 0.0065 + 20, nSeed + 400);
+    const dens = Math.max(0, Math.min(1, (fd - 0.47) / 0.1));
+    if (rnd() > dens * 0.9) continue;
+    const gx = Math.min(gw - 1, Math.floor(tx / sc)), gy = Math.min(gh - 1, Math.floor(ty / sc));
+    if (elev[gy * gw + gx] > 0.68) continue;
+    if (pts.some(([bx, by]) => Math.hypot(bx - tx, (by + 10 - ty) * 1.25) < 60)) continue;
+    trees.push({ x: tx, y: ty, s: 0.8 + rnd() * 0.55 });
   }
-  trees.sort((t1, t2) => t1.y - t2.y);
-
+  trees.sort((a, b) => a.y - b.y);
   trees.forEach(t => {
-    hctx.save();
-    const s = t.sc;
-    hctx.fillStyle = dark ? 'rgba(0,0,0,0.34)' : 'rgba(48,38,22,0.22)';
-    hctx.beginPath(); hctx.ellipse(t.x + 2, t.y + 2, 6.5 * s, 2.6 * s, 0, 0, Math.PI * 2); hctx.fill();
-    if (t.oak) {
-      const colL = isOpp ? (dark ? '#4b3b28' : '#9c8444') : (dark ? '#385832' : '#76a44c');
-      const colR = isOpp ? (dark ? '#382b1d' : '#7e6934') : (dark ? '#284224' : '#5b8238');
-      hctx.fillStyle = dark ? '#3c2e22' : '#6a4c32';
-      hctx.fillRect(t.x - 1.2 * s, t.y - 4 * s, 2.4 * s, 5 * s);
-      [[-3.2, -7.5, 4.6, colL], [3.2, -7.2, 4.4, colR], [0, -10.5, 5.2, colL]].forEach(([ox, oy, or, oc]) => {
-        hctx.fillStyle = oc;
-        hctx.strokeStyle = dark ? 'rgba(12,16,12,0.75)' : 'rgba(40,48,26,0.55)';
-        hctx.lineWidth = 0.7;
-        hctx.beginPath(); hctx.arc(t.x + ox * s, t.y + oy * s, or * s, 0, Math.PI * 2);
-        hctx.fill(); hctx.stroke();
-      });
-    } else {
-      hctx.fillStyle = dark ? '#36291e' : '#5e442c';
-      hctx.fillRect(t.x - 1.1 * s, t.y - 2.5 * s, 2.2 * s, 3.5 * s);
-      const cL = isOpp ? (dark ? '#46382b' : '#8b7142') : (dark ? '#324d30' : '#5e8844');
-      const cR = isOpp ? (dark ? '#33281e' : '#6d5730') : (dark ? '#243a22' : '#466a32');
-      [0, 1, 2].forEach(tier => {
-        const by = t.y - (2.2 + tier * 3.8) * s, tw = (6.6 - tier * 1.4) * s, th = 6.2 * s;
-        hctx.fillStyle = cR;
-        hctx.beginPath();
-        hctx.moveTo(t.x, by - th);
-        hctx.quadraticCurveTo(t.x + tw * 0.4, by - th * 0.3, t.x + tw, by);
-        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by);
-        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x, by - th);
-        hctx.fill();
-        hctx.fillStyle = cL;
-        hctx.beginPath();
-        hctx.moveTo(t.x, by - th);
-        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x - tw, by);
-        hctx.quadraticCurveTo(t.x - tw * 0.3, by + 1.2 * s, t.x, by + 0.5 * s);
-        hctx.closePath(); hctx.fill();
-        hctx.strokeStyle = dark ? 'rgba(10,14,10,0.65)' : 'rgba(38,46,24,0.45)';
-        hctx.lineWidth = 0.6;
-        hctx.beginPath();
-        hctx.moveTo(t.x, by - th); hctx.lineTo(t.x + tw, by);
-        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by); hctx.closePath();
-        hctx.stroke();
-      });
-    }
-    hctx.restore();
+    const s = t.s, h = 17 * s, w = 6.2 * s;
+    hctx.fillStyle = rgba('#7b6149', dark ? 0.34 : 0.26);
+    hctx.beginPath(); hctx.ellipse(t.x + 3 * s, t.y + 1.5 * s, 6 * s, 2.2 * s, 0, 0, Math.PI * 2); hctx.fill();
+    hctx.fillStyle = '#7b6149';
+    hctx.fillRect(t.x - 0.7 * s, t.y - 2 * s, 1.4 * s, 2.6 * s);
+    [0, 1, 2].forEach(tier => {
+      const by = t.y - (1.6 + tier * 4.6) * s, tw = w * (1 - tier * 0.22), th = h * (0.52 - tier * 0.04);
+      hctx.fillStyle = '#7b6149';
+      hctx.beginPath(); hctx.moveTo(t.x, by - th); hctx.lineTo(t.x + tw, by); hctx.lineTo(t.x, by + 1.2 * s); hctx.closePath(); hctx.fill();
+      hctx.fillStyle = dark ? '#987d5c' : '#a98c67';
+      hctx.beginPath(); hctx.moveTo(t.x, by - th); hctx.lineTo(t.x - tw, by); hctx.lineTo(t.x, by + 1.2 * s); hctx.closePath(); hctx.fill();
+    });
   });
 
-  const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.42)' : 'rgba(84,64,36,0.20)');
+  const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.38, W / 2, H / 2, Math.max(W, H) * 0.74);
+  vig.addColorStop(0, rgba('#7b6149', 0));
+  vig.addColorStop(1, rgba('#7b6149', dark ? 0.42 : 0.3));
   hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
 
-  _warTerrainCache = { key: cKey, canvas: hi };
+  _warTerrainCache = { key: cKey, canvas: hi2 };
   outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  outCtx.drawImage(hi, 0, 0, W, H);
-}
-
-function ensureWarMapStyles() {
-  if (document.getElementById('warMapPolishCss')) return;
-  const st = document.createElement('style');
-  st.id = 'warMapPolishCss';
-  st.textContent = `
-.war-name-chip{padding:1px 8px;border-radius:999px;background:rgba(10,12,14,.64);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.09);color:#f4f1ea;line-height:1.55;text-shadow:none}
-.war-sub-chip{margin-top:3px;padding:0 6px;border-radius:6px;background:rgba(10,12,14,.5);color:#e9e5db;text-shadow:none}
-.war-base-node{transition:filter .15s ease}
-.war-base-node:hover{filter:brightness(1.12)}
-.war-base-node:hover .war-name-chip{background:rgba(10,12,14,.85);border-color:rgba(255,255,255,.24)}
-.war-base-node .war-base-ring{position:absolute;inset:-5px;border-radius:50%;border:2px solid #fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,.16),0 0 18px rgba(251,191,36,.45);pointer-events:none}
-.war-hud-glass{padding:6px 16px;border-radius:999px;background:rgba(10,12,14,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);box-shadow:0 4px 18px rgba(0,0,0,.35)}
-.war-nav-btn{width:38px;height:38px;padding:0!important;border-radius:999px;display:flex;align-items:center;justify-content:center;background:rgba(10,12,14,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);color:#fff}
-.war-nav-btn:hover{background:rgba(10,12,14,.82)}
-.war-nav-btn svg{width:18px;height:18px}
-.war-nav-btn:focus-visible,.war-hud-glass button:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
-`;
-  document.head.appendChild(st);
+  outCtx.drawImage(hi2, 0, 0, W, H);
 }
 
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
-  ensureWarMapStyles();
   if (!all.length) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
@@ -793,9 +696,9 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
 
     nodes += `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
       `class="war-base-node absolute w-[132px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
-      `<div class="war-name-chip text-[11px] font-extrabold truncate max-w-full">${m.pos}. ${escapeHtml(name)}</div>` +
+      `<div class="text-[11px] font-extrabold war-land-label truncate max-w-full px-1">${m.pos}. ${escapeHtml(name)}</div>` +
       `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${isSel ? '<span class="war-base-ring"></span>' : ''}${ic}</div>` +
-      `<div class="war-sub-chip text-[10px] font-mono font-bold leading-tight">${sub}</div></div>`;
+      `<div class="text-[9.5px] font-mono font-bold war-land-label leading-tight">${sub}</div></div>`;
   });
 
   const ptsJson = escapeHtml(JSON.stringify(coords));
@@ -809,14 +712,14 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     ? (d.warBoard?.startTime ? `Prep • ${fmtIsoCd(d.warBoard.startTime)}` : 'Prep Day')
     : `${totalHits}/${all.length * lim} hits`;
 
-  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 text-[11px] whitespace-nowrap war-hud-glass">` +
-    `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${isOurSide ? 'font-black underline decoration-emerald-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${oIc}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
+  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 text-[11px] whitespace-nowrap">` +
+    `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${isOurSide ? 'font-black' : 'opacity-75 hover:opacity-100 font-bold'}">${oIc}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
     `<div class="text-center leading-tight war-land-label"><div class="text-[9.5px] font-black uppercase tracking-wider text-amber-300">VS</div><div class="text-[9px] font-mono text-white/90">${midSub}</div></div>` +
-    `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${!isOurSide ? 'font-black underline decoration-rose-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
+    `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${!isOurSide ? 'font-black' : 'opacity-75 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
 
   const sideBtn = isOurSide
-    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 war-nav-btn active:scale-95 transition-colors"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
-    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 war-nav-btn active:scale-95 transition-colors"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
+    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
+    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
 
   const zoomHud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-black/55 backdrop-blur-md text-white rounded-xl p-1 border border-white/10 shadow-md text-[11px]">' +
     '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +

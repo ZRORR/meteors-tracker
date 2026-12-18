@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage (from your repo root in Cloud Shell): bash ship.sh
 set -euo pipefail
-BR="warmap-polish-$(date +%Y%m%d%H%M)"
+BR="warmap-terrain-$(date +%Y%m%d%H%M)"
 MAIN="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@' || echo main)"
 
 JS="$(git ls-files | grep -E '(^|/)clanboard\.js$' | head -1)"
@@ -11,7 +11,7 @@ echo "Using $JS, base branch $MAIN"
 git checkout "$MAIN" && git pull --ff-only
 git checkout -b "$BR"
 
-python3 polish_warmap.py "$JS"
+python3 terrain_v3.py "$JS"
 node --check "$JS"
 
 # Bump cache-busting versions: clanboard.js?v=NN in html/js and -vNN cache names in service workers
@@ -32,7 +32,7 @@ read -rp "Looks right? Commit, merge into $MAIN, push and deploy? [y/N] " ok
 [ "$ok" = "y" ] || { echo "Stopped. Branch $BR has uncommitted changes."; exit 0; }
 
 git add -A
-git commit -m "War map: readable labels, calmer terrain, glass HUD, smooth path"
+git commit -m "War map: natural sand terrain, drop clan underline and arrow circle"
 git checkout "$MAIN"
 git merge --no-ff "$BR" -m "Merge $BR"
 git push origin "$MAIN"
