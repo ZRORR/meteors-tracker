@@ -1480,7 +1480,7 @@ window.refreshProgressIcons = async function () {
 
 window.addEventListener('resize', () => { if (typeof syncAppNavigation === 'function') syncAppNavigation(); });
 
-let _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
+var _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
 function syncDrawerClanboardMenu(isBoard) {
   if (isBoard) _cbMenuOpen = true;
   const sub = document.getElementById('drawerClanboardSub');
