@@ -226,17 +226,26 @@ button:focus:not(:focus-visible) { outline: none; }
   }
 }
 
-/* Interactive War Battlefield Surface (CoC Parchment Terrain) */
-.war-map-surface { background: #dfd0b2; }
-.dark .war-map-surface { background: #191613; }
+/* Interactive War Battlefield Surface (Cartographic Island) */
+.war-map-surface { background: #dfd1b2; }
+.dark .war-map-surface { background: #14181d; }
 .war-base-node { transition: transform 0.15s ease; }
-.war-base-node:hover { transform: translate(-50%, -50%) scale(1.07) !important; z-index: 15; }
+.war-base-node:hover { transform: translate(-50%, -50%) scale(1.08) !important; z-index: 15; }
 .war-land-label {
-  color: #ffffff;
+  color: #1f1810;
   text-shadow:
-    -1px -1px 0 rgba(24,18,12,0.92),
-     1px -1px 0 rgba(24,18,12,0.92),
-    -1px  1px 0 rgba(24,18,12,0.92),
-     1px  1px 0 rgba(24,18,12,0.92),
-     0 2px 5px rgba(0,0,0,0.75);
+    -1px -1px 0 rgba(246,238,220,0.92),
+     1px -1px 0 rgba(246,238,220,0.92),
+    -1px  1px 0 rgba(246,238,220,0.92),
+     1px  1px 0 rgba(246,238,220,0.92),
+     0 1px 4px rgba(246,238,220,0.85);
+}
+.dark .war-land-label {
+  color: #f4f4f5;
+  text-shadow:
+    -1px -1px 0 rgba(16,18,22,0.95),
+     1px -1px 0 rgba(16,18,22,0.95),
+    -1px  1px 0 rgba(16,18,22,0.95),
+     1px  1px 0 rgba(16,18,22,0.95),
+     0 2px 5px rgba(0,0,0,0.85);
 }
