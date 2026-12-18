@@ -228,8 +228,6 @@
                   <span class="font-semibold text-zinc-600 dark:text-zinc-400">Est. Finish <span class="text-[10px] font-normal">(at current pace)</span></span>
                   <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-white text-right">0.00 pts</span>
                 </div>
-                <div id="drawerAccountPane" class="hidden space-y-4"></div>
-                <div id="drawerNotifPane" class="hidden space-y-3"></div>
               </div>
             </div>
           </div>
@@ -537,6 +535,8 @@
                   </div>
                 </div>
                 </div>
+                <div id="drawerAccountPane" class="hidden space-y-4"></div>
+                <div id="drawerNotifPane" class="hidden space-y-3"></div>
               </div>
             </div>
           </div>
