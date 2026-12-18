@@ -1214,6 +1214,7 @@ document.addEventListener('keydown', (e) => {
   const openModals = document.querySelectorAll('.modal-root.flex:not(.is-closing)');
 
   if (e.key === 'Escape') {
+    if (typeof warMapFull !== 'undefined' && warMapFull && typeof toggleWarMapFullscreen === 'function') { toggleWarMapFullscreen(false); return; }
     const sd = document.getElementById('sideDrawer');
     if (sd && sd.classList.contains('is-open') && typeof closeSideDrawer === 'function') { closeSideDrawer(); return; }
     if (openModals.length > 0) {
