@@ -414,6 +414,7 @@ function setDrawerPage(page) {
   const isFull = page === 'account' || (page === 'notifs' && _notifReturnPage === 'account');
   const panel = document.getElementById('sideDrawerPanel');
   if (panel) {
+    panel.classList.toggle('is-wide-sub', isFull);
     ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isFull));
     ['w-[88vw]','max-w-[350px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isFull));
   }
@@ -429,6 +430,22 @@ function setDrawerPage(page) {
   const st = document.getElementById('drawerSubTitle');
   if (st) st.textContent = page === 'account' ? 'Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
 }
+function isDesktopSidebarMode() {
+  return window.innerWidth >= 1024 && document.documentElement.classList.contains('has-desktop-sidebar');
+}
+function initDesktopSidebar() {
+  if (!isDesktopSidebarMode()) return;
+  const d = document.getElementById('sideDrawer');
+  if (!d) return;
+  d.classList.remove('hidden');
+  d.classList.add('is-open');
+  document.documentElement.classList.remove('drawer-open');
+  document.body.classList.remove('drawer-open');
+  if (typeof injectDrawerBrand === 'function') injectDrawerBrand();
+  if (typeof renderDiscordSyncSlot === 'function') renderDiscordSyncSlot();
+  if (typeof renderDrawerSearchMode === 'function') renderDrawerSearchMode();
+  if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(false);
+}
 function openSideDrawer() {
   setDrawerPage('main');
   const d = document.getElementById('sideDrawer'); if (!d) return;
@@ -439,12 +456,19 @@ function openSideDrawer() {
   try { if (typeof syncDrawerStatusIcon === 'function') syncDrawerStatusIcon(true); } catch (e) {}
   if (typeof loadNotifHistory === 'function') loadNotifHistory().then(() => { if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators(); if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(false); });
   d.classList.remove('hidden');
-  document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
+  if (!isDesktopSidebarMode()) {
+    document.documentElement.classList.add('drawer-open'); document.body.classList.add('drawer-open');
+  }
   clearInterval(drawerCdTimer); drawerCdTimer = setInterval(syncNotifCountdowns, 30000);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('is-open')));
   window._unreadCollapseTimer = setTimeout(() => { document.querySelectorAll('.unread-pill:not(.hidden)').forEach(el => el.classList.add('is-collapsed')); }, 950);
 }
 function closeSideDrawer() {
+  if (isDesktopSidebarMode()) {
+    setDrawerPage('main');
+    if (typeof exitDrawerSearchMode === 'function' && _drawerSearchActive) exitDrawerSearchMode();
+    return;
+  }
   const d = document.getElementById('sideDrawer'); if (!d || d.classList.contains('hidden')) return;
   clearTimeout(window._unreadCollapseTimer);
   d.classList.remove('is-open'); document.documentElement.classList.remove('drawer-open'); document.body.classList.remove('drawer-open');
@@ -1450,3 +1474,5 @@ window.refreshProgressIcons = async function () {
   if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(true);
   if (typeof showToast === 'function') showToast('Icons & data up to date!');
 };
+
+window.addEventListener('resize', () => { if (typeof syncAppNavigation === 'function') syncAppNavigation(); });

@@ -195,3 +195,28 @@ html.theme-transitioning *::after { transition: none !important; }
   mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 45%, transparent 100%);
 }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+@media (min-width: 1024px) {
+  html.has-desktop-sidebar body { padding-left: 276px; }
+  html.has-desktop-sidebar #sideDrawer {
+    display: block !important; right: auto; width: 276px; z-index: 45; pointer-events: auto;
+  }
+  html.has-desktop-sidebar #sideDrawer .drawer-backdrop { display: none !important; }
+  html.has-desktop-sidebar #sideDrawerPanel {
+    left: 0 !important; right: auto !important;
+    width: 276px !important; max-width: 276px !important;
+    transform: translateX(0) !important;
+    border-right: 1px solid #e4e4e7; box-shadow: none !important;
+  }
+  html.dark.has-desktop-sidebar #sideDrawerPanel { border-right-color: #27272a; }
+  html.has-desktop-sidebar #sideDrawerPanel.is-wide-sub {
+    width: 400px !important; max-width: 400px !important;
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.14) !important;
+  }
+  html.dark.has-desktop-sidebar #sideDrawerPanel.is-wide-sub {
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.52) !important;
+  }
+  html.has-desktop-sidebar #sideDrawerPanel button[aria-label="Close menu"] {
+    display: none !important;
+  }
+}
