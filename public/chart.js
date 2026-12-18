@@ -192,15 +192,17 @@ const towerAndFlagPlugin = {
     for (let i = 1; i < nPts; i++) {
       const x = metas[0]?.[i]?.x;
       if (typeof x !== 'number' || isNaN(x)) continue;
-      if (rxLim !== null && x > rxLim + 1) continue;
+      if (x < ca.left - 1 || x > ca.right + 1) continue;
+                    if (rxLim !== null && x > rxLim + 1) continue;
       let topY = ca.bottom;
       ds.forEach((d, di) => {
         if (d.isPotential) return;
         const p = metas[di]?.[i];
-        if (p && !isNaN(p.y) && d.data[i] !== null) topY = Math.min(topY, p.y);
+        if (p && !isNaN(p.y) && d.data[i] != null && d.data[i]?.y !== null) topY = Math.min(topY, p.y);
       });
       if (topY < ca.bottom - 1) {
-        ctx.beginPath(); ctx.moveTo(x, ca.bottom); ctx.lineTo(x, topY); ctx.stroke();
+        const endY = Math.max(ca.top, topY - 24);
+                        ctx.beginPath(); ctx.moveTo(x, ca.bottom); ctx.lineTo(x, endY); ctx.stroke();
       }
     }
     ctx.strokeStyle = dark ? 'rgba(63, 63, 70, 0.85)' : 'rgba(212, 212, 216, 0.95)';
@@ -209,10 +211,12 @@ const towerAndFlagPlugin = {
   },
   beforeDatasetDraw(chart, args) {
     const rxLim = this._revealX(chart), ca = chart.chartArea;
-    if (rxLim === null || !ca || args.meta?.dataset?.isPotential) return;
-    chart.ctx.save();
-    chart.ctx.beginPath();
-    chart.ctx.rect(ca.left - 8, ca.top - 10, (rxLim - ca.left) + 10, ca.height + 20);
+            const xMax = chart.options?.scales?.x?.max, maxIdx = (chart.data.labels?.length || 1) - 1;
+            const lim = rxLim !== null ? rxLim : (typeof xMax === 'number' && xMax < maxIdx - 0.001 ? ca?.right : null);
+            if (lim === null || !ca || args.meta?.dataset?.isPotential) return;
+            chart.ctx.save();
+            chart.ctx.beginPath();
+            chart.ctx.rect(ca.left - 8, ca.top - 10, (lim - ca.left) + 10, ca.height + 20);
     chart.ctx.clip();
     chart.$wasClipped = true;
   },
@@ -234,7 +238,7 @@ const towerAndFlagPlugin = {
         const px = potPt.x - 10;
         const fp = typeof cfg.flagProg === 'number' ? cfg.flagProg : 1;
                     const prog = (rxLim === null ? 1 : Math.max(0, Math.min(1, (rxLim - (px - 18)) / 24))) * fp;
-        if (prog > 0.02) {
+        if (prog > 0.02 && px >= ca.left && px <= ca.right + 2) {
           const red = dark ? '#F87171' : '#DC2626';
           const topY = ca.bottom - (ca.bottom - Math.max(ca.top + 12, potPt.y)) * prog;
           ctx.save();
@@ -361,10 +365,10 @@ function _ensureRaidHistoryForChart(monthName) {
 }
 
 function _niceLineScale(v) {
-  const raw = Math.max(10, Number(v || 0) * 1.15);
-  const steps = [5, 10, 20, 25, 40, 50, 100];
-  const step = steps.find(s => raw / s <= 5) || Math.ceil(raw / 5 / 50) * 50;
-  return { max: Math.ceil(raw / step) * step, step };
+    const raw = Math.max(10, Number(v || 0) * 1.12);
+    const steps = [5, 10, 20, 25, 50, 75, 100];
+    const step = steps.find(s => raw / s <= 6) || Math.ceil(raw / 6 / 50) * 50;
+    return { max: Math.ceil(raw / step) * step, step };
 }
 
 function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) {
@@ -467,19 +471,19 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
 
   const datasets = [
     {
-      label: mainName, isMain: true, data: mainSeries, borderColor: blue, backgroundColor: blue, pointBackgroundColor: blue,
+      label: mainName, isMain: true, data: mainSeries.map((y, i) => ({ x: i, y })), borderColor: blue, backgroundColor: blue, pointBackgroundColor: blue,
       borderWidth: 2.3, tension: 0.25, clip: false, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 2), pointHoverRadius: 5.5,
       segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 1
     },
     {
-      label: 'Clan Avg', isAvg: true, data: avgSeries, borderColor: slate, backgroundColor: slate, pointBackgroundColor: slate,
+      label: 'Clan Avg', isAvg: true, data: avgSeries.map((y, i) => ({ x: i, y })), borderColor: slate, backgroundColor: slate, pointBackgroundColor: slate,
       borderWidth: 1.8, tension: 0.25, borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 4, order: 3
     }
   ];
 
   if (showLeader) {
     datasets.push({
-      label: `#1 ${leaderItem.pl.name}`, isLeader: true, data: leaderSeries, borderColor: amber, backgroundColor: amber, pointBackgroundColor: amber,
+      label: `#1 ${leaderItem.pl.name}`, isLeader: true, data: leaderSeries.map((y, i) => ({ x: i, y })), borderColor: amber, backgroundColor: amber, pointBackgroundColor: amber,
       borderWidth: 2, tension: 0.25, clip: false, pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3 : 1.5), pointHoverRadius: 5,
       segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 2
     });
@@ -493,7 +497,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
     const red = dark ? '#F87171' : '#DC2626';
     datasets.push({
       label: `Potential (#${potInfo.rank})`, isPotential: true, showLine: false, clip: false,
-      data: pts.map((p, i) => i === pts.length - 1 ? potInfo.points[3] : null),
+      data: pts.map((p, i) => ({ x: i, y: i === pts.length - 1 ? potInfo.points[3] : null })),
       borderColor: red, backgroundColor: red, pointBackgroundColor: red,
       pointRadius: 0, pointHoverRadius: 5.5, pointHitRadius: 14, order: 0
     });
@@ -503,7 +507,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
   const maxY = Math.max(...mainSeries, ...avgSeries, ...leaderSeries, potShown ? potInfo.points[3] : 0);
   const scale = _niceLineScale(maxY);
   return {
-    labels: pts.map(p => p.label), datasets, ranked, matchMap, yMax: scale.max, yStep: scale.step,
+    labels: pts.map(p => p.label), xMax: Math.max(1, pts.length - 1), datasets, ranked, matchMap, yMax: scale.max, yStep: scale.step,
     timeMeta: { isEst, potShown, mainLabel: mainLbl, leaderLabel: showLeader ? `#1 ${leaderItem.pl.name}` : '', avgLabel: 'Average', todayIdx, lblIdx: pts.length > todayIdx + 1 ? todayIdx + 1 : todayIdx }
   };
 }
@@ -543,7 +547,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   const oldByKey = new Map();
   let oldYMax = built.yMax;
   if (wasExisting) {
-    activityChartInstance.data.datasets.forEach(ds => oldByKey.set(ds.isMain ? 'M' : (ds.isLeader ? 'L' : (ds.isAvg ? 'A' : 'P')), [...ds.data]));
+    activityChartInstance.data.datasets.forEach(ds => oldByKey.set(ds.isMain ? 'M' : (ds.isLeader ? 'L' : (ds.isAvg ? 'A' : 'P')), ds.data.map(pt => pt && typeof pt === 'object' ? { ...pt } : pt)));
     oldYMax = activityChartInstance.scales?.y?.max || built.yMax;
   } else {
     activityChartInstance = new Chart(canvas.getContext('2d'), {
@@ -552,15 +556,10 @@ function renderActivityChart(players, searchQuery, opts = {}) {
         responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { border: { display: false }, grid: { display: false },
-            ticks: { color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
+          x: { type: 'linear', min: 0, max: built.xMax, border: { display: false }, grid: { display: false },
+                ticks: { stepSize: 1, autoSkip: false, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, maxRotation: 0, callback(v) { return Number.isInteger(v) ? (this.chart?.data?.labels?.[v] ?? '') : ''; } } },
           y: { beginAtZero: true, min: 0, max: built.yMax, border: { display: false },
             afterFit(axis) { axis.width = Math.max(axis.width, 34); },
-            afterBuildTicks(axis) {
-              const top = Math.round(axis.max), gap = Math.max(1, top * 0.14);
-              axis.ticks = axis.ticks.filter(t => t.value === 0 || (top - t.value) >= gap);
-              if (!axis.ticks.some(t => t.value === top)) axis.ticks.push({ value: top });
-            },
             grid: { color: dark ? 'rgba(63, 63, 70, 0.35)' : 'rgba(228, 228, 231, 0.65)' },
             ticks: { stepSize: built.yStep, precision: 0, color: dark ? '#A1A1AA' : '#71717A', font: { size: 10 }, callback: v => Math.round(v) } }
         },
@@ -572,7 +571,8 @@ function renderActivityChart(players, searchQuery, opts = {}) {
             borderColor: dark ? 'rgba(63, 63, 70, 0.9)' : 'transparent', borderWidth: dark ? 1 : 0,
             padding: 10, caretPadding: 8, displayColors: true, usePointStyle: true, boxWidth: 8, boxHeight: 8,
             callbacks: {
-              label(it) {
+                            title(items) { const x = items?.[0]?.parsed?.x; return Number.isInteger(x) ? (items[0].chart?.data?.labels?.[x] ?? '') : ''; },
+                            label(it) {
                 if (it.parsed.y === null) return null;
                 if (it.dataset.isPotential && it.dataIndex <= (activityChartInstance?.$timeMeta?.todayIdx ?? 0)) return null;
                 return `${it.dataset.label}: ${it.parsed.y.toFixed(2)} pts`;
@@ -591,50 +591,54 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   const modeSwap = wasExisting && (wasEst !== isEst) && ch.data.labels?.length && (isEst ? built.labels.length > ch.data.labels.length : ch.data.labels.length > built.labels.length);
     const flagSwap = wasExisting && !modeSwap && isEst && (wasPotShown !== potShownNow);
 
-  if (modeSwap && shouldAnim) {
-    if (isEst) {
-      ch.data.labels = built.labels;
-      ch.data.datasets = built.datasets;
-      ch.$timeMeta = { ...built.timeMeta, revealProg: 0, flagProg: 1 };
-      ch.options.scales.y.ticks.stepSize = built.yStep;
-      const ease = x => 1 - Math.pow(1 - x, 3);
-      let t0 = 0; const dur = 460;
-      const step = (now) => {
-        if (activityChartInstance !== ch) return;
-        if (!t0) t0 = now;
-        const p = Math.min(1, (now - t0) / dur), e = ease(p);
-        ch.$timeMeta.revealProg = e;
-        ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
-        ch.update('none');
-        if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
-        else { _chartAnimRaf = 0; ch.$timeMeta.revealProg = 1; ch.options.scales.y.max = built.yMax; ch.update('none'); }
-      };
-      _chartAnimRaf = requestAnimationFrame(step);
-      return;
-    } else {
-      const ease = x => 1 - Math.pow(1 - x, 3);
-      let t0 = 0; const dur = 420;
-      const step = (now) => {
-        if (activityChartInstance !== ch) return;
-        if (!t0) t0 = now;
-        const p = Math.min(1, (now - t0) / dur), e = ease(p);
-        ch.$timeMeta.revealProg = 1 - e;
-        ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
-        ch.update('none');
-        if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
-        else {
-          _chartAnimRaf = 0;
-          ch.data.labels = built.labels; ch.data.datasets = built.datasets;
-          ch.$timeMeta = { ...built.timeMeta, revealProg: 1, flagProg: 1 };
-          ch.options.scales.y.ticks.stepSize = built.yStep; ch.options.scales.y.max = built.yMax;
-          ch.update('none');
+    const oldXMax = wasExisting ? (ch.options.scales?.x?.max ?? built.xMax) : built.xMax;
+    if (modeSwap && shouldAnim) {
+        if (isEst) {
+            ch.data.labels = built.labels;
+            ch.data.datasets = built.datasets;
+            ch.$timeMeta = { ...built.timeMeta, revealProg: 1, flagProg: 0 };
+            ch.options.scales.x.max = oldXMax;
+            ch.options.scales.y.ticks.stepSize = built.yStep;
+            const ease = x => 1 - Math.pow(1 - x, 3);
+            let t0 = 0; const dur = 460;
+            const step = (now) => {
+                if (activityChartInstance !== ch) return;
+                if (!t0) t0 = now;
+                const p = Math.min(1, (now - t0) / dur), e = ease(p);
+                ch.options.scales.x.max = oldXMax + (built.xMax - oldXMax) * e;
+                ch.$timeMeta.flagProg = Math.max(0, Math.min(1, (p - 0.55) / 0.45));
+                ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
+                ch.update('none');
+                if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+                else { _chartAnimRaf = 0; ch.options.scales.x.max = built.xMax; ch.$timeMeta.flagProg = 1; ch.options.scales.y.max = built.yMax; ch.update('none'); }
+            };
+            _chartAnimRaf = requestAnimationFrame(step);
+            return;
+        } else {
+            const ease = x => 1 - Math.pow(1 - x, 3);
+            let t0 = 0; const dur = 420;
+            const step = (now) => {
+                if (activityChartInstance !== ch) return;
+                if (!t0) t0 = now;
+                const p = Math.min(1, (now - t0) / dur), e = ease(p);
+                ch.options.scales.x.max = oldXMax + (built.xMax - oldXMax) * e;
+                ch.$timeMeta.flagProg = Math.max(0, 1 - p * 2.2);
+                ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
+                ch.update('none');
+                if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+                else {
+                    _chartAnimRaf = 0;
+                    ch.data.labels = built.labels; ch.data.datasets = built.datasets;
+                    ch.$timeMeta = { ...built.timeMeta, revealProg: 1, flagProg: 1 };
+                    ch.options.scales.x.max = built.xMax;
+                    ch.options.scales.y.ticks.stepSize = built.yStep; ch.options.scales.y.max = built.yMax;
+                    ch.update('none');
+                }
+            };
+            _chartAnimRaf = requestAnimationFrame(step);
+            return;
         }
-      };
-      _chartAnimRaf = requestAnimationFrame(step);
-      return;
     }
-  }
-
     if (flagSwap && shouldAnim) {
         if (potShownNow) {
             ch.data.labels = built.labels;
@@ -671,26 +675,27 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     ch.data.labels = built.labels;
     ch.data.datasets = built.datasets;
     ch.$timeMeta = { ...built.timeMeta, revealProg: 1, flagProg: 1 };
-  ch.options.scales.y.ticks.stepSize = built.yStep;
-  if (!shouldAnim) { ch.options.scales.y.max = built.yMax; ch.update('none'); return; }
+  ch.options.scales.x.max = built.xMax;
+    ch.options.scales.y.ticks.stepSize = built.yStep;
+    if (!shouldAnim) { ch.options.scales.y.max = built.yMax; ch.update('none'); return; }
 
   const targets = built.datasets.map(ds => [...ds.data]);
   const starts = built.datasets.map((ds, di) => {
     const key = ds.isMain ? 'M' : (ds.isLeader ? 'L' : (ds.isAvg ? 'A' : 'P'));
     const prev = wasExisting && oldByKey.get(key);
-    return targets[di].map((v, k) => v === null ? null : (prev && typeof prev[k] === 'number' ? prev[k] : 0));
-  });
-  if (!wasExisting) { ch.data.datasets.forEach((ds, di) => ds.data = starts[di].map(v => v)); ch.update('none'); }
-
-  const ease = x => 1 - Math.pow(1 - x, 3);
-  let t0 = 0; const dur = 480;
-  const step = (now) => {
-    if (activityChartInstance !== ch) return;
-    if (!t0) t0 = now;
-    const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = ease(p);
-    ch.data.datasets.forEach((ds, di) => {
-      ds.data = targets[di].map((tv, k) => tv === null ? null : starts[di][k] + (tv - starts[di][k]) * e);
+    return targets[di].map((pt, k) => pt?.y === null ? { x: pt.x, y: null } : { x: pt.x, y: (prev && typeof prev[k]?.y === 'number' ? prev[k].y : 0) });
     });
+    if (!wasExisting) { ch.data.datasets.forEach((ds, di) => ds.data = starts[di].map(pt => ({ ...pt }))); ch.update('none'); }
+
+    const ease = x => 1 - Math.pow(1 - x, 3);
+    let t0 = 0; const dur = 480;
+    const step = (now) => {
+        if (activityChartInstance !== ch) return;
+        if (!t0) t0 = now;
+        const elapsed = now - t0, p = Math.min(1, elapsed / dur), e = ease(p);
+        ch.data.datasets.forEach((ds, di) => {
+            ds.data = targets[di].map((pt, k) => pt?.y === null ? { x: pt.x, y: null } : { x: pt.x, y: starts[di][k].y + (pt.y - starts[di][k].y) * e });
+        });
     ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
     ch.update('none');
     if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
