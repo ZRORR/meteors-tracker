@@ -226,7 +226,7 @@
               <div class="accordion-inner">
                 <div class="mt-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs">
                   <span class="font-semibold text-zinc-600 dark:text-zinc-400">Est. Finish <span class="text-[10px] font-normal">(at current pace)</span></span>
-                  <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-sky-400 text-right">0.00 pts</span>
+                  <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-white text-right">0.00 pts</span>
                 </div>
               </div>
             </div>
@@ -355,7 +355,7 @@
           <div class="px-6 py-4 space-y-3 text-xs text-zinc-600 dark:text-zinc-300 overflow-y-auto overscroll-contain flex-1">
             <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1"><div class="font-bold text-ink dark:text-zinc-100">No Tracking Cookies</div><p class="leading-relaxed">This tracker has no login, ads, or analytics cookies and does not collect personal information.</p></div>
             <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1"><div class="font-bold text-ink dark:text-zinc-100">Local Device Storage</div><p class="leading-relaxed">Only your theme, pinned account, layout, and filter preferences are saved locally in your browser (<code class="font-mono text-[11px]">localStorage</code>).</p></div>
-            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1.5"><div class="font-bold text-ink dark:text-zinc-100">Supercell Fan Content Policy</div><p class="leading-relaxed">This content is not affiliated with, endorsed, sponsored, or specifically approved by Supercell and Supercell is not responsible for it. For more information see <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 dark:text-sky-400 underline">Supercell's Fan Content Policy</a>.</p></div>
+            <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-1.5"><div class="font-bold text-ink dark:text-zinc-100">Supercell Fan Content Policy</div><p class="leading-relaxed">This content is not affiliated with, endorsed, sponsored, or specifically approved by Supercell and Supercell is not responsible for it. For more information see <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 dark:text-white underline">Supercell's Fan Content Policy</a>.</p></div>
           </div>
           <div class="px-6 py-3.5 border-t border-line dark:border-zinc-800 flex items-center justify-between text-[11px] text-muted dark:text-zinc-400 shrink-0 bg-white dark:bg-zinc-900">
             <span>By Fcciphee • Nov 30, 2026</span>
@@ -484,7 +484,7 @@
               <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 pt-3 pb-4 text-xs">
                 <div id="drawerSettingsPane" class="space-y-5">
                 <div class="space-y-2">
-                  <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</span><button type="button" onclick="openRecentNotifsPane('settings')" class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-sky-400 hover:underline active:scale-95"><span id="settingsRecentDot" class="hidden w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Recent ›</span></button></div>
+                  <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</span><button type="button" onclick="openRecentNotifsPane('settings')" class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-white hover:underline active:scale-95"><span id="settingsRecentDot" class="hidden w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Recent ›</span></button></div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60">
                     <label class="p-3.5 flex items-center justify-between gap-3 cursor-pointer">
                       <div><div class="font-bold text-ink dark:text-zinc-100">Push Alerts</div><div class="text-[11px] text-muted dark:text-zinc-400">Pin an account for rank alerts</div></div>
