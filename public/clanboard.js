@@ -634,6 +634,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
   }
   const matchSet = new Set(list.map(x => x.pos));
   const W = 820, topPad = 104;
+  const isOurSide = warSide !== 'opp';
   const pat = isOurSide
     ? [[0.24, 0], [0.50, 22], [0.76, 42], [0.56, 138], [0.26, 166]]
     : [[0.76, 8], [0.48, 30], [0.22, 16], [0.44, 142], [0.74, 168]];
@@ -645,8 +646,6 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
   });
   const H = Math.max(540, (coords[coords.length - 1]?.[1] || 300) + 105);
   warMapState.w = W; warMapState.h = H;
-
-  const isOurSide = warSide !== 'opp';
   const ourStars = (d.war?.clan?.stars ?? 0), oppStars = (d.war?.opp?.stars ?? 0);
   const totalHits = all.reduce((s, m) => s + (m.attacks || []).length, 0);
   const ourLogo = d.badge || d.badgeUrls?.small || '';
