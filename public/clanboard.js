@@ -77,6 +77,7 @@ function getSheetMapForBoard() {
   return { month: m, rows, map };
 }
 function canCopyClanboard() {
+  if (typeof isSelectedClanMeteors === 'function' && !isSelectedClanMeteors()) return false;
   if (typeof isCocAccountLocked !== 'function' || !isCocAccountLocked()) return false;
   const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
   if (!v?.tag) return false;
@@ -504,7 +505,12 @@ function renderClanboard(opts = {}) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
   if (typeof revealSiteFooter === 'function') revealSiteFooter();
-  const d = window.clanInfoCache || {}, { month, rows, map } = getSheetMapForBoard(), canCopy = canCopyClanboard();
+  const isMeteors = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : true;
+  const actTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
+  const d = (!isMeteors && window.viewedClanCache?.[actTag]) ? window.viewedClanCache[actTag] : (window.clanInfoCache || {});
+  if (!isMeteors && clanboardTab === 'cg') clanboardTab = 'war';
+  const { month, rows: rawRows, map } = isMeteors ? getSheetMapForBoard() : { month: d.name || actTag, rows: [], map: new Map() };
+  const rows = rawRows, canCopy = canCopyClanboard();
   const view = clanboardTab === 'war' ? renderWarBoard(d, canCopy) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map, canCopy) : renderCgBoard(month, rows, canCopy));
   const mTabCls = id => `flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400'}`;
 
@@ -514,7 +520,7 @@ function renderClanboard(opts = {}) {
       <div class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
         <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5">
           <div class="flex items-center justify-between gap-2"><h2 id="cbBoardTitle" class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">War Board</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div>
-          <div id="cbMobileTabs" class="lg:hidden inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${mTabCls('war')}">War</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${mTabCls('raid')}">Raid</button><button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${mTabCls('cg')}">CG</button></div>
+          <div id="cbMobileTabs" class="lg:hidden inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${mTabCls('war')}">War</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${mTabCls('raid')}">Raid</button>${isMeteors ? `<button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${mTabCls('cg')}">CG</button>` : ''}</div>
           <div class="relative"><svg class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">✕</button></div>
           <div id="cbSubBar"></div>
         </div>

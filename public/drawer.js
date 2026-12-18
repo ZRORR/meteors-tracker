@@ -376,15 +376,17 @@ function syncDrawerControls() {
     el.classList.toggle('text-ink', !on); el.classList.toggle('dark:text-zinc-400', !on);
   };
   const isAuthed = typeof isCocAccountLocked === 'function' && isCocAccountLocked();
+  const isMeteors = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : !(typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL');
   ['drawerSyncCard','drawerSearchWrap','drawerMenuSection'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
-  ['drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed));
+  document.getElementById('drawerClansSection')?.classList.toggle('hidden', !isAuthed);
+  ['drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed || !isMeteors));
   document.querySelector('#drawerSyncCard button')?.classList.toggle('hidden', !isAuthed);
-  if (nt) nt.classList.toggle('hidden', !isAuthed);
-  const isExtClan = typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL';
+  if (nt) nt.classList.toggle('hidden', !isAuthed || !isMeteors);
   const cbWrap = document.getElementById('drawerClanboardWrap');
-  if (cbWrap) cbWrap.classList.toggle('hidden', !isAuthed || isExtClan);
-  if (typeof syncDrawerClanboardMenu === 'function') syncDrawerClanboardMenu(isBoard);
+  if (cbWrap) cbWrap.classList.toggle('hidden', !isAuthed);
+  if (typeof syncDrawerClanboardMenu === 'function') syncDrawerClanboardMenu(isBoard, isMeteors);
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
+  if (typeof renderDrawerClans === 'function') renderDrawerClans();
   const _ht = nh?.querySelector('span > span');
   if (_ht) { const _vc = typeof window.viewedClanTag === 'string' && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanName; _ht.textContent = _vc ? `Home / ${window.viewedClanName}` : 'Home'; _ht.classList.add('truncate'); nh.querySelector('span')?.classList.add('min-w-0'); }
   document.getElementById('drawerNavHomeDot')?.classList.toggle('hidden', !isHome);
@@ -394,43 +396,68 @@ function syncDrawerControls() {
   if (g) { g.checked = typeof getBoardMode === 'function' && getBoardMode() === 'grid'; g.disabled = !splitOn; }
   if (gr) gr.classList.toggle('opacity-45', !splitOn);
   if (ls) ls.className = isOv ? 'hidden' : 'hidden lg:block space-y-2';
-  const hideT = !isAuthed || isOv;
+  const hideT = !isAuthed || !isMeteors || isOv;
   if (sb) { sb.classList.toggle('hidden', hideT); sb.hidden = hideT; } if (rb) { rb.classList.toggle('hidden', hideT); rb.hidden = hideT; }
   syncNotifControls();
 }
 
-let _notifReturnPage = 'account', _notifViewTag = '', isManageAccounts = false, pendingRemoveTag = '';
-function onDrawerSubBack() {
-  if (!document.getElementById('drawerNotifPane')?.classList.contains('hidden')) setDrawerPage(_notifReturnPage === 'settings' ? 'settings' : 'account');
-  else setDrawerPage('main');
+let _notifReturnPage = 'account', _notifViewTag = '', isManageAccounts = false, pendingRemoveTag = '', _upCloseTimer = null;
+function openUpDrawer(page) {
+  const ud = document.getElementById('upDrawer');
+  if (!ud) return;
+  clearTimeout(_upCloseTimer);
+  if (!isDesktopSidebarMode()) closeSideDrawer();
+  if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
+  if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
+  document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
+  document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
+  const ttl = document.getElementById('upDrawerTitle');
+  if (ttl) ttl.textContent = page === 'notifs' ? 'Recent Alerts' : 'Accounts';
+  document.getElementById('upDrawerBackBtn')?.classList.toggle('hidden', page !== 'notifs');
+  ud.classList.remove('hidden');
+  document.documentElement.classList.add('modal-open');
+  requestAnimationFrame(() => requestAnimationFrame(() => ud.classList.add('is-open')));
 }
+function closeUpDrawer() {
+  const ud = document.getElementById('upDrawer');
+  if (!ud || ud.classList.contains('hidden')) return;
+  isManageAccounts = false; pendingRemoveTag = '';
+  ud.classList.remove('is-open');
+  document.documentElement.classList.remove('modal-open');
+  clearTimeout(_upCloseTimer);
+  _upCloseTimer = setTimeout(() => {
+    ud.classList.add('hidden');
+    document.getElementById('drawerAccountPane')?.classList.add('hidden');
+    document.getElementById('drawerNotifPane')?.classList.add('hidden');
+  }, 260);
+}
+function onUpDrawerBack() {
+  if (_notifReturnPage === 'settings') {
+    closeUpDrawer();
+    if (!isDesktopSidebarMode()) openSideDrawer();
+    setDrawerPage('settings');
+  } else {
+    openUpDrawer('account');
+  }
+}
+function onDrawerSubBack() { setDrawerPage('main'); }
 function openRecentNotifsPane(fromPage = 'account', tag = '') {
   _notifReturnPage = fromPage === 'settings' ? 'settings' : 'account';
   _notifViewTag = tag ? String(tag).toUpperCase() : (typeof getActiveWatchTag === 'function' ? getActiveWatchTag() : '');
-  setDrawerPage('notifs');
+  openUpDrawer('notifs');
 }
 function setDrawerPage(page) {
+  if (page === 'account' || page === 'notifs') { openUpDrawer(page); return; }
   if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
   if (page === 'main') { isManageAccounts = false; pendingRemoveTag = ''; }
-  const isSub = page === 'settings' || page === 'account' || page === 'notifs';
-  const isFull = page === 'account' || (page === 'notifs' && _notifReturnPage === 'account');
-  const panel = document.getElementById('sideDrawerPanel');
-  if (panel) {
-    panel.classList.toggle('is-wide-sub', isFull);
-    ['w-full','max-w-full','sm:max-w-[460px]','lg:max-w-[500px]'].forEach(c => panel.classList.toggle(c, isFull));
-    ['w-[88vw]','max-w-[350px]','sm:max-w-[390px]','lg:max-w-[440px]'].forEach(c => panel.classList.toggle(c, !isFull));
-  }
+  const isSub = page === 'settings';
   const tr = document.getElementById('drawerTrack');
-  if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
-  if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
   if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSub);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSub);
   document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
-  document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
-  document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
   const st = document.getElementById('drawerSubTitle');
-  if (st) st.textContent = page === 'account' ? 'Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
+  if (st) st.textContent = 'Settings';
 }
 function isDesktopSidebarMode() {
   return window.innerWidth >= 1024 && document.documentElement.classList.contains('has-desktop-sidebar');
@@ -1481,7 +1508,7 @@ window.refreshProgressIcons = async function () {
 window.addEventListener('resize', () => { if (typeof syncAppNavigation === 'function') syncAppNavigation(); });
 
 var _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
-function syncDrawerClanboardMenu(isBoard) {
+function syncDrawerClanboardMenu(isBoard, isMeteors = true) {
   if (isBoard) _cbMenuOpen = true;
   const sub = document.getElementById('drawerClanboardSub');
   const chev = document.getElementById('drawerClanboardChevron');
@@ -1491,8 +1518,10 @@ function syncDrawerClanboardMenu(isBoard) {
   if (btn) btn.setAttribute('aria-expanded', _cbMenuOpen ? 'true' : 'false');
   const curCb = typeof clanboardTab !== 'undefined' ? clanboardTab : 'war';
   document.querySelectorAll('#drawerClanboardSub [data-cb-nav]').forEach(el => {
+    if (el.dataset.cbNav === 'cg') el.classList.toggle('hidden', !isMeteors);
     const on = isBoard && el.dataset.cbNav === curCb;
-    el.className = 'w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-left text-[11.5px] font-semibold transition-colors ' +
+    el.className = (el.dataset.cbNav === 'cg' && !isMeteors ? 'hidden ' : '') +
+      'w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-left text-[11.5px] font-semibold transition-colors ' +
       (on ? 'bg-blue-50/90 dark:bg-zinc-800 text-blue-600 dark:text-white' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200');
     el.querySelector('.cb-sub-dot')?.classList.toggle('hidden', !on);
   });
@@ -1500,4 +1529,78 @@ function syncDrawerClanboardMenu(isBoard) {
 function toggleDrawerClanboardMenu() {
   _cbMenuOpen = !_cbMenuOpen;
   syncDrawerClanboardMenu(typeof currentMainView !== 'undefined' && currentMainView === 'clanboard');
+}
+
+const SAVED_CLANS_KEY = 'meteors_saved_clans_v1';
+function getSavedClansList() {
+  try { const a = JSON.parse(localStorage.getItem(SAVED_CLANS_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+  catch (e) { return []; }
+}
+function toggleSaveClan(d) {
+  if (!d?.tag) return;
+  const tag = String(d.tag).toUpperCase();
+  const list = getSavedClansList();
+  const exists = list.some(c => c.tag === tag);
+  const next = exists ? list.filter(c => c.tag !== tag) : [...list, { tag, name: d.name || tag, badge: d.badge || '' }];
+  try { localStorage.setItem(SAVED_CLANS_KEY, JSON.stringify(next)); } catch (e) {}
+  renderDrawerClans();
+  if (typeof showToast === 'function') showToast(exists ? `Removed ${d.name || tag}` : `Saved ${d.name || tag} to Clans`);
+}
+function getDrawerClansList() {
+  const map = new Map();
+  const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+  const ml = window.clanInfoCache?.memberList || [];
+  accts.forEach(a => {
+    const t = String(a.tag || '').toUpperCase();
+    const pd = window.cocPlayerDetailsCache?.[t]?.data;
+    if (!pd && typeof fetchCocPlayerDetails === 'function') {
+      fetchCocPlayerDetails(t).then(res => {
+        if (res) { renderDrawerClans(); if (typeof syncDrawerControls === 'function') syncDrawerControls(); }
+      });
+    }
+    const inM = ml.some(m => String(m?.tag || '').toUpperCase() === t);
+    const cTag = (pd?.clan?.tag || (inM ? '#88Q2PUGL' : '')).toUpperCase();
+    if (cTag) {
+      const prev = map.get(cTag) || {
+        tag: cTag,
+        name: pd?.clan?.name || (cTag === '#88Q2PUGL' ? (window.clanInfoCache?.name || 'mEtEorsClashed5') : cTag),
+        badge: pd?.clan?.badgeUrls?.small || (cTag === '#88Q2PUGL' ? (window.clanInfoCache?.badge || '') : ''),
+        accts: [], saved: false
+      };
+      if (!prev.accts.includes(a.name || t)) prev.accts.push(a.name || t);
+      map.set(cTag, prev);
+    }
+  });
+  getSavedClansList().forEach(c => {
+    const ct = String(c.tag || '').toUpperCase();
+    if (!ct) return;
+    const prev = map.get(ct) || { tag: ct, name: c.name || ct, badge: c.badge || '', accts: [], saved: true };
+    prev.saved = true;
+    map.set(ct, prev);
+  });
+  return Array.from(map.values());
+}
+function renderDrawerClans() {
+  const box = document.getElementById('drawerClansList');
+  if (!box) return;
+  const clans = getDrawerClansList();
+  const activeTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
+  if (!clans.length) {
+    box.innerHTML = '<div class="px-3.5 py-2.5 text-[11px] text-zinc-400">No clan linked yet</div>';
+    return;
+  }
+  box.innerHTML = clans.map(c => {
+    const act = c.tag === activeTag && (currentMainView === 'home' || currentMainView === 'clanboard');
+    const ic = c.badge
+      ? `<img src="${escapeHtml(c.badge)}" alt="" class="w-5 h-5 object-contain shrink-0" />`
+      : `<span class="w-5 h-5 rounded-md bg-zinc-200 dark:bg-zinc-700 text-[9px] font-bold flex items-center justify-center shrink-0">C</span>`;
+    const sub = c.accts.length ? c.accts.join(', ') : c.tag;
+    return `<div class="flex items-center justify-between gap-1 ${act ? 'bg-blue-50/70 dark:bg-zinc-800' : ''}">` +
+      `<button type="button" onclick="viewClanInHome('${escapeHtml(c.tag)}', { subTab: 'home' }); closeSideDrawer();" class="flex-1 min-w-0 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-zinc-100/80 dark:hover:bg-zinc-800 transition-colors">` +
+      `${ic}<div class="min-w-0 flex-1"><div class="text-xs font-bold truncate ${act ? 'text-blue-600 dark:text-white' : 'text-ink dark:text-zinc-100'}">${escapeHtml(c.name)}</div>` +
+      `<div class="text-[10px] text-zinc-400 truncate">${escapeHtml(sub)}</div></div>` +
+      `${act ? '<span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span>' : ''}</button>` +
+      `${c.saved && !c.accts.length ? `<button type="button" onclick="toggleSaveClan({tag:'${escapeHtml(c.tag)}',name:'${escapeHtml(c.name)}'})" class="pr-2.5 text-[10px] text-zinc-400 hover:text-rose-500">✕</button>` : ''}` +
+      `</div>`;
+  }).join('');
 }

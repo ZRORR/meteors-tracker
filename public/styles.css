@@ -209,14 +209,29 @@ html.theme-transitioning *::after { transition: none !important; }
     border-right: 1px solid #e4e4e7; box-shadow: none !important;
   }
   html.dark.has-desktop-sidebar #sideDrawerPanel { border-right-color: #27272a; }
-  html.has-desktop-sidebar #sideDrawerPanel.is-wide-sub {
-    width: 400px !important; max-width: 400px !important;
-    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.14) !important;
-  }
-  html.dark.has-desktop-sidebar #sideDrawerPanel.is-wide-sub {
-    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.52) !important;
-  }
   html.has-desktop-sidebar #sideDrawerPanel button[aria-label="Close menu"] {
     display: none !important;
   }
+}
+
+/* Slide-Up Account & Alerts Sheet */
+#upDrawer .up-backdrop { opacity: 0; transition: opacity 0.24s ease; touch-action: none; }
+#upDrawer .up-panel {
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  will-change: transform;
+}
+@media (min-width: 640px) {
+  #upDrawer .up-panel {
+    opacity: 0;
+    transform: translate(-50%, 28px) scale(0.97);
+  }
+  #upDrawer.is-open .up-panel {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+#upDrawer.is-open .up-backdrop { opacity: 1; }
+@media (max-width: 639px) {
+  #upDrawer.is-open .up-panel { transform: translateY(0); }
 }
