@@ -226,11 +226,18 @@ button:focus:not(:focus-visible) { outline: none; }
   }
 }
 
-/* Interactive War Battlefield Surface (Cartographic Island) */
-.war-map-surface { background: #dfd1b2; }
-.dark .war-map-surface { background: #14181d; }
-.war-base-node { transition: transform 0.15s ease; }
+/* Interactive War Battlefield Surface (Cartographic Atlas) */
+.war-map-surface { background: #dfd2b3; }
+.dark .war-map-surface { background: #14181f; }
+.war-base-node { transition: transform 0.16s ease; }
 .war-base-node:hover { transform: translate(-50%, -50%) scale(1.08) !important; z-index: 15; }
+.war-base-ring {
+  position: absolute; inset: -6px; border-radius: 9999px;
+  border: 2px solid rgba(194, 65, 36, 0.9);
+  background: radial-gradient(circle, rgba(234, 88, 42, 0.22), transparent 70%);
+  box-shadow: 0 0 18px rgba(194, 65, 36, 0.45);
+  pointer-events: none;
+}
 .war-land-label {
   color: #1f1810;
   text-shadow:
@@ -243,9 +250,9 @@ button:focus:not(:focus-visible) { outline: none; }
 .dark .war-land-label {
   color: #f4f4f5;
   text-shadow:
-    -1px -1px 0 rgba(16,18,22,0.95),
-     1px -1px 0 rgba(16,18,22,0.95),
-    -1px  1px 0 rgba(16,18,22,0.95),
-     1px  1px 0 rgba(16,18,22,0.95),
+    -1px -1px 0 rgba(16,18,24,0.95),
+     1px -1px 0 rgba(16,18,24,0.95),
+    -1px  1px 0 rgba(16,18,24,0.95),
+     1px  1px 0 rgba(16,18,24,0.95),
      0 2px 5px rgba(0,0,0,0.85);
 }

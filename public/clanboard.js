@@ -270,7 +270,30 @@ var warViewMode = (() => {
 })();
 var warMapFull = false;
 var warSide = 'our';
+var selectedWarPos = 0;
+var _warAnimRaf = 0;
 function switchWarSide(s) { warSide = s === 'opp' ? 'opp' : 'our'; warMapState.key = ''; renderClanboard(); }
+function selectWarBase(pos) { selectedWarPos = Number(pos) || 0; renderClanboard(); if (selectedWarPos) focusWarBase(selectedWarPos); }
+function focusWarBase(pos) {
+  const vp = document.getElementById('warBattleViewport');
+  const node = vp?.querySelector(`[data-war-pos="${pos}"]`);
+  if (!vp || !node) return;
+  const bx = parseFloat(node.style.left) || 0, by = parseFloat(node.style.top) || 0;
+  const s = Math.max(warMapState.scale, getWarMinScale(vp));
+  const tTx = vp.clientWidth / 2 - bx * s, tTy = vp.clientHeight / 2 - by * s;
+  animateWarMapTo(tTx, tTy, s);
+}
+function animateWarMapTo(tx, ty, sc) {
+  cancelAnimationFrame(_warAnimRaf);
+  const sx = warMapState.tx, sy = warMapState.ty, ss = warMapState.scale, t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / 300), e = 1 - Math.pow(1 - p, 3);
+    warMapState.tx = sx + (tx - sx) * e; warMapState.ty = sy + (ty - sy) * e; warMapState.scale = ss + (sc - ss) * e;
+    applyWarMapTransform();
+    if (p < 1) _warAnimRaf = requestAnimationFrame(step);
+  };
+  _warAnimRaf = requestAnimationFrame(step);
+}
 var warMapState = { tx: 0, ty: 0, scale: 1, key: '', w: 760, h: 600 };
 
 function setWarViewMode(mode) {
@@ -347,6 +370,7 @@ function initWarMapInteractions() {
   vp.onpointerdown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (e.target.closest('[data-map-hud]')) return;
+    cancelAnimationFrame(_warAnimRaf);
     vp.setPointerCapture(e.pointerId);
     drag = {
       id: e.pointerId, sx: e.clientX, sy: e.clientY,
@@ -367,7 +391,11 @@ function initWarMapInteractions() {
     try { vp.releasePointerCapture(e.pointerId); } catch (err) {}
     const tap = drag.dist < 7 ? drag.el : null;
     drag = null;
-    if (tap && typeof openProfileFromEl === 'function') openProfileFromEl(tap);
+    if (tap) {
+      const wp = Number(tap.dataset.warPos || 0);
+      if (wp) selectWarBase(wp);
+      else if (typeof openProfileFromEl === 'function') openProfileFromEl(tap);
+    }
   };
   vp.onpointerup = endDrag;
   vp.onpointercancel = () => { drag = null; };
@@ -419,17 +447,15 @@ function drawWarTerrainDots() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const dark = typeof isDarkMode === 'function' && isDarkMode();
 
-  // 1. Sea / Parchment Ocean Base + Grain
-  ctx.fillStyle = dark ? '#14181d' : '#e2d4b5';
+  // 1. Parchment Sea Base + Grain
+  ctx.fillStyle = dark ? '#14191f' : '#e0d3b2';
   ctx.fillRect(0, 0, W, H);
   const grain = getWarGrainPattern(ctx, dark);
   if (grain) { ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
 
-  // 2. Island Coastline Polygon (multi-octave organic peninsula & bays)
-  const cx = W * 0.5, cy = H * 0.52;
-  const rxBase = W * 0.37, ryBase = H * 0.42;
-  const coastPts = [];
-  const N = 160;
+  // 2. Island Coastline Polygon
+  const cx = W * 0.5, cy = H * 0.52, rxBase = W * 0.37, ryBase = H * 0.42;
+  const coastPts = [], N = 180;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
     const mod = 1
@@ -437,143 +463,133 @@ function drawWarTerrainDots() {
       + 0.08 * Math.cos(a * 5 - 1.1)
       + 0.05 * Math.sin(a * 9 + 0.3)
       + 0.03 * Math.cos(a * 14 + 2.0);
-    const rx = rxBase * mod, ry = ryBase * mod;
-    coastPts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+    coastPts.push([cx + Math.cos(a) * rxBase * mod, cy + Math.sin(a) * ryBase * mod]);
   }
-  const traceCoast = (scale = 1) => {
+  const traceCoast = (scale = 1, dy = 0) => {
     ctx.beginPath();
     coastPts.forEach(([px, py], i) => {
-      const x = cx + (px - cx) * scale, y = cy + (py - cy) * scale;
+      const x = cx + (px - cx) * scale, y = cy + (py - cy) * scale + dy;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.closePath();
   };
 
-  // 3. Stippled Teal Coastal Shallows + Water Ripples
-  [1.26, 1.16, 1.07].forEach((sc, idx) => {
+  // 3. Engraved Concentric Sea Wave Ripples (Sprite Fusion style)
+  [1.28, 1.21, 1.15, 1.10, 1.06, 1.03].forEach((sc, idx) => {
     ctx.save();
     traceCoast(sc);
     ctx.fillStyle = dark
-      ? ['rgba(28,50,54,0.28)', 'rgba(34,62,66,0.34)', 'rgba(44,78,80,0.42)'][idx]
-      : ['rgba(128,170,164,0.22)', 'rgba(116,162,156,0.30)', 'rgba(104,154,148,0.40)'][idx];
+      ? (idx < 2 ? 'rgba(24,44,48,0.22)' : 'rgba(32,58,62,0.26)')
+      : (idx < 2 ? 'rgba(136,174,168,0.18)' : 'rgba(116,158,152,0.24)');
     ctx.fill();
-    if (idx > 0) {
-      ctx.strokeStyle = dark ? 'rgba(120,175,170,0.14)' : 'rgba(72,112,108,0.20)';
-      ctx.lineWidth = 1; ctx.setLineDash([4, 5]); ctx.stroke();
-    }
+    ctx.strokeStyle = dark ? 'rgba(130,175,172,0.16)' : 'rgba(68,94,88,0.26)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
     ctx.restore();
   });
 
-  // Stipple dots around shallow coast
-  let sd = 777;
-  const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  ctx.fillStyle = dark ? 'rgba(110,165,160,0.16)' : 'rgba(76,118,112,0.18)';
-  for (let i = 0; i < 650; i++) {
-    const a = rnd() * Math.PI * 2, d = 1.02 + rnd() * 0.24;
-    const mod = 1 + 0.13 * Math.sin(a * 3 + 0.7) + 0.08 * Math.cos(a * 5 - 1.1);
-    const sx = cx + Math.cos(a) * rxBase * mod * d;
-    const sy = cy + Math.sin(a) * ryBase * mod * d;
-    ctx.fillRect(sx, sy, 1.3, 1.3);
-  }
-
-  // Offshore rocky islets
-  [[0.15, 0.28, 14], [0.86, 0.22, 11], [0.14, 0.78, 13], [0.85, 0.76, 16]].forEach(([ix, iy, ir]) => {
+  // Offshore islets with concentric ripples
+  [[0.14, 0.28, 14], [0.13, 0.78, 13], [0.87, 0.75, 16]].forEach(([ix, iy, ir]) => {
+    const ox = W * ix, oy = H * iy;
     ctx.save();
-    ctx.fillStyle = dark ? '#2d312c' : '#d5c196';
-    ctx.strokeStyle = dark ? '#586662' : '#6c5a3e';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(W * ix, H * iy, ir, ir * 0.65, ix * 3, 0, Math.PI * 2);
+    [1.6, 1.3].forEach(s => {
+      ctx.strokeStyle = dark ? 'rgba(130,175,172,0.18)' : 'rgba(68,94,88,0.26)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.ellipse(ox, oy, ir * s, ir * 0.65 * s, ix * 3, 0, Math.PI * 2); ctx.stroke();
+    });
+    ctx.fillStyle = dark ? '#2a2e28' : '#d8c598';
+    ctx.strokeStyle = dark ? '#64726e' : '#58442c';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.ellipse(ox, oy, ir, ir * 0.65, ix * 3, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
     ctx.restore();
   });
 
-  // 4. Island Interior Biomes (clipped inside inked coastline)
+  // 4. Raised 3D Cliff Rim Shadow
+  ctx.save();
+  traceCoast(1.005, 5);
+  ctx.fillStyle = dark ? 'rgba(0,0,0,0.5)' : 'rgba(72,54,32,0.34)';
+  ctx.fill();
+  ctx.restore();
+
+  // 5. Island Interior Biomes + Inked Trails & Trees
   ctx.save();
   traceCoast(1);
   ctx.clip();
 
-  ctx.fillStyle = dark ? '#22261e' : '#dfd2a8';
+  ctx.fillStyle = dark ? '#22261e' : '#e0d2a2';
   ctx.fillRect(0, 0, W, H);
-
-  const zones = [
-    [0.36, 0.22, 0.34, dark ? 'rgba(66,58,34,0.65)' : 'rgba(232,196,120,0.68)'],
-    [0.52, 0.50, 0.38, dark ? 'rgba(34,54,36,0.65)' : 'rgba(176,204,126,0.65)'],
-    [0.64, 0.78, 0.36, dark ? 'rgba(64,44,34,0.62)' : 'rgba(224,166,124,0.62)']
-  ];
-  zones.forEach(([zx, zy, zr, zc]) => {
+  [
+    [0.35, 0.22, 0.34, dark ? 'rgba(72,62,36,0.68)' : 'rgba(232,194,114,0.72)'],
+    [0.50, 0.50, 0.38, dark ? 'rgba(34,58,36,0.65)' : 'rgba(176,204,118,0.68)'],
+    [0.64, 0.78, 0.36, dark ? 'rgba(68,46,34,0.64)' : 'rgba(224,162,118,0.65)']
+  ].forEach(([zx, zy, zr, zc]) => {
     const g = ctx.createRadialGradient(W * zx, H * zy, 20, W * zx, H * zy, W * zr);
     g.addColorStop(0, zc); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   });
   if (grain) { ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
 
-  // Dotted cartographic trail connecting bases
   if (pts.length > 1) {
     ctx.save();
-    ctx.strokeStyle = dark ? 'rgba(235,220,190,0.28)' : 'rgba(92,70,42,0.38)';
-    ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = dark ? 'rgba(240,225,195,0.28)' : 'rgba(84,60,34,0.36)';
+    ctx.lineWidth = 1.8; ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1] + 10);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 10);
+    ctx.moveTo(pts[0][0], pts[0][1] + 8);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 8);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Miniature cartographic trees & hill hatch marks outside base clearings
-  ctx.lineWidth = 1;
-  for (let i = 0; i < Math.round((W * H) / 4800); i++) {
-    const tx = cx + (rnd() - 0.5) * rxBase * 1.75;
-    const ty = cy + (rnd() - 0.5) * ryBase * 1.75;
-    if (pts.some(([px, py]) => Math.hypot(px - tx, py - ty) < 62)) continue;
+  let sd = 999;
+  const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let i = 0; i < Math.round((W * H) / 4000); i++) {
+    const tx = cx + (rnd() - 0.5) * rxBase * 1.78, ty = cy + (rnd() - 0.5) * ryBase * 1.78;
+    if (pts.some(([px, py]) => Math.hypot(px - tx, py - ty) < 58)) continue;
     if (rnd() > 0.35) {
-      ctx.fillStyle = dark ? 'rgba(56,80,48,0.65)' : 'rgba(92,126,64,0.55)';
-      ctx.strokeStyle = dark ? 'rgba(22,30,20,0.7)' : 'rgba(52,70,38,0.5)';
-      ctx.beginPath(); ctx.arc(tx, ty, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const h = 11 + rnd() * 5, w = 5.5;
+      ctx.fillStyle = dark ? 'rgba(54,82,46,0.75)' : 'rgba(86,122,56,0.68)';
+      ctx.strokeStyle = dark ? 'rgba(18,26,16,0.85)' : 'rgba(46,62,32,0.65)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(tx, ty - h); ctx.lineTo(tx - w, ty); ctx.lineTo(tx + w, ty); ctx.closePath();
+      ctx.fill(); ctx.stroke();
     } else {
-      ctx.strokeStyle = dark ? 'rgba(200,185,155,0.22)' : 'rgba(92,70,42,0.28)';
-      ctx.beginPath();
-      ctx.moveTo(tx - 6, ty + 3); ctx.quadraticCurveTo(tx, ty - 4, tx + 6, ty + 3);
-      ctx.stroke();
+      ctx.strokeStyle = dark ? 'rgba(210,195,165,0.22)' : 'rgba(88,64,38,0.28)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(tx - 6, ty + 2); ctx.quadraticCurveTo(tx, ty - 4, tx + 6, ty + 2); ctx.stroke();
     }
   }
   ctx.restore();
 
-  // Crisp inked coastline outline
+  // Coastline ink edge + cliff hatch marks along bottom shore
   ctx.save();
   traceCoast(1);
-  ctx.strokeStyle = dark ? '#5c6e6a' : '#5e4b32';
+  ctx.strokeStyle = dark ? '#647672' : '#56422b';
   ctx.lineWidth = 1.6;
   ctx.stroke();
-  ctx.restore();
-
-  // 5. Compass Rose in upper-left sea
-  const rx = 68, ry = 88;
-  ctx.save();
-  ctx.strokeStyle = dark ? 'rgba(215,200,170,0.16)' : 'rgba(92,70,42,0.16)';
-  ctx.lineWidth = 0.8;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.beginPath(); ctx.moveTo(rx, ry);
-    ctx.lineTo(rx + Math.cos(a) * 68, ry + Math.sin(a) * 68); ctx.stroke();
+  ctx.lineWidth = 0.9;
+  for (let i = 8; i < 72; i += 2) {
+    const [x, y] = coastPts[i];
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1.5, y + 5.5); ctx.stroke();
   }
-  ctx.fillStyle = dark ? '#3a342c' : '#d6bc84';
-  ctx.strokeStyle = dark ? '#8a7c66' : '#5e4b32';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.arc(rx, ry, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  [[0, -24, 5], [24, 0, 5], [0, 24, 5], [-24, 0, 5]].forEach(([dx, dy], idx) => {
-    ctx.fillStyle = idx === 0 ? (dark ? '#ef4444' : '#b91c1c') : (dark ? '#e4d5b7' : '#6e583a');
-    ctx.beginPath(); ctx.moveTo(rx + dx, ry + dy);
-    ctx.lineTo(rx + (dy ? 4 : 0), ry + (dx ? 4 : 0));
-    ctx.lineTo(rx - (dy ? 4 : 0), ry - (dx ? 4 : 0));
-    ctx.closePath(); ctx.fill();
-  });
   ctx.restore();
 
-  // Soft parchment edge vignette
+  // 6. Celestial Sun/Moon Dial in top-right sea corner (Sprite Fusion style)
+  const dx = W - 56, dy = 56;
+  ctx.save();
+  ctx.fillStyle = '#1c3266';
+  ctx.strokeStyle = dark ? '#9c8656' : '#6e5832';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(dx, dy, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e5b842';
+  ctx.beginPath(); ctx.arc(dx, dy - 7, 6.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#e5b842'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(dx, dy, 21, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+
   const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.45)' : 'rgba(92,72,44,0.22)');
+  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.45)' : 'rgba(84,64,36,0.22)');
   ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
 }
 
@@ -624,12 +640,13 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const sub = isOurSide
       ? (hStr || `TH${th || '?'}${rTxt}`)
       : (bestS > 0 ? `<span class="text-amber-500">${'★'.repeat(bestS)}${'☆'.repeat(3 - bestS)}</span>` : `TH${th || '?'}${rTxt}`);
-    const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
+    const isSel = selectedWarPos === m.pos;
+    const tAttr = `data-war-pos="${m.pos}" ` + (tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '');
 
     nodes += `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
       `class="war-base-node absolute w-[124px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
       `<div class="text-[10.5px] font-extrabold war-land-label truncate max-w-full px-1">${m.pos}. ${escapeHtml(name)}</div>` +
-      `<div class="relative w-12 h-12 flex items-center justify-center shrink-0">${ic}</div>` +
+      `<div class="relative w-12 h-12 flex items-center justify-center shrink-0">${isSel ? '<span class="war-base-ring"></span>' : ''}${ic}</div>` +
       `<div class="text-[9px] font-mono font-bold war-land-label leading-tight">${sub}</div></div>`;
   });
 
@@ -942,10 +959,93 @@ function renderCgBoard(month, sheetRows, canCopy) {
   return { title: 'CG Board', bar, tbl, stats, footer: `Showing ${list.length} of ${sheetRows.length} members` };
 }
 
+function buildWarInspectorHtml(d, all, list, isPrep, wt, lim) {
+  const isOurSide = warSide !== 'opp';
+  const vCls = m => `px-2 py-0.5 rounded-lg text-[10.5px] font-semibold ${warViewMode===m?'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs':'text-zinc-500 dark:text-zinc-400'}`;
+  const sCls = s => `flex-1 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${warSide===s?'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs':'text-zinc-500 dark:text-zinc-400'}`;
+  const sel = selectedWarPos ? all.find(x => x.pos === selectedWarPos) : null;
+
+  if (sel) {
+    const mt = sel.th || (d.memberList || []).find(x => x.tag === sel.tag)?.th || 0;
+    const oppT = String(sel.oppTag || '').trim().toUpperCase();
+    const oppNm = sel.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || `Enemy #${sel.pos}`;
+    const rv = window.warRushCache[String(sel.tag || '').toUpperCase()];
+    const orv = oppT ? window.warRushCache[oppT] : undefined;
+    const mP = mt > 0 && rv !== undefined ? (mt * 100 - rv * 1.2) : null;
+    const oP = (sel.oppTh || 0) > 0 && orv !== undefined ? (sel.oppTh * 100 - orv * 1.2) : null;
+    const diff = mP !== null && oP !== null ? Math.round(mP - oP) : null;
+    const c = calcWarMemberPts(sel, all);
+    const prevPos = sel.pos > 1 ? sel.pos - 1 : all.length;
+    const nextPos = sel.pos < all.length ? sel.pos + 1 : 1;
+
+    const pCard = (lbl, nm, tg, th, r, accent) => {
+      const thImg = th > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp" alt="" class="w-10 h-10 object-contain shrink-0" />` : '';
+      return `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 flex items-center justify-between gap-2">` +
+        `<div class="flex items-center gap-2.5 min-w-0">${thImg}<div class="min-w-0">` +
+        `<div class="text-[9.5px] font-bold uppercase tracking-wider ${accent}">${lbl}</div>` +
+        `<div class="text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(nm)}</div>` +
+        `<div class="text-[10.5px] font-mono text-zinc-500">TH${th || '?'}${r !== undefined ? (r === 0 ? ' • Maxed' : ` • ${r}% rushed`) : ''}</div></div></div>` +
+        `${tg ? `<button type="button" data-ptag="${escapeHtml(tg)}" data-pname="${escapeHtml(nm)}" onclick="openProfileFromEl(this)" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-ink dark:text-zinc-100 shrink-0 active:scale-95">Profile ›</button>` : ''}</div>`;
+    };
+
+    return `<div class="p-4 sm:p-5 space-y-3.5">` +
+      `<div class="flex items-center justify-between gap-2"><button type="button" onclick="selectWarBase(0)" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-white hover:underline">‹ All Bases</button>` +
+      `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">Base #${sel.pos}${diff !== null ? ` • ${diff >= 0 ? '+' : ''}${diff} pwr` : ''}</span></div>` +
+      pCard(d.name || 'Your Clan', sel.name, sel.tag, mt, rv, 'text-emerald-600 dark:text-emerald-400') +
+      pCard(d.warBoard?.oppName || 'Opponent', oppNm, oppT, sel.oppTh || 0, orv, 'text-rose-600 dark:text-rose-400') +
+      (!isPrep ? `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 text-xs space-y-1"><div class="font-bold text-ink dark:text-zinc-100">War Attacks (${c.hits.length}/${lim})</div>` +
+        `<div class="flex flex-wrap gap-1.5">${c.hits.length ? c.hits.map(h => `<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-mono text-[10.5px] font-bold">#${h.defPos} • ${h.stars}★ (${Math.round(h.dest || 0)}%)</span>`).join('') : '<span class="text-[11px] text-zinc-400">No attacks used yet</span>'}</div></div>` : '') +
+      `<div class="flex items-center justify-between gap-2 pt-1">` +
+      `<button type="button" onclick="selectWarBase(${prevPos})" class="flex-1 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">‹ Base #${prevPos}</button>` +
+      `<button type="button" onclick="selectWarBase(${nextPos})" class="flex-1 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Base #${nextPos} ›</button></div></div>`;
+  }
+
+  const dirRows = list.map(m => {
+    const oppT = String(m.oppTag || '').trim().toUpperCase();
+    const oppNm = m.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || `Enemy #${m.pos}`;
+    const showNm = isOurSide ? m.name : oppNm;
+    const th = isOurSide ? (m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0) : (m.oppTh || 0);
+    return `<button type="button" onclick="selectWarBase(${m.pos})" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors">` +
+      `<span class="flex items-center gap-2 min-w-0"><span class="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">${m.pos}</span><span class="text-xs font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(showNm)}</span></span>` +
+      `<span class="text-[10.5px] font-mono text-zinc-400 shrink-0">TH${th || '?'} ›</span></button>`;
+  }).join('');
+
+  return `<div class="p-4 sm:p-5 space-y-3">` +
+    `<div class="flex items-center justify-between gap-2"><div><div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">War Atlas</div><h2 class="text-base font-extrabold text-ink dark:text-zinc-100">${escapeHtml(d.warBoard?.oppName ? 'vs ' + d.warBoard.oppName : 'War Board')}</h2></div>` +
+    `<div class="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0"><button type="button" onclick="setWarViewMode('map')" class="${vCls('map')}">Map</button><button type="button" onclick="setWarViewMode('table')" class="${vCls('table')}">Table</button></div></div>` +
+    `<div class="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" onclick="switchWarSide('our')" class="${sCls('our')}">${escapeHtml(d.name || 'Ally')}</button><button type="button" onclick="switchWarSide('opp')" class="${sCls('opp')}">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</button></div>` +
+    `<div class="relative"><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Find base or player..." class="w-full pl-3.5 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">✕</button></div>` +
+    `<div class="rounded-2xl border border-line dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800/80 max-h-[260px] lg:max-h-[calc(100vh-23rem)] overflow-y-auto">${dirRows || '<div class="py-6 text-center text-xs text-muted">No matching bases</div>'}</div></div>`;
+}
+
 function renderClanboard(opts = {}) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
   if (typeof revealSiteFooter === 'function') revealSiteFooter();
+
+  if (clanboardTab === 'war' && warViewMode === 'map') {
+    const isM = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : true;
+    const actT = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
+    const d = (!isM && window.viewedClanCache?.[actT]) ? window.viewedClanCache[actT] : (window.clanInfoCache || {});
+    const wb = d.warBoard || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
+    const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
+    if (isPrep && all.length) { ensureWarRushData(all); ensureWarOppDetails(all); }
+    const list = all.filter(m => !clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch));
+
+    let mapBox = document.getElementById('warAtlasMapSlot'), inspBox = document.getElementById('warAtlasInspSlot');
+    if (!mapBox || !inspBox) {
+      el.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start">` +
+        `<div id="warAtlasMapSlot" class="lg:col-span-7 rounded-3xl border-2 border-[#7a2e22]/55 dark:border-zinc-700 shadow-apple overflow-hidden"></div>` +
+        `<div id="warAtlasInspSlot" class="lg:col-span-5 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"></div></div>`;
+      mapBox = document.getElementById('warAtlasMapSlot'); inspBox = document.getElementById('warAtlasInspSlot');
+    }
+    mapBox.innerHTML = renderWarBattlefield(d, all, list, isPrep, wt, lim);
+    const focused = document.activeElement?.id === 'cbSearchInput';
+    if (!focused) inspBox.innerHTML = buildWarInspectorHtml(d, all, list, isPrep, wt, lim);
+    drawWarTerrainDots();
+    initWarMapInteractions();
+    return;
+  }
   const isMeteors = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : true;
   const actTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
   const d = (!isMeteors && window.viewedClanCache?.[actTag]) ? window.viewedClanCache[actTag] : (window.clanInfoCache || {});
