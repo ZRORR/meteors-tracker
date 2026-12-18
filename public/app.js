@@ -1,30 +1,49 @@
-function buildApiProgressHtml(pd, heroCard) {
-  if (!pd) return heroCard;
-  const groups = [
-    ['Heroes', (pd.heroes || []).filter(x => x.village === 'home')],
-    ['Hero Equipment', pd.heroEquipment || []],
-    ['Troops & Sieges', (pd.troops || []).filter(x => x.village === 'home')],
-    ['Spells', (pd.spells || []).filter(x => x.village === 'home')]
+function buildApiProgressHtml(pd, heroCard, isOther) {
+  const pasteBanner = isOther ? '' : (
+    '<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+    '<div class="min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100">Add buildings, traps &amp; walls</div>' +
+    '<div class="text-[11px] text-muted dark:text-zinc-400 mt-0.5">Optional: Paste your CoC Data Export JSON for structures and upgrade timers.</div></div>' +
+    '<button type="button" onclick="openSideDrawer(); setDrawerPage(\'account\');" class="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0 active:scale-95">Paste Village JSON</button></div>'
+  );
+  if (!pd) return `${heroCard}${pasteBanner}`;
+  const SUP = new Set(['Super Barbarian','Super Archer','Super Giant','Sneaky Goblin','Super Wall Breaker','Rocket Balloon','Super Wizard','Super Dragon','Inferno Dragon','Super Minion','Super Valkyrie','Super Witch','Ice Hound','Super Bowler','Super Miner','Super Hog Rider','Super Yeti']);
+  const raw = [];
+  const pushArr = (arr, defGrp) => (arr || []).forEach(x => {
+    if (!x || !x.name || !x.maxLevel) return;
+    if (SUP.has(x.name) && !x.superTroopIsActive) return;
+    const g = x.village === 'builderBase' ? (defGrp === 'Hero' ? 'BB Hero' : 'BB Troop') : defGrp;
+    const inf = typeof _lookupAsset === 'function' ? _lookupAsset(0, x.name, g, Math.max(1, x.level || 1)) : { name: x.name, grp: g, icon: '', iconFallbacks: [] };
+    const grp = x.village === 'builderBase' ? g : (inf.grp && inf.grp !== 'Core' ? inf.grp : g);
+    raw.push({ name: x.name, grp, lvl: x.level || 0, max: x.maxLevel || 0, icon: inf.icon || '', iconFallbacks: inf.iconFallbacks || [] });
+  });
+  pushArr((pd.heroes || []).filter(x => x.village === 'home'), 'Hero');
+  pushArr(pd.heroEquipment, 'Equipment');
+  pushArr((pd.troops || []).filter(x => x.village === 'home'), 'Troop');
+  pushArr((pd.spells || []).filter(x => x.village === 'home'), 'Spell');
+  pushArr((pd.heroes || []).filter(x => x.village === 'builderBase'), 'Hero');
+  pushArr((pd.troops || []).filter(x => x.village === 'builderBase'), 'Troop');
+  const SECS = [
+    ['Heroes', ['Hero']], ['Hero Equipment', ['Equipment']], ['Pets', ['Pet']],
+    ['Troops & Sieges', ['Troop', 'Siege']], ['Spells', ['Spell']],
+    ['Builder Base', ['BB Hero', 'BB Troop']]
   ];
-  const secs = groups.map(([title, arr]) => {
-    if (!arr.length) return '';
-    const maxd = arr.filter(x => x.maxLevel > 0 && x.level >= x.maxLevel).length;
-    const cells = arr.map(x => {
-      const pct = x.maxLevel > 0 ? Math.min(100, Math.round((x.level / x.maxLevel) * 100)) : 100;
-      const done = x.maxLevel > 0 && x.level >= x.maxLevel;
-      return `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2.5 py-2 space-y-1">` +
-        `<div class="flex items-center justify-between gap-1 text-[10.5px]">` +
-        `<span class="font-semibold text-ink dark:text-zinc-200 truncate">${escapeHtml(x.name)}</span>` +
-        `<span class="font-mono font-bold shrink-0 ${done ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${x.level}/${x.maxLevel}</span></div>` +
-        `<div class="h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">` +
-        `<div class="h-full rounded-full ${done ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${pct}%"></div></div></div>`;
+  const fbFn = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.classList.add('hidden');if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');}";
+  const secsHtml = SECS.map(([title, grps]) => {
+    const items = raw.filter(x => grps.includes(x.grp));
+    if (!items.length) return '';
+    const maxd = items.filter(x => x.lvl >= x.max).length;
+    const pctAll = Math.round((items.reduce((s, x) => s + Math.min(x.lvl, x.max), 0) / items.reduce((s, x) => s + x.max, 0)) * 100);
+    const tiles = items.map(it => {
+      const maxed = it.lvl >= it.max, pct = Math.min(100, Math.round((it.lvl / it.max) * 100));
+      const fbAttr = it.iconFallbacks?.length ? ` data-fb="${escapeHtml(it.iconFallbacks.join('|'))}"` : '';
+      const noIc = `<span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 flex items-center justify-center text-[9px] font-bold text-zinc-400 shrink-0 ${it.icon ? 'hidden' : ''}">${escapeHtml(it.name.slice(0,2))}</span>`;
+      const ic = it.icon ? `<img src="${escapeHtml(it.icon)}"${fbAttr} alt="" onerror="${fbFn}" class="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />${noIc}` : noIc;
+      const lvlH = maxed ? `<span class="text-emerald-600 dark:text-emerald-400">${it.lvl}/${it.max}</span>` : `<span class="text-ink dark:text-zinc-100">${it.lvl}</span><span class="text-zinc-400 dark:text-zinc-500">/${it.max}</span>`;
+      return `<div title="${escapeHtml(it.name)}" class="px-0.5 py-1 flex flex-col items-center gap-0.5 min-w-0">${ic}<div class="w-full truncate text-[9px] font-medium text-zinc-500 dark:text-zinc-400 text-center leading-tight">${escapeHtml(it.name)}</div><div class="font-mono text-[9.5px] font-extrabold leading-none tabular-nums">${lvlH}</div><div class="mt-0.5 h-[3px] w-4/5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${maxed ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${pct}%"></div></div></div>`;
     }).join('');
-    return `<div class="space-y-2"><div class="flex items-center justify-between text-xs px-0.5">` +
-      `<span class="font-bold text-ink dark:text-zinc-100">${title}</span>` +
-      `<span class="font-mono text-[11px] text-muted dark:text-zinc-400">${maxd}/${arr.length} maxed</span></div>` +
-      `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">${cells}</div></div>`;
+    return `<div class="space-y-0.5"><div class="px-0.5 pb-1 flex items-center justify-between gap-2 border-b border-line/70 dark:border-zinc-800 text-[10.5px] font-bold"><span class="text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">${title}</span><span class="font-mono ${pctAll>=100?'text-emerald-600 dark:text-emerald-400':'text-zinc-400 dark:text-zinc-500'}">${maxd}/${items.length} • ${pctAll}%</span></div><div class="grid grid-cols-5 sm:grid-cols-6 lg:grid-cols-8 gap-x-1.5 gap-y-2.5 pt-2">${tiles}</div></div>`;
   }).join('');
-  return `${heroCard}<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-5">${secs}</div>`;
+  return `${heroCard}<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple space-y-5">${secsHtml}</div>${pasteBanner}`;
 }
 
 function isAuthGateActive() {
@@ -1201,11 +1220,9 @@ function renderClanHomeHub(d, animateBody = false) {
       const pExtLink = pUrl ? `<a href="${pUrl}" target="_blank" rel="noopener noreferrer" title="Open in Clash of Clans" aria-label="Open in Clash of Clans" class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-400 hover:text-amber-600 dark:hover:text-amber-300 active:scale-90 shrink-0 transition-colors"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>` : '';
       const profHdr = `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div class="flex items-center gap-3.5 min-w-0">${pThIcon}<div class="min-w-0"><div class="flex items-center gap-1 min-w-0"><h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-ink dark:text-zinc-100 truncate">${escapeHtml(pName)}</h2>${pIsVer ? '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}${pExtLink}</div><div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted dark:text-zinc-400"><button type="button" onclick="copyText('${escapeHtml(pTag)}')" class="font-mono hover:text-ink dark:hover:text-white">${escapeHtml(pTag)}</button>${pClanBadge}${pRole ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${pRole[1]}">${pRole[0]}</span>` : ''}</div></div></div><div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">${pLeagueIcon ? `<div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 text-xs font-bold text-ink dark:text-zinc-100"><img src="${escapeHtml(pLeagueIcon)}" alt="" class="w-5 h-5 object-contain" /><span>${escapeHtml(pLeague || 'League')}</span></div>` : ''}${isOtherProf ? (ownTag ? `<button type="button" onclick="clearViewedProfile()" class="px-3.5 py-2 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">← My Profile</button>` : '') : `<button type="button" onclick="openSideDrawer(); openRecentNotifsPane('account', '${escapeHtml(pTag)}');" class="px-3.5 py-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-ink dark:text-zinc-100 active:scale-95">Alerts</button>`}</div></div>`;
       const ovBody = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 tabular-nums"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">TH • War Stars</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${pTh ? `TH${pTh}` : '—'} <span class="text-amber-600 dark:text-amber-400">${pd?.warStars !== undefined ? `• ${pd.warStars}★` : ''}</span></div><div class="mt-0.5 text-[11px] font-mono text-muted dark:text-zinc-400">BH${pd?.builderHallLevel ?? '—'} • ${(pd?.builderBaseTrophies ?? 0).toLocaleString()}</div></div><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Trophies</div><div class="mt-1 font-mono text-base font-extrabold text-ink dark:text-zinc-100">${pTroph.toLocaleString()}</div><div class="mt-0.5 text-[11px] font-mono text-muted dark:text-zinc-400">${pd?.bestTrophies ? `Best ${pd.bestTrophies.toLocaleString()}` : escapeHtml(pLeague || 'Ranked')}</div></div><button type="button" onclick="openGiveawayFromAccount('${escapeHtml(pTag)}')" class="text-left rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple active:scale-[0.98]"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Giveaway Rank ›</div><div class="mt-1 font-mono text-base font-extrabold text-amber-600 dark:text-amber-400">${pRow ? (pRow.isAlt ? 'Alt' : `#${pRank}`) : '—'}</div><div class="mt-0.5 text-[11px] font-mono text-muted dark:text-zinc-400">${pRow ? `${pRow.totalPts.toFixed(2)} pts` : (pmOwn ? 'Not tracked' : 'External')}</div></button><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 shadow-apple"><div class="text-[11px] font-semibold text-muted dark:text-zinc-400">Clan Activity</div><div class="mt-1 font-mono text-sm sm:text-base font-extrabold text-ink dark:text-zinc-100 whitespace-nowrap">${pWb ? `${(pWb.attacks||[]).length}/${meLim} War` : (pd ? `${pd.attackWins ?? 0} Atk` : '—')} • ${pRb ? `${pRb.attacks ?? 0}/${pRb.limit ?? 6} Raid` : (pd ? `${pd.defenseWins ?? 0} Def` : '—')}</div><div class="mt-0.5 text-[11px] font-mono text-muted dark:text-zinc-400">${pDon.toLocaleString()} / ${pRec.toLocaleString()} Don • ${(pd?.clanCapitalContributions ?? 0).toLocaleString()} CG</div></div></div>${pLabelsHtml}${pHeroCard}${achCard}`;
-      const progBody = isOtherProf
-        ? buildApiProgressHtml(pd, pHeroCard)
-        : ((pV?.items?.length && typeof window.getVillageDetailsHtml === 'function')
-          ? `<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 lg:items-start"><div class="order-2 lg:order-1 lg:col-span-8 space-y-4"><div class="space-y-3"><div class="flex items-center justify-between px-1 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Village Progression (${pV.items.length})</span><div class="flex items-center gap-2"><span class="font-mono text-[10px] text-zinc-400">TH${pV.th || '—'} • BH${pV.bh || '—'}</span><button type="button" onclick="if(typeof refreshProgressIcons==='function')refreshProgressIcons()" title="Reload icons & TH data" aria-label="Reload icons" class="w-6 h-6 rounded-full bg-white dark:bg-zinc-900 border border-line/80 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-ink dark:hover:text-white active:scale-90"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></button></div></div>${window.getVillageDetailsHtml(pV, 'setHomeProfileVdCat', true, pd)}</div></div><div class="order-1 lg:order-2 lg:col-span-4 lg:sticky lg:top-20 space-y-4">${pTimersHtml}</div></div>`
-          : `<div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-6 shadow-apple text-center space-y-2"><div class="text-sm font-bold text-ink dark:text-zinc-100">Add buildings, traps &amp; walls</div><p class="text-xs text-muted dark:text-zinc-400">Paste your CoC Data Export JSON in Your Accounts to view full village progression and upgrade timers.</p><button type="button" onclick="openSideDrawer(); setDrawerPage('account');" class="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-95">Paste Village JSON</button></div>${pHeroCard}`);
+      const progBody = (!isOtherProf && pV?.items?.length && typeof window.getVillageDetailsHtml === 'function')
+        ? `<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 lg:items-start"><div class="order-2 lg:order-1 lg:col-span-8 space-y-4"><div class="space-y-3"><div class="flex items-center justify-between px-1 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Village Progression (${pV.items.length})</span><div class="flex items-center gap-2"><span class="font-mono text-[10px] text-zinc-400">TH${pV.th || '—'} • BH${pV.bh || '—'}</span><button type="button" onclick="if(typeof refreshProgressIcons==='function')refreshProgressIcons()" title="Reload icons & TH data" aria-label="Reload icons" class="w-6 h-6 rounded-full bg-white dark:bg-zinc-900 border border-line/80 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-ink dark:hover:text-white active:scale-90"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></button></div></div>${window.getVillageDetailsHtml(pV, 'setHomeProfileVdCat', true, pd)}</div></div><div class="order-1 lg:order-2 lg:col-span-4 lg:sticky lg:top-20 space-y-4">${pTimersHtml}</div></div>`
+        : buildApiProgressHtml(pd, pHeroCard, isOtherProf);
       profileBody = `${pChips}${profHdr}${subBar}${pSub === 'progress' ? progBody : ovBody}`;
     }
   } catch (err) { profileBody = `<div class="rounded-3xl bg-rose-500/10 p-5 text-xs font-mono text-rose-500">Profile error: ${escapeHtml(err?.message || String(err))}</div>`; }
