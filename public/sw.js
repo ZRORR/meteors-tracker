@@ -1,4 +1,4 @@
-// sw-v=20261218k
+// sw-v=20261218l
 try {
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js');
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js');
@@ -17,7 +17,7 @@ try {
       const cache = await caches.open('meteors-notifs');
       const prev = await cache.match('/__notif_log');
       const arr = prev ? (await prev.json().catch(() => [])) : [];
-      const item = { id: (d.tag || 'alert') + '-' + Date.now(), title: d.title || 'mEtEorsClashed5', body: d.body || 'New activity update!', tag: d.tag || 'meteors-alert', url: d.url || '/', acctTag: d.acctTag || '', ts: Date.now() };
+      const item = { id: (d.tag || 'alert') + '-' + Date.now(), title: d.title || 'ClashFlare', body: d.body || 'New activity update!', tag: d.tag || 'meteors-alert', url: d.url || '/', acctTag: d.acctTag || '', ts: Date.now() };
       await cache.put('/__notif_log', new Response(JSON.stringify([item, ...(Array.isArray(arr) ? arr : [])].slice(0, 40)), { headers: { 'Content-Type': 'application/json' } }));
       const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const c of list) c.postMessage({ type: 'NOTIF_RECEIVED', item });
@@ -25,7 +25,7 @@ try {
   }
   messaging.onBackgroundMessage((payload) => {
     const d = payload.data || payload.notification || {};
-    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'mEtEorsClashed5', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: d.tag || 'meteors-alert', data: { url: d.url || '/', gameUrl: d.gameUrl || '' } })]);
+    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'ClashFlare', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=2', badge: '/icon-192.png?v=2', tag: d.tag || 'meteors-alert', data: { url: d.url || '/', gameUrl: d.gameUrl || '' } })]);
   });
 } catch (e) {}
 

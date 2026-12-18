@@ -208,3 +208,20 @@ html.theme-transitioning *::after { transition: none !important; }
   }
 }
 
+
+button:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.45); outline-offset: 2px; }
+button:focus:not(:focus-visible) { outline: none; }
+
+@media (max-width: 1023px) {
+  #headerBlurFade,
+  .modal-backdrop,
+  .drawer-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #headerBlurFade { display: none !important; }
+  .animate-row {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+}

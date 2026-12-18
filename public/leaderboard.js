@@ -58,11 +58,11 @@ function getTableRowClass(podium, isPinned) {
 }
 
 function getGridCardClass(podium, isPinned) {
-  if (podium === 1) return 'animate-row rounded-2xl border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 hover:bg-amber-50 dark:hover:bg-amber-500/15 p-3.5 cursor-pointer flex flex-col justify-between gap-2.5';
-  if (podium === 2) return 'animate-row rounded-2xl border border-zinc-300/80 dark:border-zinc-700 bg-zinc-100/90 dark:bg-zinc-800/65 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 p-3.5 cursor-pointer flex flex-col justify-between gap-2.5';
-  if (podium === 3) return 'animate-row rounded-2xl border border-orange-300/70 dark:border-orange-500/30 bg-orange-50/70 dark:bg-orange-500/10 hover:bg-orange-50 dark:hover:bg-orange-500/15 p-3.5 cursor-pointer flex flex-col justify-between gap-2.5';
-  if (isPinned) return 'animate-row rounded-2xl border border-blue-300/80 dark:border-zinc-300/40 bg-blue-50/85 dark:bg-zinc-100/10 hover:bg-blue-100/70 dark:hover:bg-zinc-100/15 p-3.5 cursor-pointer flex flex-col justify-between gap-2.5';
-  return 'animate-row rounded-2xl border border-line/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/75 p-3.5 cursor-pointer flex flex-col justify-between gap-2.5';
+  if (podium === 1) return 'animate-row rounded-2xl border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 hover:bg-amber-50 dark:hover:bg-amber-500/15 p-2.5 cursor-pointer flex flex-col justify-between gap-1.5';
+  if (podium === 2) return 'animate-row rounded-2xl border border-zinc-300/80 dark:border-zinc-700 bg-zinc-100/90 dark:bg-zinc-800/65 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 p-2.5 cursor-pointer flex flex-col justify-between gap-1.5';
+  if (podium === 3) return 'animate-row rounded-2xl border border-orange-300/70 dark:border-orange-500/30 bg-orange-50/70 dark:bg-orange-500/10 hover:bg-orange-50 dark:hover:bg-orange-500/15 p-2.5 cursor-pointer flex flex-col justify-between gap-1.5';
+  if (isPinned) return 'animate-row rounded-2xl border border-blue-300/80 dark:border-zinc-300/40 bg-blue-50/85 dark:bg-zinc-100/10 hover:bg-blue-100/70 dark:hover:bg-zinc-100/15 p-2.5 cursor-pointer flex flex-col justify-between gap-1.5';
+  return 'animate-row rounded-2xl border border-line/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/75 p-2.5 cursor-pointer flex flex-col justify-between gap-1.5';
 }
 
 function getTotalBadgeToneClass(podium, isPinned, isGrid) {
@@ -215,7 +215,7 @@ function renderLeaderboard(options = {}) {
 
     if (gridMode && gridEl && tableWrap) {
       tableWrap.classList.add('hidden');
-      gridEl.className = 'p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3';
+      gridEl.className = 'p-2.5 sm:p-3 grid grid-cols-1 sm:grid-cols-2 gap-2';
       tbody.innerHTML = '';
 
       gridEl.innerHTML = filtered.map((player, idx) => {
@@ -309,8 +309,8 @@ function renderLeaderboard(options = {}) {
         const starBtnHtml = getRowPinBadgeHtml(isPinned, safePlayerJson, player.tag);
         return `
           <tr class="${rowClass}" data-player-key="${escapeHtml(key)}" data-podium="${podium}" data-has-match="${matchColor ? 1 : 0}" style="animation-delay: ${delayMs}ms" onclick='openPlayerModal(${safePlayerJson}, ${eligibleRank || 0})'>
-            <td class="py-2.5 sm:py-3.5 pl-2.5 sm:pl-6 pr-1 sm:pr-2 whitespace-nowrap"><div class="flex flex-col items-center justify-center gap-0.5 sm:gap-1 w-6 sm:w-7">${rankHtml}${rankDiffHtml}</div></td>
-            <td class="player-hover-zone py-2.5 sm:py-3.5 px-1.5 sm:px-3">
+            <td class="py-2 sm:py-2.5 pl-2.5 sm:pl-6 pr-1 sm:pr-2 whitespace-nowrap"><div class="flex flex-col items-center justify-center gap-0.5 sm:gap-1 w-6 sm:w-7">${rankHtml}${rankDiffHtml}</div></td>
+            <td class="player-hover-zone py-2 sm:py-2.5 px-1.5 sm:px-3">
               <div class="player-name-line flex items-center flex-nowrap min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate">${escapeHtml(player.name)}</span>${podiumTag}${starBtnHtml}</div>
               <div class="flex items-center gap-1.5 sm:gap-2 mt-0.5">
                 <button type="button" onclick="event.stopPropagation(); copyText('${escapeHtml(player.tag)}')" class="font-mono text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500 hover:text-ink dark:hover:text-zinc-200 active:scale-95 transition-transform duration-150 whitespace-nowrap" title="Copy Player Tag">${escapeHtml(player.tag)}</button>
@@ -318,10 +318,10 @@ function renderLeaderboard(options = {}) {
               </div>
             </td>
             <td class="py-3.5 px-3 hidden sm:table-cell whitespace-nowrap">${statusPill}</td>
-            <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.warPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.warStars} ★</div></td>
-            <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.cgPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.cgRaw.toLocaleString()}</div></td>
-            <td class="py-2.5 sm:py-3.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.raidPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.raidRaw.toLocaleString()}</div></td>
-            <td class="py-2.5 sm:py-3.5 pl-1 sm:pl-3 pr-2.5 sm:pr-6 text-right whitespace-nowrap"><div class="flex flex-col items-end gap-0.5 sm:gap-1"><span data-total-badge class="inline-block px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl font-mono text-xs sm:text-sm font-extrabold ${totalBadgeClass}" ${totalBadgeAttrs}>${player.totalPts.toFixed(2)}</span>${ptsDiffHtml}</div></td>
+            <td class="py-2 sm:py-2.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.warPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.warStars} ★</div></td>
+            <td class="py-2 sm:py-2.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.cgPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.cgRaw.toLocaleString()}</div></td>
+            <td class="py-2 sm:py-2.5 px-1 sm:px-3 text-right whitespace-nowrap"><div class="font-mono text-[11px] sm:text-sm font-semibold text-ink dark:text-zinc-100">${player.raidPts.toFixed(2)}</div><div class="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">${player.raidRaw.toLocaleString()}</div></td>
+            <td class="py-2 sm:py-2.5 pl-1 sm:pl-3 pr-2.5 sm:pr-6 text-right whitespace-nowrap"><div class="flex flex-col items-end gap-0.5 sm:gap-1"><span data-total-badge class="inline-block px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl font-mono text-xs sm:text-sm font-extrabold ${totalBadgeClass}" ${totalBadgeAttrs}>${player.totalPts.toFixed(2)}</span>${ptsDiffHtml}</div></td>
           </tr>`;
       }).join('');
     }

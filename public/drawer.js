@@ -421,7 +421,11 @@ function setDrawerPage(page) {
   const tr = document.getElementById('drawerTrack');
   if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
   if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
-  if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
+  if (tr) {
+    tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
+    const col = isSub ? tr.children[1] : tr.children[0];
+    if (col) col.scrollTop = 0;
+  }
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSub);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSub);
   document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
