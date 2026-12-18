@@ -773,23 +773,9 @@ function buildPlayerShareUrl(monthName, player) {
   }
   return url.toString();
 }
-function isSplitViewEnabled() {
-  try {
-    const saved = localStorage.getItem(SPLIT_STORAGE_KEY);
-    return saved === null ? true : saved === 'true';
-  } catch (e) {
-    return true;
-  }
-}
+function isSplitViewEnabled() { return true; }
 
-function getBoardMode() {
-  try {
-    const saved = localStorage.getItem(BOARD_MODE_STORAGE_KEY);
-    return saved === 'grid' ? 'grid' : 'rows';
-  } catch (e) {
-    return 'rows';
-  }
-}
+function getBoardMode() { return 'grid'; }
 
 function isBoardGridActive() {
   return (
@@ -802,6 +788,8 @@ function isBoardGridActive() {
 
 function updateBoardModeButton(showBtn) {
   const btn = document.getElementById('boardModeBtn');
+  if (btn) btn.className = 'hidden';
+  return;
   const rowsIcon = document.getElementById('boardModeRowsIcon');
   const gridIcon = document.getElementById('boardModeGridIcon');
   if (!btn) return;
@@ -876,17 +864,17 @@ function applySplitView(enabled) {
 
   if (splitContainer) {
     splitContainer.className = activeSplit
-      ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start'
+      ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start'
       : 'space-y-5 sm:space-y-6';
   }
   if (splitLeft) {
     splitLeft.className = activeSplit
-      ? 'space-y-5 lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1'
+      ? 'space-y-3.5 lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1'
       : 'space-y-5 sm:space-y-6';
   }
   if (splitRight) {
     splitRight.className = activeSplit
-      ? 'space-y-5 lg:col-span-7'
+      ? 'space-y-4 lg:col-span-7'
       : 'space-y-5 sm:space-y-6';
   }
   if (leaderboardToolbar) {
@@ -946,7 +934,7 @@ function applySplitView(enabled) {
       : 'flex items-center justify-between sm:justify-end gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-blue-200/60 dark:border-zinc-800 shrink-0';
   }
 
-  if (splitBtn) {
+  if (splitBtn) { splitBtn.className = 'hidden'; } if (false) {
     if (isOverview) {
       splitBtn.className = 'hidden';
     } else {

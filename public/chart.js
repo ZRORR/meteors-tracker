@@ -17,7 +17,7 @@ function ensureChartCardLayout() {
   if (!card || card.dataset.chartRedesigned === '1') return;
   card.dataset.chartRedesigned = '1';
   card.className = 'rounded-3xl bg-white dark:bg-zinc-900 border border-line ' +
-    'dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3';
+    'dark:border-zinc-800 p-3.5 sm:p-4 shadow-apple space-y-2.5';
   card.innerHTML = [
     '<div class="flex items-center justify-between gap-2">',
     '  <div class="min-w-0">',
@@ -62,7 +62,7 @@ function ensureChartCardLayout() {
     '  </div>',
     '</div></div>',
     '<div id="chartLegendStrip" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-muted dark:text-zinc-400"></div>',
-    '<div class="relative h-56 sm:h-64 w-full"><canvas id="activityLineChart"></canvas></div>'
+    '<div class="relative h-44 sm:h-48 w-full"><canvas id="activityLineChart"></canvas></div>'
   ].join('');
   if (typeof updateChartScopeButtons === 'function') updateChartScopeButtons();
 }

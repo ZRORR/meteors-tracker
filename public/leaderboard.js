@@ -215,7 +215,7 @@ function renderLeaderboard(options = {}) {
 
     if (gridMode && gridEl && tableWrap) {
       tableWrap.classList.add('hidden');
-      gridEl.classList.remove('hidden');
+      gridEl.className = 'p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3';
       tbody.innerHTML = '';
 
       gridEl.innerHTML = filtered.map((player, idx) => {
