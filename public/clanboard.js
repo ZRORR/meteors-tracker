@@ -371,31 +371,20 @@ function initWarMapInteractions() {
   vp.onwheel = (e) => { e.preventDefault(); zoomWarMap(e.deltaY < 0 ? 0.1 : -0.1); };
 }
 
-function _mapRand(seedStr) {
-  let h = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619);
-  }
-  return ((h >>> 0) % 1000) / 1000;
-}
-
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
   if (!all.length) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 760, rowH = 96, topPad = 68, H = topPad + all.length * rowH + 44;
+  const W = 720, rowH = 104, topPad = 76, H = topPad + all.length * rowH + 40;
   warMapState.w = W; warMapState.h = H;
 
-  const scatter = (m, i, isOur) => {
-    const rx = _mapRand(`${m.pos}|${isOur ? m.tag : m.oppTag || i}|x`);
-    const ry = _mapRand(`${m.pos}|${isOur ? m.tag : m.oppTag || i}|y`);
-    const x = isOur ? Math.round(78 + rx * 224) : Math.round(458 + rx * 224);
-    const y = Math.round(topPad + i * rowH + 26 + (ry - 0.5) * 28);
-    return { x, y };
+  const posOf = (idx, isOur) => {
+    const wave = Math.sin(idx * 0.85) * 40;
+    return { x: Math.round(isOur ? (175 + wave) : (545 - wave)), y: topPad + idx * rowH + 36 };
   };
-  const ourC = all.map((m, i) => scatter(m, i, true));
-  const oppC = all.map((m, i) => scatter(m, i, false));
+  const ourC = all.map((_, i) => posOf(i, true));
+  const oppC = all.map((_, i) => posOf(i, false));
 
   let svg = '';
   if (!isPrep) {
@@ -408,17 +397,17 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
         const col = h.stars === 3 && (wt !== 'regular' || h.mult === 1)
           ? '#34D399' : (h.stars >= 2 ? '#FBBF24' : '#E4E4E7');
         const cy = (a.y + b.y) / 2 + (hi === 0 ? -28 : 28);
-        svg += `<path d="M ${a.x} ${a.y} Q 380 ${cy} ${b.x} ${b.y}" fill="none" ` +
+        svg += `<path d="M ${a.x} ${a.y} Q 360 ${cy} ${b.x} ${b.y}" fill="none" ` +
           `stroke="${col}" stroke-opacity="${dim ? 0.15 : 0.85}" stroke-width="2" />`;
       });
     });
   }
 
-  const base = (pos, name, tag, th, rush, isOur, stars, hitsStr, dim) => {
+  const base = (x, y, pos, name, tag, th, rush, isOur, stars, hitsStr, dim) => {
     const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
     const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" class="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] pointer-events-none" />`
-      : '<span class="w-10 h-10 rounded-full bg-black/40 text-white text-[10px] font-bold flex items-center justify-center">TH?</span>';
+      ? `<img src="${u}" alt="TH${th}" class="w-14 h-14 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)] pointer-events-none shrink-0" />`
+      : '<span class="w-11 h-11 rounded-full bg-black/45 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
     const rTxt = rush !== undefined ? (rush === 0 ? ' • Max' : ` • ${rush}%`) : '';
     const stTxt = !isOur && stars > 0
       ? `<div class="text-[10px] leading-none text-amber-400 war-land-label mt-0.5">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : '';
@@ -426,12 +415,12 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
       ? `<div class="text-[9.5px] font-mono text-emerald-300 font-bold leading-none war-land-label mt-0.5">${hitsStr}</div>` : '';
     const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
     const pCol = isOur ? 'bg-emerald-600' : 'bg-rose-600';
-    return `<div ${tAttr} style="transform:translate(-50%,-50%)" ` +
-      `class="war-base-node absolute flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-30' : ''}">` +
-      `<div class="relative flex items-center justify-center">${ic}` +
-      `<span class="absolute -top-1 -left-1.5 w-5 h-5 rounded-full ${pCol} text-white font-mono text-[9.5px] font-extrabold flex items-center justify-center shadow-md">${pos}</span></div>` +
-      `<div class="mt-0.5 text-center max-w-[122px] war-land-label">` +
-      `<div class="text-[11px] font-extrabold text-white truncate leading-tight">${escapeHtml(name)}</div>` +
+    return `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
+      `class="war-base-node absolute w-[132px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-30' : ''}">` +
+      `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${ic}` +
+      `<span class="absolute -top-0.5 -left-1 w-5 h-5 rounded-full ${pCol} text-white font-mono text-[9.5px] font-extrabold flex items-center justify-center shadow-md">${pos}</span></div>` +
+      `<div class="mt-0.5 w-full text-center war-land-label">` +
+      `<div class="text-[11px] font-extrabold text-white truncate leading-tight px-1">${escapeHtml(name)}</div>` +
       `<div class="text-[9.5px] font-mono font-semibold text-white/85 leading-tight">TH${th || '?'}${rTxt}</div>${stTxt}${hTxt}</div></div>`;
   };
 
@@ -441,19 +430,25 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
     const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
     const hStr = !isPrep ? `${(m.attacks || []).length}/${lim} hits` : '';
-    nodes += `<div style="position:absolute;left:${ourC[i].x}px;top:${ourC[i].y}px">` +
-      `${base(m.pos, m.name, m.tag, mt, rv, true, 0, hStr, dim)}</div>`;
+    nodes += base(ourC[i].x, ourC[i].y, m.pos, m.name, m.tag, mt, rv, true, 0, hStr, dim);
     const oppT = String(m.oppTag || '').trim().toUpperCase();
     const oppNm = m.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || `Enemy #${m.pos}`;
     const orv = oppT ? window.warRushCache[oppT] : undefined;
     const bestS = !isPrep ? Math.max(0, ...all.flatMap(o => (o.attacks || []).filter(at => at.defPos === m.pos).map(at => at.stars || 0))) : 0;
-    nodes += `<div style="position:absolute;left:${oppC[i].x}px;top:${oppC[i].y}px">` +
-      `${base(m.pos, oppNm, oppT, m.oppTh || 0, orv, false, bestS, '', dim)}</div>`;
+    nodes += base(oppC[i].x, oppC[i].y, m.pos, oppNm, oppT, m.oppTh || 0, orv, false, bestS, '', dim);
   });
 
+  const ourLogo = d.badge || d.badgeUrls?.small || '';
+  const oppLogo = d.warBoard?.oppBadge || d.war?.opp?.badge || d.war?.opp?.badgeUrls?.small || '';
+  const shieldSvg = '<svg class="w-4 h-4 shrink-0 text-white/85" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.5 9.4-7 11-3.5-1.6-7-6-7-11V5l7-3z"/></svg>';
+  const clanHdr = (x, logo, name) => {
+    const ic = logo ? `<img src="${escapeHtml(logo)}" alt="" class="w-5 h-5 object-contain shrink-0" />` : shieldSvg;
+    return `<div style="left:${x}px" class="absolute top-3 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 text-white text-[11px] font-bold war-land-label whitespace-nowrap">${ic}<span>${escapeHtml(name)}</span></div>`;
+  };
+
   const stage = `<div id="warBattleStage" style="width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform" class="relative">` +
-    `<div class="absolute top-3 left-[190px] -translate-x-1/2 px-3 py-1 rounded-full bg-black/45 text-white text-[10.5px] font-bold war-land-label">${escapeHtml(d.name || 'Your Clan')}</div>` +
-    `<div class="absolute top-3 left-[570px] -translate-x-1/2 px-3 py-1 rounded-full bg-black/45 text-white text-[10.5px] font-bold war-land-label">${escapeHtml(d.warBoard?.oppName || 'Opponent')}</div>` +
+    clanHdr(180, ourLogo, d.name || 'Your Clan') +
+    clanHdr(540, oppLogo, d.warBoard?.oppName || 'Opponent') +
     `<svg width="${W}" height="${H}" class="absolute inset-0 pointer-events-none">${svg}</svg>` +
     `${nodes}</div>`;
 

@@ -226,27 +226,33 @@ button:focus:not(:focus-visible) { outline: none; }
   }
 }
 
-/* Interactive War Battlefield Surface (Natural Land) */
+/* Interactive War Battlefield Surface (3D Terrain + Dot Texture) */
 .war-map-surface {
-  background-color: #6b8e4e;
+  background-color: #658648;
   background-image:
-    radial-gradient(ellipse at 25% 20%, rgba(152,190,104,0.55), transparent 52%),
-    radial-gradient(ellipse at 75% 35%, rgba(134,174,90,0.45), transparent 48%),
-    radial-gradient(ellipse at 30% 75%, rgba(90,130,62,0.55), transparent 50%),
-    radial-gradient(ellipse at 72% 80%, rgba(140,175,92,0.4), transparent 52%),
-    linear-gradient(90deg, transparent 47%, rgba(168,146,108,0.34) 49%, rgba(148,128,92,0.42) 50%, rgba(168,146,108,0.34) 51%, transparent 53%);
+    radial-gradient(circle, rgba(255,255,255,0.22) 1px, transparent 1.2px),
+    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(15,28,12,0.34) 100%),
+    radial-gradient(ellipse at 24% 22%, rgba(166,204,114,0.52), transparent 48%),
+    radial-gradient(ellipse at 76% 36%, rgba(132,172,88,0.42), transparent 46%),
+    radial-gradient(ellipse at 32% 78%, rgba(74,112,50,0.55), transparent 50%),
+    linear-gradient(90deg, transparent 47%, rgba(168,146,108,0.32) 49%, rgba(140,120,86,0.42) 50%, rgba(168,146,108,0.32) 51%, transparent 53%);
+  background-size: 18px 18px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  box-shadow: inset 0 12px 32px rgba(0,0,0,0.18), inset 0 -12px 28px rgba(0,0,0,0.2);
 }
 .dark .war-map-surface {
-  background-color: #19241c;
+  background-color: #141d17;
   background-image:
-    radial-gradient(ellipse at 25% 20%, rgba(44,68,50,0.65), transparent 52%),
-    radial-gradient(ellipse at 75% 35%, rgba(36,56,42,0.55), transparent 48%),
-    radial-gradient(ellipse at 30% 75%, rgba(20,32,24,0.7), transparent 50%),
-    radial-gradient(ellipse at 72% 80%, rgba(42,60,46,0.45), transparent 52%),
-    linear-gradient(90deg, transparent 47%, rgba(62,56,46,0.45) 49%, rgba(48,44,36,0.55) 50%, rgba(62,56,46,0.45) 51%, transparent 53%);
+    radial-gradient(circle, rgba(255,255,255,0.11) 1px, transparent 1.2px),
+    radial-gradient(ellipse at 50% 50%, transparent 42%, rgba(0,0,0,0.52) 100%),
+    radial-gradient(ellipse at 24% 22%, rgba(44,70,52,0.62), transparent 48%),
+    radial-gradient(ellipse at 76% 36%, rgba(34,52,40,0.52), transparent 46%),
+    radial-gradient(ellipse at 32% 78%, rgba(14,24,18,0.75), transparent 50%),
+    linear-gradient(90deg, transparent 47%, rgba(56,50,42,0.45) 49%, rgba(42,38,32,0.55) 50%, rgba(56,50,42,0.45) 51%, transparent 53%);
+  background-size: 18px 18px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  box-shadow: inset 0 14px 36px rgba(0,0,0,0.45), inset 0 -14px 32px rgba(0,0,0,0.45);
 }
 .war-base-node { transition: transform 0.15s ease; }
-.war-base-node:hover { transform: translate(-50%, -50%) scale(1.08) !important; z-index: 15; }
+.war-base-node:hover { transform: translate(-50%, -50%) scale(1.07) !important; z-index: 15; }
 .war-land-label {
   text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.65);
 }
