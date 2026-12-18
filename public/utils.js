@@ -128,7 +128,8 @@ function applyThemeState(nextDark, options = {}) {
   if (typeof updateActiveTabStyles === 'function') {
     updateActiveTabStyles();
   }
-  if (typeof syncDrawerControls === 'function') syncDrawerControls();
+  const _dt = document.getElementById('drawerThemeToggle');
+  if (_dt) _dt.checked = nextDark;
 
   if (currentTab !== 'Overview' && currentRows.length > 0) {
     if (typeof updateChartTheme === 'function' && activityChartInstance) {
@@ -894,7 +895,7 @@ function applySplitView(enabled) {
   }
   if (tableScroll) {
     tableScroll.className = activeSplit
-      ? 'overflow-x-auto lg:max-h-[calc(100vh-16.5rem)] lg:overflow-y-auto'
+      ? 'overflow-x-auto lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto'
       : 'overflow-x-auto';
   }
   if (leaderboardTable) {

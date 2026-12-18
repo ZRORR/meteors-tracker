@@ -1365,7 +1365,8 @@ function injectDrawerBrand() {
   if (sw) { sw.classList.add('hidden'); sw.hidden = true; }
   const track = document.getElementById('drawerTrack');
   const mainPane = track?.firstElementChild;
-  if (mainPane) {
+  if (mainPane && mainPane.dataset.branded !== '1') {
+    mainPane.dataset.branded = '1';
     mainPane.querySelectorAll('.rounded-2xl.bg-zinc-50, .rounded-2xl.dark\\:bg-zinc-800\\/60').forEach(box => {
       if (box.id === 'drawerSyncCard' || box.id === 'drawerAcctCard' || box.closest('#drawerAcctForm')) return;
       box.classList.remove('rounded-2xl', 'bg-zinc-50', 'dark:bg-zinc-800/60', 'divide-y', 'divide-line/60', 'dark:divide-zinc-700/60', 'p-3.5');
