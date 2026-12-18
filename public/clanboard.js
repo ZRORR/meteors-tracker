@@ -311,7 +311,7 @@ function zoomWarMap(delta) {
 function resetWarMapView() {
   const vp = document.getElementById('warBattleViewport');
   const vpW = vp?.clientWidth || 640;
-  const fit = Math.min(1.05, Math.max(0.68, (vpW - 16) / warMapState.w));
+  const fit = Math.min(1.05, Math.max(0.55, (vpW - 16) / warMapState.w));
   warMapState.scale = Number(fit.toFixed(2));
   warMapState.tx = Math.round((vpW - warMapState.w * warMapState.scale) / 2);
   warMapState.ty = 8;
@@ -371,17 +371,58 @@ function initWarMapInteractions() {
   vp.onwheel = (e) => { e.preventDefault(); zoomWarMap(e.deltaY < 0 ? 0.1 : -0.1); };
 }
 
+function drawWarTerrainDots() {
+  const cv = document.getElementById('warTerrainCanvas');
+  if (!cv) return;
+  const W = Number(cv.dataset.w) || 900, H = Number(cv.dataset.h) || 1200;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const dark = typeof isDarkMode === 'function' && isDarkMode();
+  const rgb = dark ? '228,228,231' : '24,24,27';
+  const step = 16;
+  for (let gy = step; gy < H - 4; gy += step) {
+    const rowOff = (Math.round(gy / step) % 2) * (step * 0.5);
+    for (let gx = step + rowOff; gx < W - 4; gx += step) {
+      const nx = gx / W, ny = gy / 440;
+      const valley = 1 - Math.exp(-Math.pow((nx - 0.5) / 0.11, 2));
+      const h1 = Math.sin(nx * 9.5 + 0.6) * Math.cos(ny * 4.2);
+      const h2 = 0.55 * Math.sin(nx * 18.0 - ny * 6.5);
+      const h3 = 0.35 * Math.cos(nx * 24.0 + ny * 11.0);
+      const rawH = (0.48 + 0.28 * h1 + 0.18 * h2 + 0.12 * h3) * (0.22 + 0.78 * valley);
+      const z = Math.max(0, Math.min(1, rawH));
+      const dx = Math.cos(nx * 9.5 + 0.6) * 0.5 + Math.cos(nx * 18.0 - ny * 6.5) * 0.4;
+      const dy = -Math.sin(ny * 4.2) * 0.5;
+      const light = Math.max(0, Math.min(1, 0.5 - dx * 0.35 - dy * 0.25));
+      const py = gy - z * 10;
+      const r = 0.65 + z * 1.75;
+      const alpha = Math.min(0.65, 0.06 + z * 0.28 + light * 0.18);
+      ctx.fillStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(gx, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
   if (!all.length) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 720, rowH = 104, topPad = 76, H = topPad + all.length * rowH + 40;
+  const W = 900, rowH = 128, topPad = 92, H = topPad + all.length * rowH + 44;
   warMapState.w = W; warMapState.h = H;
 
   const posOf = (idx, isOur) => {
-    const wave = Math.sin(idx * 0.85) * 40;
-    return { x: Math.round(isOur ? (175 + wave) : (545 - wave)), y: topPad + idx * rowH + 36 };
+    const spread = Math.sin(idx * 1.45 + 0.4) * 76 + Math.cos(idx * 0.72) * 34;
+    const x = Math.round(isOur ? (220 + spread) : (680 - spread));
+    const y = Math.round(topPad + idx * rowH + 38 + Math.cos(idx * 1.15) * 10);
+    return { x, y };
   };
   const ourC = all.map((_, i) => posOf(i, true));
   const oppC = all.map((_, i) => posOf(i, false));
@@ -395,10 +436,10 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
         const j = all.findIndex(x => x.pos === h.defPos);
         const b = j >= 0 ? oppC[j] : oppC[i];
         const col = h.stars === 3 && (wt !== 'regular' || h.mult === 1)
-          ? '#34D399' : (h.stars >= 2 ? '#FBBF24' : '#E4E4E7');
-        const cy = (a.y + b.y) / 2 + (hi === 0 ? -28 : 28);
-        svg += `<path d="M ${a.x} ${a.y} Q 360 ${cy} ${b.x} ${b.y}" fill="none" ` +
-          `stroke="${col}" stroke-opacity="${dim ? 0.15 : 0.85}" stroke-width="2" />`;
+          ? '#10B981' : (h.stars >= 2 ? '#F59E0B' : '#71717A');
+        const cy = (a.y + b.y) / 2 + (hi === 0 ? -34 : 34);
+        svg += `<path d="M ${a.x} ${a.y} Q 450 ${cy} ${b.x} ${b.y}" fill="none" ` +
+          `stroke="${col}" stroke-opacity="${dim ? 0.15 : 0.85}" stroke-width="2.2" />`;
       });
     });
   }
@@ -406,22 +447,22 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
   const base = (x, y, pos, name, tag, th, rush, isOur, stars, hitsStr, dim) => {
     const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
     const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" class="w-14 h-14 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)] pointer-events-none shrink-0" />`
-      : '<span class="w-11 h-11 rounded-full bg-black/45 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
+      ? `<img src="${u}" alt="TH${th}" class="w-14 h-14 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.38)] pointer-events-none shrink-0" />`
+      : '<span class="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
     const rTxt = rush !== undefined ? (rush === 0 ? ' • Max' : ` • ${rush}%`) : '';
     const stTxt = !isOur && stars > 0
-      ? `<div class="text-[10px] leading-none text-amber-400 war-land-label mt-0.5">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : '';
+      ? `<div class="text-[10px] leading-none text-amber-500 war-land-label mt-0.5">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : '';
     const hTxt = isOur && hitsStr
-      ? `<div class="text-[9.5px] font-mono text-emerald-300 font-bold leading-none war-land-label mt-0.5">${hitsStr}</div>` : '';
+      ? `<div class="text-[9.5px] font-mono text-emerald-600 dark:text-emerald-400 font-bold leading-none war-land-label mt-0.5">${hitsStr}</div>` : '';
     const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
     const pCol = isOur ? 'bg-emerald-600' : 'bg-rose-600';
     return `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
-      `class="war-base-node absolute w-[132px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-30' : ''}">` +
+      `class="war-base-node absolute w-[140px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
       `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${ic}` +
       `<span class="absolute -top-0.5 -left-1 w-5 h-5 rounded-full ${pCol} text-white font-mono text-[9.5px] font-extrabold flex items-center justify-center shadow-md">${pos}</span></div>` +
       `<div class="mt-0.5 w-full text-center war-land-label">` +
-      `<div class="text-[11px] font-extrabold text-white truncate leading-tight px-1">${escapeHtml(name)}</div>` +
-      `<div class="text-[9.5px] font-mono font-semibold text-white/85 leading-tight">TH${th || '?'}${rTxt}</div>${stTxt}${hTxt}</div></div>`;
+      `<div class="text-[11px] font-extrabold text-ink dark:text-zinc-100 truncate leading-tight px-1">${escapeHtml(name)}</div>` +
+      `<div class="text-[9.5px] font-mono font-semibold text-zinc-600 dark:text-zinc-400 leading-tight">TH${th || '?'}${rTxt}</div>${stTxt}${hTxt}</div></div>`;
   };
 
   let nodes = '';
@@ -440,25 +481,26 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
 
   const ourLogo = d.badge || d.badgeUrls?.small || '';
   const oppLogo = d.warBoard?.oppBadge || d.war?.opp?.badge || d.war?.opp?.badgeUrls?.small || '';
-  const shieldSvg = '<svg class="w-4 h-4 shrink-0 text-white/85" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.5 9.4-7 11-3.5-1.6-7-6-7-11V5l7-3z"/></svg>';
+  const shieldSvg = '<svg class="w-4 h-4 shrink-0 opacity-75" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.5 9.4-7 11-3.5-1.6-7-6-7-11V5l7-3z"/></svg>';
   const clanHdr = (x, logo, name) => {
     const ic = logo ? `<img src="${escapeHtml(logo)}" alt="" class="w-5 h-5 object-contain shrink-0" />` : shieldSvg;
-    return `<div style="left:${x}px" class="absolute top-3 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 text-white text-[11px] font-bold war-land-label whitespace-nowrap">${ic}<span>${escapeHtml(name)}</span></div>`;
+    return `<div style="left:${x}px" class="absolute top-4 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-line dark:border-zinc-700 text-ink dark:text-zinc-100 text-[11px] font-bold shadow-xs whitespace-nowrap">${ic}<span>${escapeHtml(name)}</span></div>`;
   };
 
   const stage = `<div id="warBattleStage" style="width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform" class="relative">` +
-    clanHdr(180, ourLogo, d.name || 'Your Clan') +
-    clanHdr(540, oppLogo, d.warBoard?.oppName || 'Opponent') +
+    `<canvas id="warTerrainCanvas" data-w="${W}" data-h="${H}" style="width:${W}px;height:${H}px" class="absolute inset-0 pointer-events-none"></canvas>` +
+    clanHdr(220, ourLogo, d.name || 'Your Clan') +
+    clanHdr(680, oppLogo, d.warBoard?.oppName || 'Opponent') +
     `<svg width="${W}" height="${H}" class="absolute inset-0 pointer-events-none">${svg}</svg>` +
     `${nodes}</div>`;
 
-  const hud = '<div data-map-hud="1" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-black/55 backdrop-blur-md text-white rounded-xl p-1 shadow-md text-[11px]">' +
-    '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +
-    '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold">100%</button>' +
-    '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">+</button>' +
-    '<span class="w-px h-4 bg-white/25 mx-0.5"></span>' +
-    `<button type="button" onclick="toggleWarMapFullscreen()" class="px-2 h-6 rounded-lg bg-white text-zinc-900 text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button></div>` +
-    '<div data-map-hud="1" class="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-black/50 text-white/90 text-[10px] pointer-events-none">Drag to pan • Tap base for profile</div>';
+  const hud = '<div data-map-hud="1" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border border-line dark:border-zinc-700 rounded-xl p-1 shadow-sm text-[11px]">' +
+    '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">−</button>' +
+    '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold text-zinc-600 dark:text-zinc-300">100%</button>' +
+    '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">+</button>' +
+    '<span class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></span>' +
+    `<button type="button" onclick="toggleWarMapFullscreen()" class="px-2 h-6 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button></div>` +
+    '<div data-map-hud="1" class="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-white/85 dark:bg-zinc-900/85 border border-line/80 dark:border-zinc-700/80 text-[10px] text-zinc-600 dark:text-zinc-300 pointer-events-none">Drag to pan • Tap base for profile</div>';
 
   const vpCls = warMapFull
     ? 'fixed inset-0 z-50 war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing'
@@ -788,7 +830,7 @@ function renderClanboard(opts = {}) {
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
   initWarMarkerDrag();
-  if (clanboardTab === 'war' && warViewMode === 'map') initWarMapInteractions();
+  if (clanboardTab === 'war' && warViewMode === 'map') { drawWarTerrainDots(); initWarMapInteractions(); }
   statsEl.innerHTML = (view.stats || []).map(([lbl, val, cls]) => `<div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3 py-2 shadow-apple"><div class="text-[10px] font-medium text-muted dark:text-zinc-400 truncate">${lbl}</div><div class="font-mono text-sm font-extrabold mt-0.5 tabular-nums ${cls}">${val}</div></div>`).join('') + (view.extraStatHtml || '');
   if (footEl) footEl.textContent = view.footer || '';
   if (opts.animateTab && bodyEl.animate) {

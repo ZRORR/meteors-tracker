@@ -226,33 +226,18 @@ button:focus:not(:focus-visible) { outline: none; }
   }
 }
 
-/* Interactive War Battlefield Surface (3D Terrain + Dot Texture) */
+/* Interactive War Battlefield Surface (Neutral + 3D Dot Terrain) */
 .war-map-surface {
-  background-color: #658648;
-  background-image:
-    radial-gradient(circle, rgba(255,255,255,0.22) 1px, transparent 1.2px),
-    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(15,28,12,0.34) 100%),
-    radial-gradient(ellipse at 24% 22%, rgba(166,204,114,0.52), transparent 48%),
-    radial-gradient(ellipse at 76% 36%, rgba(132,172,88,0.42), transparent 46%),
-    radial-gradient(ellipse at 32% 78%, rgba(74,112,50,0.55), transparent 50%),
-    linear-gradient(90deg, transparent 47%, rgba(168,146,108,0.32) 49%, rgba(140,120,86,0.42) 50%, rgba(168,146,108,0.32) 51%, transparent 53%);
-  background-size: 18px 18px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
-  box-shadow: inset 0 12px 32px rgba(0,0,0,0.18), inset 0 -12px 28px rgba(0,0,0,0.2);
+  background: #fafafa;
 }
 .dark .war-map-surface {
-  background-color: #141d17;
-  background-image:
-    radial-gradient(circle, rgba(255,255,255,0.11) 1px, transparent 1.2px),
-    radial-gradient(ellipse at 50% 50%, transparent 42%, rgba(0,0,0,0.52) 100%),
-    radial-gradient(ellipse at 24% 22%, rgba(44,70,52,0.62), transparent 48%),
-    radial-gradient(ellipse at 76% 36%, rgba(34,52,40,0.52), transparent 46%),
-    radial-gradient(ellipse at 32% 78%, rgba(14,24,18,0.75), transparent 50%),
-    linear-gradient(90deg, transparent 47%, rgba(56,50,42,0.45) 49%, rgba(42,38,32,0.55) 50%, rgba(56,50,42,0.45) 51%, transparent 53%);
-  background-size: 18px 18px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
-  box-shadow: inset 0 14px 36px rgba(0,0,0,0.45), inset 0 -14px 32px rgba(0,0,0,0.45);
+  background: #09090b;
 }
 .war-base-node { transition: transform 0.15s ease; }
 .war-base-node:hover { transform: translate(-50%, -50%) scale(1.07) !important; z-index: 15; }
 .war-land-label {
-  text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.65);
+  text-shadow: 0 1px 4px rgba(255,255,255,0.95), 0 0 8px rgba(255,255,255,0.85);
+}
+.dark .war-land-label {
+  text-shadow: 0 1px 4px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.85);
 }

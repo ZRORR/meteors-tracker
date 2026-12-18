@@ -130,6 +130,7 @@ function applyThemeState(nextDark, options = {}) {
   }
   const _dt = document.getElementById('drawerThemeToggle');
   if (_dt) _dt.checked = nextDark;
+  if (typeof drawWarTerrainDots === 'function') drawWarTerrainDots();
 
   if (currentTab !== 'Overview' && currentRows.length > 0) {
     if (typeof updateChartTheme === 'function' && activityChartInstance) {
