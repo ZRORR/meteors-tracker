@@ -126,7 +126,7 @@ function syncAppNavigation() {
   const headerEl = hdr?.closest('header');
   if (headerEl) {
     const isFixed = getComputedStyle(headerEl).position === 'fixed';
-    headerEl.classList.toggle('lg:left-[276px]', deskSide && isFixed);
+    headerEl.classList.toggle('lg:left-[288px]', deskSide && isFixed);
   }
   const menuBtn = document.querySelector('header button[onclick*="openSideDrawer"]');
   if (menuBtn) menuBtn.classList.toggle('lg:hidden', deskSide);
@@ -1164,6 +1164,33 @@ function switchHomeProfileAccount(tag) {
   if (typeof setActiveCocAccount === 'function') setActiveCocAccount(tag);
   if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache || { name: 'mEtEorsClashed5', tag: '#88Q2PUGL', memberList: [] }, false);
 }
+function buildClansSidePanelHtml(currentD) {
+  const clans = typeof getDrawerClansList === 'function' ? getDrawerClansList() : [];
+  const activeTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
+  const rows = clans.length ? clans.map(c => {
+    const act = c.tag === activeTag;
+    const ic = c.badge
+      ? `<img src="${escapeHtml(c.badge)}" alt="" class="w-8 h-8 object-contain shrink-0" />`
+      : `<span class="w-8 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-700 text-xs font-bold flex items-center justify-center shrink-0">C</span>`;
+    const sub = c.accts?.length ? c.accts.join(', ') : c.tag;
+    return `<div class="rounded-2xl border transition-all flex items-center justify-between gap-2 px-3 py-2.5 ${act ? 'bg-white dark:bg-zinc-900 border-blue-500/40 dark:border-zinc-500 shadow-xs' : 'bg-white/60 dark:bg-zinc-900/50 border-line/70 dark:border-zinc-800 hover:bg-white dark:hover:bg-zinc-900'}">` +
+      `<button type="button" onclick="viewClanInHome('${escapeHtml(c.tag)}', { subTab: homeSubTab === 'clan' ? 'clan' : 'home' })" class="flex-1 min-w-0 flex items-center gap-2.5 text-left">` +
+      `${ic}<div class="min-w-0 flex-1"><div class="flex items-center gap-1.5"><span class="text-xs font-bold truncate ${act ? 'text-blue-600 dark:text-white' : 'text-ink dark:text-zinc-100'}">${escapeHtml(c.name)}</span></div>` +
+      `<div class="text-[10.5px] text-muted dark:text-zinc-400 truncate mt-0.5">${escapeHtml(sub)}</div></div>` +
+      `${act ? '<span class="w-2 h-2 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span>' : ''}</button>` +
+      `${c.saved && !c.accts?.length ? `<button type="button" onclick="toggleSaveClan({tag:'${escapeHtml(c.tag)}',name:'${escapeHtml(c.name)}'})" title="Remove" class="w-6 h-6 rounded-full text-[11px] text-zinc-400 hover:text-rose-500 shrink-0">✕</button>` : ''}` +
+      `</div>`;
+  }).join('') : '<div class="rounded-2xl bg-white/60 dark:bg-zinc-900/50 p-4 text-center text-xs text-muted">No clans linked yet</div>';
+
+  return `<aside class="lg:col-span-4 lg:sticky lg:top-20 rounded-3xl bg-zinc-100/95 dark:bg-zinc-950/75 border border-line dark:border-zinc-800 p-4 sm:p-5 space-y-3.5">` +
+    `<div class="flex items-center justify-between gap-2"><h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">Your Clans</h3><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${clans.length}</span></div>` +
+    `<div class="space-y-2">${rows}</div>` +
+    `<form onsubmit="submitGuestClanSearch(event)" class="pt-2 border-t border-line/70 dark:border-zinc-800 flex gap-1.5">` +
+    `<input id="guestClanInput" type="text" placeholder="Add or view #ClanTag..." autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans focus:outline-none focus:border-blue-500" />` +
+    `<button type="submit" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0 active:scale-95">Go</button>` +
+    `</form></aside>`;
+}
+
 function renderClanHomeHub(d, animateBody = false) {
   const hub = document.getElementById('homeLiveHub'), fb = document.getElementById('homeEmptyFallback');
   if (!hub || !d || !d.name) return;
@@ -1246,7 +1273,9 @@ function renderClanHomeHub(d, animateBody = false) {
   } catch (err) { profileBody = `<div class="rounded-3xl bg-rose-500/10 p-5 text-xs font-mono text-rose-500">Profile error: ${escapeHtml(err?.message || String(err))}</div>`; }
   }
   const tabCls = t => `px-0.5 py-0.5 text-xs transition-colors duration-150 ${homeSubTab === t ? 'font-bold text-ink dark:text-zinc-100' : 'font-medium text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300'}`;
-  const bodyHtml = homeSubTab === 'profile' ? profileBody : (homeSubTab === 'clan' ? clanBody : (homeSubTab === 'events' ? eventsBody : homeBody));
+  const rawBody = homeSubTab === 'profile' ? profileBody : (homeSubTab === 'clan' ? clanBody : (homeSubTab === 'events' ? eventsBody : homeBody));
+  const showClansSide = (homeSubTab === 'home' || homeSubTab === 'clan') && !(isAuthGateActive() || isCocVerificationPending());
+  const bodyHtml = showClansSide ? `<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start"><div class="lg:col-span-8 space-y-4 sm:space-y-5">${rawBody}</div>${buildClansSidePanelHtml(d)}</div>` : rawBody;
   const _pChipScr = document.getElementById('homeProfChips')?.scrollLeft || 0;
   hub.innerHTML = `<div class="flex items-center gap-4 px-1"><button type="button" onclick="setHomeSubTab('home')" class="${tabCls('home')}">Home</button><button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${profTabLabel}</button><button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${isOwn ? 'Clan' : escapeHtml(d.name)}</button><button type="button" onclick="setHomeSubTab('events')" class="${tabCls('events')}">Events</button></div><div id="homeTabBody" class="space-y-4 sm:space-y-5">${bodyHtml}</div>`;
   const _hpc = document.getElementById('homeProfChips'); if (_hpc && _pChipScr > 0) _hpc.scrollLeft = _pChipScr;

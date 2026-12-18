@@ -228,6 +228,8 @@
                   <span class="font-semibold text-zinc-600 dark:text-zinc-400">Est. Finish <span class="text-[10px] font-normal">(at current pace)</span></span>
                   <span id="modalProjectedTotalVal" class="font-mono font-extrabold text-blue-600 dark:text-white text-right">0.00 pts</span>
                 </div>
+                <div id="drawerAccountPane" class="hidden space-y-4"></div>
+                <div id="drawerNotifPane" class="hidden space-y-3"></div>
               </div>
             </div>
           </div>
@@ -478,14 +480,6 @@
                 </div>
 
 
-                <div id="drawerClansSection" class="space-y-2">
-                  <div class="px-1 flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Clans</span>
-                    <button type="button" onclick="openClanSearchInDrawer()" class="text-[11px] font-semibold text-blue-600 dark:text-white hover:underline">+ Add</button>
-                  </div>
-                  <div id="drawerClansList" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden"></div>
-                </div>
-
                 <div class="space-y-2">
                   <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Tools &amp; Info</div>
                   <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
@@ -501,7 +495,7 @@
                 </div>
               </div>
 
-              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-5 pt-3 pb-4 text-xs">
+              <div class="w-1/2 h-full overflow-y-auto overscroll-contain px-4 pt-3 pb-4 text-xs">
                 <div id="drawerSettingsPane" class="space-y-5">
                 <div class="space-y-2">
                   <div class="px-1 flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Notifications</span><button type="button" onclick="openRecentNotifsPane('settings')" class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-white hover:underline active:scale-95"><span id="settingsRecentDot" class="hidden w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Recent ›</span></button></div>
@@ -554,26 +548,7 @@
         </aside>
       </div>
 
-      <!-- Slide-Up Sheet for Accounts & Alerts -->
-      <div id="upDrawer" role="dialog" aria-modal="true" aria-label="Account Details" class="fixed inset-0 z-[60] hidden">
-        <div class="up-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeUpDrawer()"></div>
-        <div id="upDrawerPanel" class="up-panel fixed inset-x-0 bottom-0 sm:inset-auto sm:bottom-6 sm:left-1/2 w-full sm:max-w-lg max-h-[88dvh] bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl border border-line dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden">
-          <div class="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0"><span class="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700"></span></div>
-          <div class="px-5 py-3.5 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-            <div class="flex items-center gap-2 min-w-0">
-              <button id="upDrawerBackBtn" type="button" onclick="onUpDrawerBack()" aria-label="Back" class="hidden w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-ink dark:text-zinc-100 active:scale-90">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-              </button>
-              <span id="upDrawerTitle" class="text-base font-extrabold text-ink dark:text-zinc-100 truncate">Accounts</span>
-            </div>
-            <button type="button" onclick="closeUpDrawer()" aria-label="Close" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0 active:scale-90">✕</button>
-          </div>
-          <div id="upDrawerBody" class="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 text-xs space-y-4">
-            <div id="drawerAccountPane" class="hidden space-y-4"></div>
-            <div id="drawerNotifPane" class="hidden space-y-3"></div>
-          </div>
-        </div>
-      </div>
+
     `;
   }
 })();

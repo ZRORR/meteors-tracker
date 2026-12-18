@@ -401,64 +401,36 @@ function syncDrawerControls() {
   syncNotifControls();
 }
 
-let _notifReturnPage = 'account', _notifViewTag = '', isManageAccounts = false, pendingRemoveTag = '', _upCloseTimer = null;
-function openUpDrawer(page) {
-  const ud = document.getElementById('upDrawer');
-  if (!ud) return;
-  clearTimeout(_upCloseTimer);
-  if (!isDesktopSidebarMode()) closeSideDrawer();
-  if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
-  if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
-  document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
-  document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
-  const ttl = document.getElementById('upDrawerTitle');
-  if (ttl) ttl.textContent = page === 'notifs' ? 'Recent Alerts' : 'Accounts';
-  document.getElementById('upDrawerBackBtn')?.classList.toggle('hidden', page !== 'notifs');
-  ud.classList.remove('hidden');
-  document.documentElement.classList.add('modal-open');
-  requestAnimationFrame(() => requestAnimationFrame(() => ud.classList.add('is-open')));
-}
-function closeUpDrawer() {
-  const ud = document.getElementById('upDrawer');
-  if (!ud || ud.classList.contains('hidden')) return;
-  isManageAccounts = false; pendingRemoveTag = '';
-  ud.classList.remove('is-open');
-  document.documentElement.classList.remove('modal-open');
-  clearTimeout(_upCloseTimer);
-  _upCloseTimer = setTimeout(() => {
-    ud.classList.add('hidden');
-    document.getElementById('drawerAccountPane')?.classList.add('hidden');
-    document.getElementById('drawerNotifPane')?.classList.add('hidden');
-  }, 260);
-}
-function onUpDrawerBack() {
-  if (_notifReturnPage === 'settings') {
-    closeUpDrawer();
-    if (!isDesktopSidebarMode()) openSideDrawer();
-    setDrawerPage('settings');
+let _notifReturnPage = 'account', _notifViewTag = '', isManageAccounts = false, pendingRemoveTag = '';
+function onDrawerSubBack() {
+  if (!document.getElementById('drawerNotifPane')?.classList.contains('hidden')) {
+    setDrawerPage(_notifReturnPage === 'settings' ? 'settings' : 'account');
   } else {
-    openUpDrawer('account');
+    setDrawerPage('main');
   }
 }
-function onDrawerSubBack() { setDrawerPage('main'); }
 function openRecentNotifsPane(fromPage = 'account', tag = '') {
   _notifReturnPage = fromPage === 'settings' ? 'settings' : 'account';
   _notifViewTag = tag ? String(tag).toUpperCase() : (typeof getActiveWatchTag === 'function' ? getActiveWatchTag() : '');
-  openUpDrawer('notifs');
+  setDrawerPage('notifs');
 }
 function setDrawerPage(page) {
-  if (page === 'account' || page === 'notifs') { openUpDrawer(page); return; }
   if (page === 'settings' && typeof markViewSeen === 'function') markViewSeen('settings');
   if (page === 'main') { isManageAccounts = false; pendingRemoveTag = ''; }
-  const isSub = page === 'settings';
+  const isSub = page === 'settings' || page === 'account' || page === 'notifs';
   const tr = document.getElementById('drawerTrack');
+  if (page === 'account' && typeof renderDrawerAccountPane === 'function') renderDrawerAccountPane();
+  if (page === 'notifs' && typeof renderDrawerNotifPane === 'function') renderDrawerNotifPane();
   if (tr) tr.style.transform = isSub ? 'translateX(-50%)' : 'translateX(0%)';
   document.getElementById('drawerMainHeader')?.classList.toggle('hidden', isSub);
   document.getElementById('drawerSubHeader')?.classList.toggle('hidden', !isSub);
   document.getElementById('drawerSettingsPane')?.classList.toggle('hidden', page !== 'settings');
+  document.getElementById('drawerAccountPane')?.classList.toggle('hidden', page !== 'account');
+  document.getElementById('drawerNotifPane')?.classList.toggle('hidden', page !== 'notifs');
   const st = document.getElementById('drawerSubTitle');
-  if (st) st.textContent = 'Settings';
+  if (st) st.textContent = page === 'account' ? 'Accounts' : (page === 'notifs' ? 'Recent Alerts' : 'Settings');
 }
+
 function isDesktopSidebarMode() {
   return window.innerWidth >= 1024 && document.documentElement.classList.contains('has-desktop-sidebar');
 }
@@ -1543,7 +1515,9 @@ function toggleSaveClan(d) {
   const exists = list.some(c => c.tag === tag);
   const next = exists ? list.filter(c => c.tag !== tag) : [...list, { tag, name: d.name || tag, badge: d.badge || '' }];
   try { localStorage.setItem(SAVED_CLANS_KEY, JSON.stringify(next)); } catch (e) {}
-  renderDrawerClans();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') {
+    renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, false);
+  }
   if (typeof showToast === 'function') showToast(exists ? `Removed ${d.name || tag}` : `Saved ${d.name || tag} to Clans`);
 }
 function getDrawerClansList() {
@@ -1555,7 +1529,7 @@ function getDrawerClansList() {
     const pd = window.cocPlayerDetailsCache?.[t]?.data;
     if (!pd && typeof fetchCocPlayerDetails === 'function') {
       fetchCocPlayerDetails(t).then(res => {
-        if (res) { renderDrawerClans(); if (typeof syncDrawerControls === 'function') syncDrawerControls(); }
+        if (res) { if (typeof syncDrawerControls === 'function') syncDrawerControls(); if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, false); }
       });
     }
     const inM = ml.some(m => String(m?.tag || '').toUpperCase() === t);
