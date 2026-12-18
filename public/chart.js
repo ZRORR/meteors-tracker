@@ -172,84 +172,128 @@ function _getTowerPositions(players) {
 
 const towerAndFlagPlugin = {
   id: 'towerAndFlag',
+  _revealX(chart) {
+    const ca = chart.chartArea, cfg = chart.$timeMeta;
+    if (!ca || !cfg || typeof cfg.revealProg !== 'number' || cfg.revealProg >= 1) return null;
+    const tx = chart.getDatasetMeta(0)?.data?.[cfg.todayIdx]?.x ?? ca.left;
+    return tx + (ca.right - tx) * cfg.revealProg;
+  },
   beforeDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
-    const ctx = chart.ctx, dark = isDarkMode();
+    const ctx = chart.ctx, dark = isDarkMode(), ds = chart.data.datasets;
+    const metas = ds.map((_, i) => chart.getDatasetMeta(i)?.data || []);
+    const rxLim = this._revealX(chart);
+
+    // Subtle gray vertical lines on each date up to the highest curve at that date
+    const nPts = chart.data.labels?.length || 0;
     ctx.save();
-    ctx.strokeStyle = dark ? 'rgba(63, 63, 70, 0.85)' : 'rgba(212, 212, 216, 0.95)';
+    ctx.strokeStyle = dark ? 'rgba(113, 113, 122, 0.40)' : 'rgba(161, 161, 170, 0.48)';
     ctx.lineWidth = 1;
+    for (let i = 1; i < nPts; i++) {
+      const x = metas[0]?.[i]?.x;
+      if (typeof x !== 'number' || isNaN(x)) continue;
+      if (rxLim !== null && x > rxLim + 1) continue;
+      let topY = ca.bottom;
+      ds.forEach((d, di) => {
+        if (d.isPotential) return;
+        const p = metas[di]?.[i];
+        if (p && !isNaN(p.y) && d.data[i] !== null) topY = Math.min(topY, p.y);
+      });
+      if (topY < ca.bottom - 1) {
+        ctx.beginPath(); ctx.moveTo(x, ca.bottom); ctx.lineTo(x, topY); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = dark ? 'rgba(63, 63, 70, 0.85)' : 'rgba(212, 212, 216, 0.95)';
     ctx.strokeRect(ca.left, ca.top, ca.right - ca.left, ca.bottom - ca.top);
     ctx.restore();
+  },
+  beforeDatasetDraw(chart, args) {
+    const rxLim = this._revealX(chart), ca = chart.chartArea;
+    if (rxLim === null || !ca || args.meta?.dataset?.isPotential) return;
+    chart.ctx.save();
+    chart.ctx.beginPath();
+    chart.ctx.rect(ca.left - 8, ca.top - 10, (rxLim - ca.left) + 10, ca.height + 20);
+    chart.ctx.clip();
+    chart.$wasClipped = true;
+  },
+  afterDatasetDraw(chart) {
+    if (chart.$wasClipped) { chart.ctx.restore(); chart.$wasClipped = false; }
   },
   afterDatasetsDraw(chart) {
     const ca = chart.chartArea; if (!ca) return;
     const ctx = chart.ctx, dark = isDarkMode(), cfg = chart.$timeMeta || {};
     const ds = chart.data.datasets, metas = ds.map((_, i) => chart.getDatasetMeta(i)?.data || []);
+    const rxLim = this._revealX(chart);
     const boxes = [];
 
-    const placeSmart = (dsIdx, text, color, prefIdx, preferAbove) => {
+    // Red vertical Potential flagpole + flag just inside right edge (no dot)
+    const pIdx = ds.findIndex(x => x.isPotential);
+    if (pIdx !== -1) {
+      const pMeta = metas[pIdx], potPt = pMeta[pMeta.length - 1];
+      if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
+        const px = potPt.x - 10;
+        const prog = rxLim === null ? 1 : Math.max(0, Math.min(1, (rxLim - (px - 18)) / 24));
+        if (prog > 0.02) {
+          const red = dark ? '#F87171' : '#DC2626';
+          const topY = ca.bottom - (ca.bottom - Math.max(ca.top + 12, potPt.y)) * prog;
+          ctx.save();
+          ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(px, ca.bottom); ctx.lineTo(px, topY); ctx.stroke();
+          if (prog > 0.65) {
+            ctx.globalAlpha = (prog - 0.65) / 0.35;
+            ctx.beginPath(); ctx.moveTo(px, topY); ctx.lineTo(px - 11, topY + 2.5); ctx.lineTo(px - 8.5, topY + 5); ctx.lineTo(px - 11, topY + 7.5); ctx.lineTo(px, topY + 7.5); ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // Crisp rounded pill labels
+    const placePill = (dsIdx, text, fg, bg, bd, prefIdx, preferAbove) => {
       if (dsIdx < 0 || !text) return;
       const pts = metas[dsIdx]; if (!pts || !pts.length) return;
-      ctx.save(); ctx.font = '700 10.5px Inter, sans-serif';
-      const tw = ctx.measureText(text).width, th = 13;
+      ctx.save(); ctx.font = '700 9.5px Inter, sans-serif';
+      const tw = ctx.measureText(text).width + 10, th = 16;
       const order = [];
       for (let off = 0; off < pts.length; off++) {
         if (prefIdx + off < pts.length) order.push(prefIdx + off);
         if (off > 0 && prefIdx - off >= 0) order.push(prefIdx - off);
       }
       let best = null;
-      const dirs = preferAbove ? [-14, 14, -22, 22] : [14, -14, 22, -22];
+      const dirs = preferAbove ? [-16, 16, -26, 26] : [16, -16, 26, -26];
       for (const idx of order) {
         const pt = pts[idx];
-        if (!pt || isNaN(pt.x) || isNaN(pt.y)) continue;
+        if (!pt || isNaN(pt.x) || isNaN(pt.y) || (rxLim !== null && pt.x > rxLim)) continue;
         for (const dy of dirs) {
-          const tx = Math.max(ca.left + 6, Math.min(ca.right - tw - 6, pt.x - tw * 0.5));
-          const ty = Math.max(ca.top + 9, Math.min(ca.bottom - 9, pt.y + dy));
-          const bx = { x1: tx - 3, y1: ty - th / 2 - 2, x2: tx + tw + 3, y2: ty + th / 2 + 2 };
+          const px = Math.max(ca.left + 4, Math.min(ca.right - tw - 4, pt.x - tw * 0.5));
+          const py = Math.max(ca.top + 3, Math.min(ca.bottom - th - 3, pt.y + dy - th / 2));
+          const bx = { x1: px - 2, y1: py - 2, x2: px + tw + 2, y2: py + th + 2 };
           let pen = (idx === prefIdx ? 0 : 8) + (dy === dirs[0] ? 0 : 6);
-          for (const ob of boxes) {
-            if (bx.x1 < ob.x2 && bx.x2 > ob.x1 && bx.y1 < ob.y2 && bx.y2 > ob.y1) pen += 1000;
-          }
+          for (const ob of boxes) if (bx.x1 < ob.x2 && bx.x2 > ob.x1 && bx.y1 < ob.y2 && bx.y2 > ob.y1) pen += 1000;
           metas.forEach((m, mi) => {
             const p2 = m[idx];
-            if (p2 && !isNaN(p2.x) && !isNaN(p2.y)) {
-              const distY = Math.abs(ty - p2.y);
-              if (distY < 13 && mi !== dsIdx) pen += 180;
-              else if (distY < 9 && mi === dsIdx) pen += 90;
-            }
-            m.forEach(q => {
-              if (q && !isNaN(q.x) && !isNaN(q.y) && q.x >= bx.x1 - 4 && q.x <= bx.x2 + 4 && Math.abs(q.y - ty) < 10) pen += 60;
-            });
+            if (p2 && !isNaN(p2.y) && Math.abs((py + th / 2) - p2.y) < 13 && mi !== dsIdx) pen += 160;
           });
-          if (!best || pen < best.pen) best = { tx, ty, bx, pen };
+          if (!best || pen < best.pen) best = { px, py, bx, pen };
         }
       }
       if (best) {
         boxes.push(best.bx);
-        ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(text, best.tx, best.ty);
+        ctx.fillStyle = bg; ctx.strokeStyle = bd; ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(best.px, best.py, tw, th, 6); else ctx.rect(best.px, best.py, tw, th);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, best.px + tw / 2, best.py + th / 2 + 0.5);
       }
       ctx.restore();
     };
 
     const lIdx = ds.findIndex(x => x.isLeader), mIdx = ds.findIndex(x => x.isMain), aIdx = ds.findIndex(x => x.isAvg);
     const ti = cfg.todayIdx >= 0 ? cfg.todayIdx : 0;
-    placeSmart(lIdx, cfg.leaderLabel, dark ? '#F59E0B' : '#D97706', ti, true);
-    placeSmart(mIdx, cfg.mainLabel, dark ? '#38BDF8' : '#0284C7', ti, false);
-    placeSmart(aIdx, cfg.avgLabel || 'Average', dark ? '#94A3B8' : '#64748B', (metas[aIdx]?.length || 1) - 1, false);
-
-    const pIdx = ds.findIndex(x => x.isPotential);
-    if (pIdx !== -1) {
-      const pMeta = metas[pIdx], potPt = pMeta[pMeta.length - 1];
-      if (potPt && !isNaN(potPt.x) && !isNaN(potPt.y)) {
-        const red = dark ? '#F87171' : '#DC2626';
-        const px = potPt.x - 15, py = Math.max(ca.top + 12, potPt.y);
-        ctx.save(); ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 9); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px, py - 9); ctx.lineTo(px - 11, py - 6.5); ctx.lineTo(px - 8.5, py - 4); ctx.lineTo(px - 11, py - 1.5); ctx.lineTo(px, py - 1.5); ctx.closePath(); ctx.fill();
-        ctx.restore();
-      }
-    }
+    placePill(lIdx, cfg.leaderLabel, dark ? '#FBBF24' : '#B45309', dark ? 'rgba(245, 158, 11, 0.16)' : 'rgba(245, 158, 11, 0.13)', dark ? 'rgba(245, 158, 11, 0.35)' : 'rgba(217, 119, 6, 0.30)', ti, true);
+    placePill(mIdx, cfg.mainLabel, dark ? '#38BDF8' : '#0369A1', dark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(2, 132, 199, 0.12)', dark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.30)', ti, false);
+    placePill(aIdx, cfg.avgLabel || 'Average', dark ? '#CBD5E1' : '#475569', dark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.12)', dark ? 'rgba(148, 163, 184, 0.32)' : 'rgba(100, 116, 139, 0.25)', ti, false);
   }
 };
 
@@ -450,7 +494,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
       label: `Potential (#${potInfo.rank})`, isPotential: true, showLine: false, clip: false,
       data: pts.map((p, i) => i === pts.length - 1 ? potInfo.points[3] : null),
       borderColor: red, backgroundColor: red, pointBackgroundColor: red,
-      pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4.5 : 0), pointHoverRadius: 6, pointHitRadius: 12, order: 0
+      pointRadius: 0, pointHoverRadius: 5.5, pointHitRadius: 14, order: 0
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
@@ -540,9 +584,56 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   }
 
   const ch = activityChartInstance;
+  const wasEst = Boolean(wasExisting && ch.$timeMeta?.isEst);
+  const modeSwap = wasExisting && (wasEst !== isEst) && ch.data.labels?.length && (isEst ? built.labels.length > ch.data.labels.length : ch.data.labels.length > built.labels.length);
+
+  if (modeSwap && shouldAnim) {
+    if (isEst) {
+      ch.data.labels = built.labels;
+      ch.data.datasets = built.datasets;
+      ch.$timeMeta = { ...built.timeMeta, revealProg: 0 };
+      ch.options.scales.y.ticks.stepSize = built.yStep;
+      const ease = x => 1 - Math.pow(1 - x, 3);
+      let t0 = 0; const dur = 460;
+      const step = (now) => {
+        if (activityChartInstance !== ch) return;
+        if (!t0) t0 = now;
+        const p = Math.min(1, (now - t0) / dur), e = ease(p);
+        ch.$timeMeta.revealProg = e;
+        ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
+        ch.update('none');
+        if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+        else { _chartAnimRaf = 0; ch.$timeMeta.revealProg = 1; ch.options.scales.y.max = built.yMax; ch.update('none'); }
+      };
+      _chartAnimRaf = requestAnimationFrame(step);
+      return;
+    } else {
+      const ease = x => 1 - Math.pow(1 - x, 3);
+      let t0 = 0; const dur = 420;
+      const step = (now) => {
+        if (activityChartInstance !== ch) return;
+        if (!t0) t0 = now;
+        const p = Math.min(1, (now - t0) / dur), e = ease(p);
+        ch.$timeMeta.revealProg = 1 - e;
+        ch.options.scales.y.max = Math.max(10, oldYMax + (built.yMax - oldYMax) * e);
+        ch.update('none');
+        if (p < 1) _chartAnimRaf = requestAnimationFrame(step);
+        else {
+          _chartAnimRaf = 0;
+          ch.data.labels = built.labels; ch.data.datasets = built.datasets;
+          ch.$timeMeta = { ...built.timeMeta, revealProg: 1 };
+          ch.options.scales.y.ticks.stepSize = built.yStep; ch.options.scales.y.max = built.yMax;
+          ch.update('none');
+        }
+      };
+      _chartAnimRaf = requestAnimationFrame(step);
+      return;
+    }
+  }
+
   ch.data.labels = built.labels;
   ch.data.datasets = built.datasets;
-  ch.$timeMeta = built.timeMeta;
+  ch.$timeMeta = { ...built.timeMeta, revealProg: 1 };
   ch.options.scales.y.ticks.stepSize = built.yStep;
   if (!shouldAnim) { ch.options.scales.y.max = built.yMax; ch.update('none'); return; }
 
@@ -555,8 +646,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
   if (!wasExisting) { ch.data.datasets.forEach((ds, di) => ds.data = starts[di].map(v => v)); ch.update('none'); }
 
   const ease = x => 1 - Math.pow(1 - x, 3);
-  let t0 = 0;
-  const dur = 480;
+  let t0 = 0; const dur = 480;
   const step = (now) => {
     if (activityChartInstance !== ch) return;
     if (!t0) t0 = now;
