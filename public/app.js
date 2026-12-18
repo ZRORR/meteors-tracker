@@ -212,7 +212,7 @@ function syncAuthGateUI() {
   document.getElementById('footerClanDot')?.classList.toggle('hidden', locked);
   const hs = document.getElementById('headerSubtitle'), fc = document.getElementById('footerClanName');
   if (hs) hs.textContent = (!locked && currentMainView === 'tracker') ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
-  if (fc) fc.textContent = 'ClashFlare';
+  if (fc && fc.closest('footer')) fc.textContent = 'ClashFlare';
   syncAppNavigation();
   if (locked) {
     currentMainView = 'home';

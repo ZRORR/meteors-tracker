@@ -1490,7 +1490,8 @@ window.addEventListener('resize', () => {
 
 var _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
 function syncDrawerClanboardMenu(isBoard, isMeteors = true) {
-  if (isBoard) _cbMenuOpen = true;
+  if (isBoard && !window._cbPrevBoard) _cbMenuOpen = true;
+  window._cbPrevBoard = Boolean(isBoard);
   const sub = document.getElementById('drawerClanboardSub');
   const chev = document.getElementById('drawerClanboardChevron');
   const btn = document.getElementById('drawerNavClanboard');

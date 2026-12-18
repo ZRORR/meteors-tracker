@@ -230,10 +230,25 @@ function rushToneCls(v) {
   return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
 }
 
+window.warOppPending = window.warOppPending || new Set();
+function ensureWarOppDetails(members) {
+  if (typeof fetchCocPlayerDetails !== 'function' || !members?.length) return;
+  members.forEach(m => {
+    const t = String(m.oppTag || '').trim().toUpperCase();
+    if (!t || t === '#—' || m.oppName || window.cocPlayerDetailsCache?.[t]?.data || window.warOppPending.has(t)) return;
+    window.warOppPending.add(t);
+    fetchCocPlayerDetails(t).then(res => {
+      if (res && typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'war') {
+        renderClanboard();
+      }
+    }).catch(() => {}).finally(() => window.warOppPending.delete(t));
+  });
+}
+
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
-  if (isPrep && all.length) ensureWarRushData(all);
+  if (isPrep && all.length) { ensureWarRushData(all); ensureWarOppDetails(all); }
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:text-sky-300'] : ['Regular', 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300']);
   const maxOrd = m => Math.max(0, ...(m.attacks || []).map(a => a.order || 0));
@@ -272,9 +287,16 @@ function renderWarBoard(d, canCopy) {
       const pwrPill = pwrDiff !== null
         ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff >= 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}">${pwrDiff >= 0 ? '+' : ''}${pwrDiff}</span>`
         : '';
-      const oppCol = m.oppTh
-        ? `<div class="inline-flex items-center gap-1.5 flex-wrap justify-end"><span class="font-mono text-xs font-bold text-ink dark:text-zinc-200">TH${m.oppTh}</span>${orv !== undefined ? `<span class="text-[10px] font-mono ${rushToneCls(orv)}">${orv}%</span>` : ''}${pwrPill}</div>`
+      const oppT = String(m.oppTag || '').trim().toUpperCase();
+      const oppPd = oppT ? window.cocPlayerDetailsCache?.[oppT]?.data : null;
+      const oppNm = m.oppName || oppPd?.name || '';
+      const oppThImg = m.oppTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${m.oppTh}.webp" alt="" class="w-5 h-5 object-contain shrink-0 hidden sm:inline-block" />` : '';
+      const oppInner = m.oppTh
+        ? `<div class="inline-flex items-center gap-1.5 justify-end">${oppThImg}<div class="text-right min-w-0">${oppNm ? `<div class="text-[11px] font-bold text-ink dark:text-zinc-200 truncate max-w-[110px] sm:max-w-[140px]">${escapeHtml(oppNm)}</div>` : ''}<div class="inline-flex items-center gap-1 justify-end"><span class="font-mono text-[10.5px] font-bold text-zinc-500 dark:text-zinc-400">TH${m.oppTh}</span>${orv !== undefined ? `<span class="text-[10px] font-mono ${rushToneCls(orv)}">${orv}%</span>` : ''}${pwrPill}</div></div></div>`
         : `<span class="text-xs font-mono text-zinc-400">#${m.pos}</span>`;
+      const oppCol = oppT
+        ? `<button type="button" data-ptag="${escapeHtml(oppT)}" data-pname="${escapeHtml(oppNm || oppT)}" onclick="openProfileFromEl(this)" class="inline-flex items-center justify-end text-right hover:opacity-75 active:scale-95 transition-opacity">${oppInner}</button>`
+        : oppInner;
 
       return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
         `<td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td>` +
