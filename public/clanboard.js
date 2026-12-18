@@ -516,8 +516,8 @@ function drawWarTerrainDots() {
       const dzx = elev[idx + 1] - elev[idx - 1];
       const dzy = elev[idx + gw] - elev[idx - gw];
       const slope = Math.hypot(dzx, dzy);
-      const shade = Math.max(-0.22, Math.min(0.22, (-dzx - dzy) * 4.2));
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 13;
+      const shade = Math.max(-0.30, Math.min(0.30, (-dzx - dzy) * 6.2));
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 18 : 22);
       let r, g, b;
 
       if (z < sea) {
@@ -544,14 +544,19 @@ function drawWarTerrainDots() {
             else if (z > 0.68) { r = dark ? 64 : 226; g = dark ? 56 : 194; b = dark ? 38 : 124; }
             else { r = dark ? 38 : 184; g = dark ? 54 : 204; b = dark ? 38 : 128; }
           }
-          const sFac = shade * 120;
+          const sFac = shade * (dark ? 95 : 140);
           r += sFac; g += sFac; b += sFac;
-          if (slope > 0.024) {
-            const hatch = Math.sin((gx * 0.9 + gy * 0.55) + z * 26) > 0.35;
+          const iso = z > sea + 0.05 && Math.abs((z * 16) % 1 - 0.5) < 0.042;
+          if (iso) {
+            if (dark) { r += 10; g += 9; b += 8; }
+            else { r -= 16; g -= 14; b -= 12; }
+          }
+          if (slope > 0.017) {
+            const hatch = Math.sin((gx * 1.15 + gy * 0.65) + z * 30) > 0.25;
             if (hatch) {
-              const hInk = Math.min(1, (slope - 0.024) * 26);
-              if (dark) { r -= 18 * hInk; g -= 16 * hInk; b -= 14 * hInk; }
-              else { r -= 46 * hInk; g -= 40 * hInk; b -= 32 * hInk; }
+              const hInk = Math.min(1, (slope - 0.017) * 32);
+              if (dark) { r -= 24 * hInk; g -= 21 * hInk; b -= 18 * hInk; }
+              else { r -= 56 * hInk; g -= 48 * hInk; b -= 38 * hInk; }
             }
           }
         }
@@ -597,7 +602,7 @@ function drawWarTerrainDots() {
   // Mountain chevron ridges & pine groves outside base clearings
   let sd = isOpp ? 3141 : 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < 165; i++) {
     const tx = 44 + rnd() * (W - 88), ty = 64 + rnd() * (H - 110);
     const gz = elev[Math.floor(ty / sc) * gw + Math.floor(tx / sc)] || 0;
     if (gz < sea + 0.04) continue;
@@ -667,8 +672,9 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const bestS = !isPrep ? Math.max(0, ...all.flatMap(o => (o.attacks || []).filter(at => at.defPos === m.pos).map(at => at.stars || 0))) : 0;
     const hStr = isOurSide && !isPrep ? `${(m.attacks || []).length}/${lim} hits` : '';
     const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
+    const flipCls = !isOurSide ? '-scale-x-100 ' : '';
     const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" class="w-12 h-12 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
+      ? `<img src="${u}" alt="TH${th}" class="${flipCls}w-12 h-12 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
       : '<span class="w-10 h-10 rounded-full bg-black/30 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
     const mP = mt > 0 && window.warRushCache[String(m.tag||'').toUpperCase()] !== undefined ? (mt * 100 - window.warRushCache[String(m.tag||'').toUpperCase()] * 1.2) : null;
     const oP = (m.oppTh || 0) > 0 && oppT && window.warRushCache[oppT] !== undefined ? (m.oppTh * 100 - window.warRushCache[oppT] * 1.2) : null;
@@ -704,8 +710,8 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${!isOurSide ? 'font-black underline decoration-rose-500 decoration-2 underline-offset-4' : 'opacity-70 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-500">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
 
   const sideBtn = isOurSide
-    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" class="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 px-2 py-2.5 rounded-2xl bg-black/60 hover:bg-black/80 text-white border border-white/15 shadow-md flex flex-col items-center gap-0.5 active:scale-95 transition-transform"><span class="text-[8.5px] font-bold uppercase tracking-wider text-rose-300">Enemy</span><span class="text-xs font-extrabold leading-none">›</span></button>`
-    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" class="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 px-2 py-2.5 rounded-2xl bg-black/60 hover:bg-black/80 text-white border border-white/15 shadow-md flex flex-col items-center gap-0.5 active:scale-95 transition-transform"><span class="text-[8.5px] font-bold uppercase tracking-wider text-emerald-300">Ally</span><span class="text-xs font-extrabold leading-none">‹</span></button>`;
+    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
+    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
 
   const zoomHud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-black/55 backdrop-blur-md text-white rounded-xl p-1 border border-white/10 shadow-md text-[11px]">' +
     '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +
