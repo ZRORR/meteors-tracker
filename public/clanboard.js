@@ -472,7 +472,7 @@ function drawWarTerrainDots() {
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
+  const cKey = `v2|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -489,31 +489,43 @@ function drawWarTerrainDots() {
 
   const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
-  const sea = 0.34;
+  const sea = 0.33;
   const isOpp = side === 'opp';
   const nSeed = isOpp ? 137 : 42;
+  const clamp01 = v => v < 0 ? 0 : (v > 1 ? 1 : v);
+  const smooth = (e0, e1, v) => {
+    const t = clamp01((v - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+  const mix = (a, b, t) => a + (b - a) * t;
 
-  // 1. Mountainous ridged heightfield + river valley + flat clearings
+  // 1. Domain-warped highland heightfield + meandering river + level base clearings
   for (let gy = 0; gy < gh; gy++) {
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
       const x = gx * sc, nx = (x / W) * 2 - 1;
-      const rivX = isOpp
-        ? (0.28 * Math.sin(ny * 2.6 + 0.5) - 0.12)
-        : (-0.28 * Math.sin(ny * 2.6 + 0.2) + 0.14);
-      const river = Math.exp(-Math.pow((nx - rivX) / 0.06, 2)) * 0.36;
-      const ridge = _ridged(x * 0.0068, y * 0.0068, nSeed);
-      const baseN = _fbm(x * 0.0055, y * 0.0055, nSeed + 71);
-      const edgeDip = Math.max(0, (Math.abs(nx) - 0.88) * 1.3) + Math.max(0, (Math.abs(ny) - 0.92) * 1.1);
-      let z = 0.26 + ridge * 0.54 + baseN * 0.24 - river - edgeDip;
+      const wx = x + (_fbm(x * 0.0038, y * 0.0038, nSeed + 11) - 0.5) * 95;
+      const wy = y + (_fbm(x * 0.0038, y * 0.0038, nSeed + 29) - 0.5) * 95;
+
+      const rivC = isOpp
+        ? (0.24 * Math.sin(ny * 2.9 + 0.45) - 0.08)
+        : (-0.24 * Math.sin(ny * 2.9 + 0.15) + 0.12);
+      const rivW = 0.050 + 0.018 * _fbm(x * 0.006, y * 0.006, nSeed + 9);
+      const river = Math.exp(-Math.pow((nx - rivC) / rivW, 2)) * 0.44;
+
+      const ridge = _ridged(wx * 0.0052, wy * 0.0052, nSeed);
+      const baseN = _fbm(wx * 0.0046, wy * 0.0046, nSeed + 71);
+      const edgeDip = Math.max(0, (Math.abs(nx) - 0.90) * 0.85) + Math.max(0, (Math.abs(ny) - 0.94) * 0.75);
+      let z = 0.28 + ridge * 0.47 + baseN * 0.27 - river - edgeDip;
+
       for (let i = 0; i < pts.length; i++) {
-        const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 8));
-        if (dBase < 64) {
-          const w = Math.pow(1 - dBase / 64, 1.4);
-          z = z * (1 - w * 0.78) + 0.50 * (w * 0.78);
+        const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 10));
+        if (dBase < 68) {
+          const w = smooth(68, 16, dBase);
+          z = mix(z, 0.48, w * 0.84);
         }
       }
-      elev[gy * gw + gx] = Math.max(0, Math.min(1, z));
+      elev[gy * gw + gx] = clamp01(z);
     }
   }
 
@@ -522,78 +534,103 @@ function drawWarTerrainDots() {
   const ctx = off.getContext('2d');
   const img = ctx.createImageData(gw, gh);
   const px = img.data;
-  const mix = (a, b, t) => a + (b - a) * t;
 
-  for (let gy = 1; gy < gh - 1; gy++) {
-    for (let gx = 1; gx < gw - 1; gx++) {
+  // 2. Physically-inspired terrain shading (no static noise or sloppy hachures)
+  for (let gy = 0; gy < gh; gy++) {
+    const gyU = gy > 0 ? gy - 1 : 0, gyD = gy < gh - 1 ? gy + 1 : gh - 1;
+    for (let gx = 0; gx < gw; gx++) {
+      const gxL = gx > 0 ? gx - 1 : 0, gxR = gx < gw - 1 ? gx + 1 : gw - 1;
       const idx = gy * gw + gx, z = elev[idx];
-      const dzx = elev[idx + 1] - elev[idx - 1];
-      const dzy = elev[idx + gw] - elev[idx - gw];
+      const dzx = elev[gy * gw + gxR] - elev[gy * gw + gxL];
+      const dzy = elev[gyD * gw + gx] - elev[gyU * gw + gx];
       const slope = Math.hypot(dzx, dzy);
-      // 3D directional lighting dot product from NW
-      const nx3 = -dzx * 16, ny3 = -dzy * 16, nz3 = 1;
+
+      const nx3 = -dzx * 18, ny3 = -dzy * 18, nz3 = 1;
       const nLen = Math.hypot(nx3, ny3, nz3);
       const lambert = (nx3 * -0.58 + ny3 * -0.58 + nz3 * 0.57) / nLen;
       const shade = lambert - 0.57;
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 16 : 20);
+      const biome = _fbm(gx * 0.017, gy * 0.017, nSeed + 203);
+      const micro = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 5;
       let r, g, b;
 
       if (z < sea) {
-        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.17);
-        const wave = cd > 0.004 && cd < 0.16 && Math.abs((z * 58) % 1 - 0.5) < 0.11;
-        if (dark) {
-          r = mix(20, 32, sh); g = mix(28, 50, sh); b = mix(34, 58, sh);
-          if (wave) { r += 15 * sh; g += 22 * sh; b += 24 * sh; }
+        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.16);
+        const rip = Math.sin(gx * 0.16 + gy * 0.10 + biome * 8) * 0.5 + 0.5;
+        if (isOpp) {
+          // Glowing molten lava river on Enemy side
+          const hot = smooth(0.01, 0.11, cd);
+          r = mix(dark ? 54 : 88, 242, hot);
+          g = mix(dark ? 22 : 34, 118 + rip * 44, hot);
+          b = mix(dark ? 18 : 26, 22, hot);
         } else {
-          r = mix(124, 162, sh); g = mix(162, 192, sh); b = mix(166, 184, sh);
-          if (wave) { r -= 26 * sh; g -= 22 * sh; b -= 20 * sh; }
+          // Clear alpine mountain river on Ally side
+          if (dark) {
+            r = mix(15, 34, sh) + rip * 5 * sh;
+            g = mix(40, 82, sh) + rip * 9 * sh;
+            b = mix(54, 96, sh) + rip * 10 * sh;
+          } else {
+            r = mix(56, 122, sh) + rip * 8 * sh;
+            g = mix(122, 178, sh) + rip * 11 * sh;
+            b = mix(146, 186, sh) + rip * 10 * sh;
+          }
         }
       } else {
-        const minNb = Math.min(elev[idx - 1], elev[idx + 1], elev[idx - gw], elev[idx + gw]);
-        if (minNb < sea) {
-          r = dark ? 92 : 66; g = dark ? 104 : 52; b = dark ? 102 : 34;
+        // Organic highland meadow -> granite/basalt cliff -> peak frost/crag
+        if (isOpp) {
+          r = dark ? mix(40, 56, biome) : mix(164, 194, biome);
+          g = dark ? mix(32, 42, biome) : mix(132, 158, biome);
+          b = dark ? mix(32, 38, biome) : mix(116, 134, biome);
         } else {
+          r = dark ? mix(32, 52, biome) : mix(118, 158, biome);
+          g = dark ? mix(54, 72, biome) : mix(156, 186, biome);
+          b = dark ? mix(32, 40, biome) : mix(78, 102, biome);
+        }
+
+        // Smooth shoreline / pebble bank transition
+        const bankT = smooth(sea + 0.035, sea, z);
+        if (bankT > 0) {
           if (isOpp) {
-            if (z < 0.44) { r = dark ? 48 : 222; g = dark ? 39 : 196; b = dark ? 34 : 154; }
-            else if (z > 0.67) {
-              const pk = Math.min(1, (z - 0.67) / 0.25);
-              r = dark ? mix(66, 102, pk) : mix(212, 232, pk);
-              g = dark ? mix(48, 80, pk) : mix(156, 194, pk);
-              b = dark ? mix(42, 70, pk) : mix(120, 168, pk);
-            } else { r = dark ? 48 : 210; g = dark ? 40 : 182; b = dark ? 36 : 132; }
+            r = mix(r, dark ? 86 : 120, bankT * 0.75);
+            g = mix(g, dark ? 38 : 68, bankT * 0.75);
+            b = mix(b, dark ? 28 : 54, bankT * 0.75);
           } else {
-            if (z < 0.44) { r = dark ? 44 : 222; g = dark ? 42 : 206; b = dark ? 34 : 158; }
-            else if (z > 0.67) {
-              const pk = Math.min(1, (z - 0.67) / 0.25);
-              r = dark ? mix(56, 98, pk) : mix(210, 234, pk);
-              g = dark ? mix(54, 92, pk) : mix(186, 214, pk);
-              b = dark ? mix(42, 78, pk) : mix(126, 176, pk);
-            } else { r = dark ? 38 : 180; g = dark ? 54 : 200; b = dark ? 38 : 126; }
-          }
-          // Strong 3D relief shading
-          const sFac = shade * (dark ? 115 : 165);
-          r += sFac; g += sFac; b += sFac;
-          // Topographic contour lines
-          if (z > sea + 0.05 && Math.abs((z * 14) % 1 - 0.5) < 0.036) {
-            if (dark) { r += 8; g += 8; b += 7; } else { r -= 16; g -= 14; b -= 12; }
-          }
-          // Engraved mountain slope hachures flowing perpendicular to contour
-          if (slope > 0.015) {
-            const ang = Math.atan2(dzy, dzx);
-            const proj = gx * Math.cos(ang + 1.57) + gy * Math.sin(ang + 1.57);
-            const hatch = Math.sin(proj * 1.45 + z * 22) > 0.2;
-            if (hatch) {
-              const hInk = Math.min(1, (slope - 0.015) * 28);
-              if (dark) { r -= 24 * hInk; g -= 21 * hInk; b -= 18 * hInk; }
-              else { r -= 58 * hInk; g -= 50 * hInk; b -= 38 * hInk; }
-            }
+            r = mix(r, dark ? 58 : 172, bankT * 0.72);
+            g = mix(g, dark ? 64 : 168, bankT * 0.72);
+            b = mix(b, dark ? 56 : 144, bankT * 0.72);
           }
         }
+
+        // Steep cliff rock faces with subtle geological strata
+        const cliffT = smooth(0.017, 0.044, slope);
+        if (cliffT > 0) {
+          const strata = Math.sin(z * 56 + biome * 4) * 7;
+          const cr = (isOpp ? (dark ? 62 : 138) : (dark ? 66 : 144)) + strata;
+          const cg = (isOpp ? (dark ? 50 : 122) : (dark ? 68 : 142)) + strata;
+          const cb = (isOpp ? (dark ? 52 : 118) : (dark ? 70 : 136)) + strata;
+          r = mix(r, cr, cliffT * 0.88);
+          g = mix(g, cg, cliffT * 0.88);
+          b = mix(b, cb, cliffT * 0.88);
+        }
+
+        // High mountain ridges & snow/basalt caps
+        const peakT = smooth(0.68, 0.88, z);
+        if (peakT > 0) {
+          const pr = isOpp ? (dark ? 78 : 164) : (dark ? 98 : 212);
+          const pg = isOpp ? (dark ? 56 : 138) : (dark ? 104 : 218);
+          const pb = isOpp ? (dark ? 54 : 130) : (dark ? 106 : 220);
+          r = mix(r, pr, peakT * 0.7);
+          g = mix(g, pg, peakT * 0.7);
+          b = mix(b, pb, peakT * 0.7);
+        }
+
+        const sFac = shade * (dark ? 112 + cliffT * 45 : 142 + cliffT * 50);
+        r += sFac; g += sFac; b += sFac;
       }
+
       const p = idx * 4;
-      px[p] = Math.max(0, Math.min(255, r + grain));
-      px[p + 1] = Math.max(0, Math.min(255, g + grain));
-      px[p + 2] = Math.max(0, Math.min(255, b + grain));
+      px[p] = Math.max(0, Math.min(255, r + micro));
+      px[p + 1] = Math.max(0, Math.min(255, g + micro));
+      px[p + 2] = Math.max(0, Math.min(255, b + micro));
       px[p + 3] = 255;
     }
   }
@@ -606,92 +643,235 @@ function drawWarTerrainDots() {
   hctx.imageSmoothingEnabled = true;
   hctx.drawImage(off, 0, 0, W, H);
 
-  hctx.save();
-  hctx.font = 'italic 700 18px Georgia, serif';
-  hctx.textAlign = 'center';
-  hctx.fillStyle = dark ? 'rgba(255,245,225,0.10)' : 'rgba(68,50,28,0.16)';
-  hctx.fillText(isOpp ? 'Enemy Vanguard' : 'Ally Vanguard', W * 0.5, 118);
-  if (H > 460) hctx.fillText('Core Line', W * 0.5, H * 0.54);
-  if (H > 680) hctx.fillText('Lower Flank', W * 0.5, H - 140);
-  hctx.restore();
-
+  // 3. Winding cobblestone war trail + wooden bridges across river
+  const roadSamples = [];
   if (pts.length > 1) {
+    const anchors = pts.map(([bx, by]) => [bx, by + 13]);
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const p0 = anchors[Math.max(0, i - 1)];
+      const p1 = anchors[i];
+      const p2 = anchors[i + 1];
+      const p3 = anchors[Math.min(anchors.length - 1, i + 2)];
+      const steps = 28;
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps, t2 = t * t, t3 = t2 * t;
+        const rx = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+        const ry = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+        roadSamples.push([rx, ry]);
+      }
+    }
+    roadSamples.push(anchors[anchors.length - 1]);
+
     hctx.save();
-    hctx.strokeStyle = dark ? 'rgba(240,224,192,0.28)' : 'rgba(84,60,34,0.38)';
-    hctx.lineWidth = 1.6; hctx.setLineDash([4, 6]);
-    hctx.beginPath();
-    hctx.moveTo(pts[0][0], pts[0][1] + 8);
-    for (let i = 1; i < pts.length; i++) hctx.lineTo(pts[i][0], pts[i][1] + 8);
-    hctx.stroke();
+    hctx.lineCap = 'round'; hctx.lineJoin = 'round';
+    const traceRoad = () => {
+      hctx.beginPath();
+      hctx.moveTo(roadSamples[0][0], roadSamples[0][1]);
+      for (let i = 1; i < roadSamples.length; i++) hctx.lineTo(roadSamples[i][0], roadSamples[i][1]);
+    };
+    traceRoad();
+    hctx.strokeStyle = dark ? 'rgba(18,16,14,0.42)' : 'rgba(92,74,48,0.28)';
+    hctx.lineWidth = 17; hctx.stroke();
+
+    traceRoad();
+    hctx.strokeStyle = isOpp
+      ? (dark ? 'rgba(84,68,58,0.62)' : 'rgba(168,144,116,0.68)')
+      : (dark ? 'rgba(94,82,64,0.62)' : 'rgba(196,174,132,0.72)');
+    hctx.lineWidth = 10.5; hctx.stroke();
+
+    traceRoad();
+    hctx.strokeStyle = dark ? 'rgba(128,114,92,0.34)' : 'rgba(222,202,164,0.55)';
+    hctx.lineWidth = 4.5; hctx.stroke();
+
+    // Scattered flagstones + automatic wooden bridges over water crossings
+    let rsd = nSeed + 505;
+    const rr = () => { rsd = (rsd * 1664525 + 1013904223) >>> 0; return rsd / 4294967296; };
+    for (let i = 1; i < roadSamples.length - 1; i++) {
+      const [rx, ry] = roadSamples[i];
+      const gx = Math.max(0, Math.min(gw - 1, Math.floor(rx / sc)));
+      const gy = Math.max(0, Math.min(gh - 1, Math.floor(ry / sc)));
+      const rz = elev[gy * gw + gx] || 0;
+      const dx = roadSamples[i + 1][0] - roadSamples[i - 1][0];
+      const dy = roadSamples[i + 1][1] - roadSamples[i - 1][1];
+      const ang = Math.atan2(dy, dx);
+
+      if (rz < sea + 0.015) {
+        hctx.save();
+        hctx.translate(rx, ry); hctx.rotate(ang);
+        hctx.fillStyle = dark ? 'rgba(0,0,0,0.45)' : 'rgba(40,28,16,0.30)';
+        hctx.fillRect(-3, -7.5, 6, 17);
+        hctx.fillStyle = isOpp ? (dark ? '#5a3b2c' : '#7b533e') : (dark ? '#694b32' : '#966c44');
+        hctx.fillRect(-2.4, -7.2, 4.8, 14.4);
+        hctx.fillStyle = dark ? '#3e2b1d' : '#583d25';
+        hctx.fillRect(-3, -8.5, 6, 2);
+        hctx.fillRect(-3, 6.5, 6, 2);
+        hctx.restore();
+      } else if (i % 2 === 0) {
+        hctx.fillStyle = dark ? 'rgba(155,145,128,0.24)' : 'rgba(126,112,92,0.25)';
+        hctx.beginPath();
+        hctx.ellipse(rx + (rr() - 0.5) * 5, ry + (rr() - 0.5) * 4, 2.2 + rr() * 1.4, 1.5 + rr() * 1.0, ang, 0, Math.PI * 2);
+        hctx.fill();
+      }
+    }
     hctx.restore();
   }
 
-  // Stylized multi-tier curved pines + leafy oak clusters strictly in mid-elevation valleys
+  // 4. Sculpted stone base clearings, ground contact shadows & warm torches
+  pts.forEach(([bx, by]) => {
+    const cy = by + 13;
+    hctx.save();
+    const glow = hctx.createRadialGradient(bx, cy, 8, bx, cy, 46);
+    glow.addColorStop(0, dark ? 'rgba(255,215,140,0.12)' : 'rgba(255,244,205,0.22)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    hctx.fillStyle = glow;
+    hctx.beginPath(); hctx.ellipse(bx, cy, 46, 32, 0, 0, Math.PI * 2); hctx.fill();
+
+    // Stone dais outer rim
+    hctx.fillStyle = dark ? 'rgba(14,16,18,0.58)' : 'rgba(54,48,38,0.28)';
+    hctx.beginPath(); hctx.ellipse(bx + 1.5, cy + 2.5, 31, 21, 0, 0, Math.PI * 2); hctx.fill();
+
+    const padGrad = hctx.createLinearGradient(bx - 28, cy - 18, bx + 28, cy + 18);
+    if (isOpp) {
+      padGrad.addColorStop(0, dark ? '#584440' : '#9c867c');
+      padGrad.addColorStop(1, dark ? '#342828' : '#705e56');
+    } else {
+      padGrad.addColorStop(0, dark ? '#5e645c' : '#c6bfae');
+      padGrad.addColorStop(1, dark ? '#383d38' : '#908978');
+    }
+    hctx.fillStyle = padGrad;
+    hctx.beginPath(); hctx.ellipse(bx, cy, 29, 19.5, 0, 0, Math.PI * 2); hctx.fill();
+    hctx.strokeStyle = dark ? 'rgba(255,245,220,0.16)' : 'rgba(255,252,240,0.45)';
+    hctx.lineWidth = 1.1; hctx.stroke();
+
+    // Inner flagstone ring
+    hctx.strokeStyle = dark ? 'rgba(0,0,0,0.35)' : 'rgba(70,62,48,0.28)';
+    hctx.lineWidth = 1;
+    hctx.beginPath(); hctx.ellipse(bx, cy, 21, 14, 0, 0, Math.PI * 2); hctx.stroke();
+
+    // Soft contact shadow directly under the Town Hall footprint
+    const sh = hctx.createRadialGradient(bx, cy - 1, 4, bx, cy - 1, 23);
+    sh.addColorStop(0, 'rgba(0,0,0,0.58)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    hctx.fillStyle = sh;
+    hctx.beginPath(); hctx.ellipse(bx, cy, 23, 14, 0, 0, Math.PI * 2); hctx.fill();
+
+    // Dual warm brazier/torch pools flanking front of dais
+    [[-21, 12], [21, 12]].forEach(([ox, oy]) => {
+      const tg = hctx.createRadialGradient(bx + ox, cy + oy, 0.5, bx + ox, cy + oy, 9);
+      tg.addColorStop(0, 'rgba(255,210,110,0.85)');
+      tg.addColorStop(0.4, 'rgba(255,120,40,0.32)');
+      tg.addColorStop(1, 'rgba(255,90,20,0)');
+      hctx.fillStyle = tg;
+      hctx.beginPath(); hctx.arc(bx + ox, cy + oy, 9, 0, Math.PI * 2); hctx.fill();
+    });
+    hctx.restore();
+  });
+
+  // 5. Realistic boulders & layered foliage clusters (strictly clear of bases, water & road)
   let sd = isOpp ? 3141 : 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  const trees = [];
-  for (let i = 0; i < 110; i++) {
-    const tx = 48 + rnd() * (W - 96), ty = 72 + rnd() * (H - 120);
+  const nearRoad = (x, y, rad) => {
+    for (let i = 0; i < roadSamples.length; i += 2) {
+      if (Math.hypot(roadSamples[i][0] - x, roadSamples[i][1] - y) < rad) return true;
+    }
+    return false;
+  };
+  const props = [];
+
+  for (let i = 0; i < 65; i++) {
+    const rx = 36 + rnd() * (W - 72), ry = 54 + rnd() * (H - 96);
+    const gx = Math.floor(rx / sc), gy = Math.floor(ry / sc);
+    const gz = elev[gy * gw + gx] || 0;
+    if (gz < sea + 0.025) continue;
+    if (pts.some(([bx, by]) => Math.hypot(bx - rx, by + 10 - ry) < 56)) continue;
+    if (nearRoad(rx, ry, 22)) continue;
+    props.push({ type: 'rock', x: rx, y: ry, sc: 0.75 + rnd() * 0.65, ang: rnd() * Math.PI });
+  }
+
+  for (let i = 0; i < 145; i++) {
+    const tx = 40 + rnd() * (W - 80), ty = 64 + rnd() * (H - 110);
     const gx = Math.floor(tx / sc), gy = Math.floor(ty / sc);
     const gz = elev[gy * gw + gx] || 0;
     const minNear = Math.min(gz, elev[Math.max(0, gy - 4) * gw + gx] || 0, elev[Math.min(gh - 1, gy + 4) * gw + gx] || 0);
-    if (minNear < sea + 0.08 || gz > 0.67) continue;
-    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 58)) continue;
-    trees.push({ x: tx, y: ty, sc: 0.72 + rnd() * 0.42, oak: rnd() > 0.62 });
+    if (minNear < sea + 0.06 || gz > 0.70) continue;
+    if (pts.some(([bx, by]) => Math.hypot(bx - tx, by + 10 - ty) < 62)) continue;
+    if (nearRoad(tx, ty, 24)) continue;
+    props.push({ type: rnd() > 0.45 ? 'pine' : 'oak', x: tx, y: ty, sc: 0.78 + rnd() * 0.48 });
   }
-  trees.sort((t1, t2) => t1.y - t2.y);
 
-  trees.forEach(t => {
+  props.sort((a, b) => a.y - b.y);
+  props.forEach(pr => {
     hctx.save();
-    const s = t.sc;
-    hctx.fillStyle = dark ? 'rgba(0,0,0,0.34)' : 'rgba(48,38,22,0.22)';
-    hctx.beginPath(); hctx.ellipse(t.x + 2, t.y + 2, 6.5 * s, 2.6 * s, 0, 0, Math.PI * 2); hctx.fill();
-    if (t.oak) {
-      const colL = isOpp ? (dark ? '#4b3b28' : '#9c8444') : (dark ? '#385832' : '#76a44c');
-      const colR = isOpp ? (dark ? '#382b1d' : '#7e6934') : (dark ? '#284224' : '#5b8238');
-      hctx.fillStyle = dark ? '#3c2e22' : '#6a4c32';
-      hctx.fillRect(t.x - 1.2 * s, t.y - 4 * s, 2.4 * s, 5 * s);
-      [[-3.2, -7.5, 4.6, colL], [3.2, -7.2, 4.4, colR], [0, -10.5, 5.2, colL]].forEach(([ox, oy, or, oc]) => {
+    const s = pr.sc;
+    if (pr.type === 'rock') {
+      hctx.translate(pr.x, pr.y);
+      hctx.fillStyle = dark ? 'rgba(0,0,0,0.42)' : 'rgba(40,36,28,0.26)';
+      hctx.beginPath(); hctx.ellipse(2.5 * s, 2.2 * s, 6.2 * s, 3.2 * s, 0, 0, Math.PI * 2); hctx.fill();
+      hctx.fillStyle = isOpp ? (dark ? '#443a3a' : '#8e7c76') : (dark ? '#4d5254' : '#969894');
+      hctx.beginPath();
+      hctx.moveTo(-5.5 * s, 1.5 * s); hctx.lineTo(-4 * s, -3.5 * s); hctx.lineTo(1.5 * s, -4.5 * s);
+      hctx.lineTo(5.5 * s, -1 * s); hctx.lineTo(4 * s, 2.5 * s); hctx.lineTo(-2 * s, 3 * s);
+      hctx.closePath(); hctx.fill();
+      hctx.fillStyle = isOpp ? (dark ? '#625452' : '#b2a098') : (dark ? '#6c7274' : '#b8bab4');
+      hctx.beginPath();
+      hctx.moveTo(-4 * s, -3.5 * s); hctx.lineTo(1.5 * s, -4.5 * s); hctx.lineTo(0.5 * s, -0.5 * s); hctx.lineTo(-5.5 * s, 1.5 * s);
+      hctx.closePath(); hctx.fill();
+    } else if (pr.type === 'oak') {
+      hctx.fillStyle = dark ? 'rgba(0,0,0,0.38)' : 'rgba(34,40,20,0.26)';
+      hctx.beginPath(); hctx.ellipse(pr.x + 3.5 * s, pr.y + 2.5 * s, 9 * s, 4.2 * s, 0, 0, Math.PI * 2); hctx.fill();
+      hctx.fillStyle = dark ? '#382a1e' : '#63462c';
+      hctx.fillRect(pr.x - 1.4 * s, pr.y - 4.5 * s, 2.8 * s, 5.5 * s);
+      const cDark = isOpp ? (dark ? '#382b1c' : '#735e30') : (dark ? '#1f361c' : '#44682b');
+      const cMid = isOpp ? (dark ? '#4d3c27' : '#947a3f') : (dark ? '#2e4e28' : '#5e8c3a');
+      const cLit = isOpp ? (dark ? '#634f34' : '#b09552') : (dark ? '#426b38' : '#7eb04e');
+      [[0, -8, 6.8, cDark], [-4.2, -7.2, 5.0, cMid], [4.0, -6.8, 4.8, cDark], [-1.5, -11, 5.5, cMid], [-3.2, -11.5, 3.6, cLit]].forEach(([ox, oy, or, oc]) => {
         hctx.fillStyle = oc;
-        hctx.strokeStyle = dark ? 'rgba(12,16,12,0.75)' : 'rgba(40,48,26,0.55)';
-        hctx.lineWidth = 0.7;
-        hctx.beginPath(); hctx.arc(t.x + ox * s, t.y + oy * s, or * s, 0, Math.PI * 2);
-        hctx.fill(); hctx.stroke();
+        hctx.beginPath(); hctx.arc(pr.x + ox * s, pr.y + oy * s, or * s, 0, Math.PI * 2); hctx.fill();
       });
     } else {
-      hctx.fillStyle = dark ? '#36291e' : '#5e442c';
-      hctx.fillRect(t.x - 1.1 * s, t.y - 2.5 * s, 2.2 * s, 3.5 * s);
-      const cL = isOpp ? (dark ? '#46382b' : '#8b7142') : (dark ? '#324d30' : '#5e8844');
-      const cR = isOpp ? (dark ? '#33281e' : '#6d5730') : (dark ? '#243a22' : '#466a32');
+      hctx.fillStyle = dark ? 'rgba(0,0,0,0.36)' : 'rgba(30,38,20,0.24)';
+      hctx.beginPath(); hctx.ellipse(pr.x + 3.5 * s, pr.y + 2 * s, 8 * s, 3.6 * s, 0, 0, Math.PI * 2); hctx.fill();
+      hctx.fillStyle = dark ? '#34271c' : '#5a4028';
+      hctx.fillRect(pr.x - 1.2 * s, pr.y - 3 * s, 2.4 * s, 4 * s);
+      const cR = isOpp ? (dark ? '#34271d' : '#6c5631') : (dark ? '#1c321b' : '#3a5d2a');
+      const cL = isOpp ? (dark ? '#4c3b2c' : '#8e7343') : (dark ? '#2d4b29' : '#537e3c');
+      const cHi = isOpp ? (dark ? '#604b38' : '#a88a54') : (dark ? '#3e6438' : '#6d9b4d');
       [0, 1, 2].forEach(tier => {
-        const by = t.y - (2.2 + tier * 3.8) * s, tw = (6.6 - tier * 1.4) * s, th = 6.2 * s;
+        const by = pr.y - (2.4 + tier * 4.2) * s, tw = (7.2 - tier * 1.6) * s, th = 6.8 * s;
         hctx.fillStyle = cR;
         hctx.beginPath();
-        hctx.moveTo(t.x, by - th);
-        hctx.quadraticCurveTo(t.x + tw * 0.4, by - th * 0.3, t.x + tw, by);
-        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by);
-        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x, by - th);
+        hctx.moveTo(pr.x, by - th);
+        hctx.quadraticCurveTo(pr.x + tw * 0.55, by - th * 0.25, pr.x + tw, by);
+        hctx.quadraticCurveTo(pr.x, by + 2.2 * s, pr.x - tw, by);
+        hctx.quadraticCurveTo(pr.x - tw * 0.55, by - th * 0.25, pr.x, by - th);
         hctx.fill();
         hctx.fillStyle = cL;
         hctx.beginPath();
-        hctx.moveTo(t.x, by - th);
-        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x - tw, by);
-        hctx.quadraticCurveTo(t.x - tw * 0.3, by + 1.2 * s, t.x, by + 0.5 * s);
+        hctx.moveTo(pr.x, by - th);
+        hctx.quadraticCurveTo(pr.x - tw * 0.55, by - th * 0.25, pr.x - tw, by);
+        hctx.quadraticCurveTo(pr.x - tw * 0.25, by + 1.6 * s, pr.x + 0.5 * s, by + 0.6 * s);
         hctx.closePath(); hctx.fill();
-        hctx.strokeStyle = dark ? 'rgba(10,14,10,0.65)' : 'rgba(38,46,24,0.45)';
-        hctx.lineWidth = 0.6;
+        hctx.fillStyle = cHi;
         hctx.beginPath();
-        hctx.moveTo(t.x, by - th); hctx.lineTo(t.x + tw, by);
-        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by); hctx.closePath();
-        hctx.stroke();
+        hctx.moveTo(pr.x, by - th);
+        hctx.lineTo(pr.x - tw * 0.45, by - th * 0.28);
+        hctx.lineTo(pr.x - tw * 0.1, by - th * 0.2);
+        hctx.closePath(); hctx.fill();
       });
     }
     hctx.restore();
   });
 
-  const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
+  // 6. Atmospheric valley mist & edge vignette
+  const mist = hctx.createLinearGradient(0, 0, 0, H);
+  mist.addColorStop(0, isOpp ? 'rgba(255,110,50,0.06)' : 'rgba(180,220,245,0.06)');
+  mist.addColorStop(0.5, 'rgba(0,0,0,0)');
+  mist.addColorStop(1, isOpp ? 'rgba(30,12,8,0.16)' : 'rgba(20,32,28,0.12)');
+  hctx.fillStyle = mist; hctx.fillRect(0, 0, W, H);
+
+  const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.42)' : 'rgba(84,64,36,0.20)');
+  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.48)' : 'rgba(46,38,24,0.22)');
   hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
 
   _warTerrainCache = { key: cKey, canvas: hi };
@@ -704,9 +884,8 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 820, topPad = 114;
+  const W = 820, topPad = 118;
   const isOurSide = warSide !== 'opp';
-  // Official CoC clearing clusters (#1 upper-left, #2 center, #3 right, #4 mid-right, #5 lower-left)
   const pat = isOurSide
     ? [[0.22, 0], [0.50, 32], [0.78, 44], [0.54, 178], [0.24, 212]]
     : [[0.78, 0], [0.50, 32], [0.22, 44], [0.46, 178], [0.76, 212]];
@@ -716,7 +895,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const flip = (c % 2 === 1) ? (1 - p[0]) : p[0];
     return [Math.round(flip * W), Math.round(topPad + c * cycleH + p[1])];
   });
-  const H = Math.max(560, (coords[coords.length - 1]?.[1] || 320) + 115);
+  const H = Math.max(560, (coords[coords.length - 1]?.[1] || 320) + 125);
   warMapState.w = W; warMapState.h = H;
 
   const ourStars = (d.war?.clan?.stars ?? 0), oppStars = (d.war?.opp?.stars ?? 0);
@@ -742,8 +921,8 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
     const flipCls = !isOurSide ? '-scale-x-100 ' : '';
     const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" class="${flipCls}w-14 h-14 object-contain drop-shadow-[0_5px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
-      : '<span class="w-11 h-11 rounded-full bg-black/30 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
+      ? `<img src="${u}" alt="TH${th}" class="${flipCls}w-16 h-16 object-contain drop-shadow-[0_10px_10px_rgba(0,0,0,0.68)] pointer-events-none shrink-0" />`
+      : '<span class="w-11 h-11 rounded-full bg-black/50 border border-white/15 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
     const mP = mt > 0 && window.warRushCache[String(m.tag||'').toUpperCase()] !== undefined ? (mt * 100 - window.warRushCache[String(m.tag||'').toUpperCase()] * 1.2) : null;
     const oP = (m.oppTh || 0) > 0 && oppT && window.warRushCache[oppT] !== undefined ? (m.oppTh * 100 - window.warRushCache[oppT] * 1.2) : null;
     const dP = mP !== null && oP !== null ? Math.round(mP - oP) : null;
@@ -752,13 +931,19 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
       ? (hStr || `TH${th || '?'}${rTxt}${dH}`)
       : (bestS > 0 ? `<span class="text-amber-300">${'★'.repeat(bestS)}${'☆'.repeat(3 - bestS)}</span>` : `TH${th || '?'}${rTxt}${dH}`);
     const isSel = selectedWarPos === m.pos;
+    const posBg = isOurSide ? 'bg-emerald-500/90 text-zinc-950' : 'bg-rose-500/90 text-white';
+    const selRing = isSel
+      ? '<span class="absolute -inset-1 rounded-full border-2 border-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.75)] animate-pulse pointer-events-none"></span>'
+      : '';
     const tAttr = `data-war-pos="${m.pos}" ` + (tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '');
 
     nodes += `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
-      `class="war-base-node absolute w-[132px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
-      `<div class="text-[11px] font-extrabold war-land-label truncate max-w-full px-1">${m.pos}. ${escapeHtml(name)}</div>` +
-      `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${isSel ? '<span class="war-base-ring"></span>' : ''}${ic}</div>` +
-      `<div class="text-[9.5px] font-mono font-bold war-land-label leading-tight">${sub}</div></div>`;
+      `class="war-base-node group absolute w-[144px] flex flex-col items-center cursor-pointer select-none transition-transform hover:scale-105 ${dim ? 'opacity-25' : ''}">` +
+      `<div class="inline-flex items-center gap-1 max-w-full px-1.5 py-0.5 rounded-full bg-zinc-950/75 backdrop-blur-[2px] border border-white/15 shadow-md mb-0.5">` +
+      `<span class="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full ${posBg} text-[9.5px] font-black leading-none shrink-0">${m.pos}</span>` +
+      `<span class="text-[10.5px] font-bold text-white truncate">${escapeHtml(name)}</span></div>` +
+      `<div class="relative w-16 h-16 flex items-center justify-center shrink-0">${selRing}${ic}</div>` +
+      `<div class="-mt-1 px-1.5 py-0.5 rounded-md bg-zinc-950/70 border border-white/10 text-[9.5px] font-mono font-bold text-zinc-100 leading-tight shadow-sm">${sub}</div></div>`;
   });
 
   const ptsJson = escapeHtml(JSON.stringify(coords));
@@ -772,16 +957,16 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     ? (d.warBoard?.startTime ? `Prep • ${fmtIsoCd(d.warBoard.startTime)}` : 'Prep Day')
     : `${totalHits}/${all.length * lim} hits`;
 
-  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 text-[11px] whitespace-nowrap">` +
-    `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${isOurSide ? 'font-black underline decoration-emerald-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${oIc}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
-    `<div class="text-center leading-tight war-land-label"><div class="text-[9.5px] font-black uppercase tracking-wider text-amber-300">VS</div><div class="text-[9px] font-mono text-white/90">${midSub}</div></div>` +
-    `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${!isOurSide ? 'font-black underline decoration-rose-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
+  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3.5 py-1.5 rounded-2xl bg-zinc-950/65 backdrop-blur-md border border-white/15 shadow-lg text-[11px] text-white whitespace-nowrap">` +
+    `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 transition-opacity ${isOurSide ? 'font-black underline decoration-emerald-400 decoration-2 underline-offset-4' : 'opacity-70 hover:opacity-100 font-bold'}">${oIc}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
+    `<div class="text-center leading-tight"><div class="text-[9.5px] font-black uppercase tracking-wider text-amber-300">VS</div><div class="text-[9px] font-mono text-white/85">${midSub}</div></div>` +
+    `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 transition-opacity ${!isOurSide ? 'font-black underline decoration-rose-400 decoration-2 underline-offset-4' : 'opacity-70 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
 
   const sideBtn = isOurSide
-    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
-    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
+    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/45 backdrop-blur-sm border border-white/15 text-white opacity-85 hover:opacity-100 hover:scale-110 active:scale-95 transition-all shadow-md"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
+    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/45 backdrop-blur-sm border border-white/15 text-white opacity-85 hover:opacity-100 hover:scale-110 active:scale-95 transition-all shadow-md"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
 
-  const zoomHud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-black/55 backdrop-blur-md text-white rounded-xl p-1 border border-white/10 shadow-md text-[11px]">' +
+  const zoomHud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-zinc-950/65 backdrop-blur-md text-white rounded-xl p-1 border border-white/15 shadow-lg text-[11px]">' +
     '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +
     '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold">100%</button>' +
     '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">+</button></div>';
