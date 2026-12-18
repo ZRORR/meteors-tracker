@@ -472,7 +472,7 @@ function drawWarTerrainDots() {
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
+  const cKey = `v2|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -535,7 +535,7 @@ function drawWarTerrainDots() {
       const nLen = Math.hypot(nx3, ny3, nz3);
       const lambert = (nx3 * -0.58 + ny3 * -0.58 + nz3 * 0.57) / nLen;
       const shade = lambert - 0.57;
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 16 : 20);
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 8 : 11);
       let r, g, b;
 
       if (z < sea) {
@@ -571,7 +571,7 @@ function drawWarTerrainDots() {
             } else { r = dark ? 38 : 180; g = dark ? 54 : 200; b = dark ? 38 : 126; }
           }
           // Strong 3D relief shading
-          const sFac = shade * (dark ? 115 : 165);
+          const sFac = shade * (dark ? 92 : 135);
           r += sFac; g += sFac; b += sFac;
           // Topographic contour lines
           if (z > sea + 0.05 && Math.abs((z * 14) % 1 - 0.5) < 0.036) {
@@ -584,8 +584,8 @@ function drawWarTerrainDots() {
             const hatch = Math.sin(proj * 1.45 + z * 22) > 0.2;
             if (hatch) {
               const hInk = Math.min(1, (slope - 0.015) * 28);
-              if (dark) { r -= 24 * hInk; g -= 21 * hInk; b -= 18 * hInk; }
-              else { r -= 58 * hInk; g -= 50 * hInk; b -= 38 * hInk; }
+              if (dark) { r -= 10 * hInk; g -= 9 * hInk; b -= 8 * hInk; }
+              else { r -= 28 * hInk; g -= 24 * hInk; b -= 18 * hInk; }
             }
           }
         }
@@ -615,13 +615,29 @@ function drawWarTerrainDots() {
   if (H > 680) hctx.fillText('Lower Flank', W * 0.5, H - 140);
   hctx.restore();
 
-  if (pts.length > 1) {
+  pts.forEach(([px0, py0]) => {
+    const cy0 = py0 + 12;
+    const g = hctx.createRadialGradient(px0, cy0, 4, px0, cy0, 52);
+    g.addColorStop(0, dark ? 'rgba(255,238,205,0.20)' : 'rgba(255,250,235,0.45)');
+    g.addColorStop(0.65, dark ? 'rgba(255,238,205,0.07)' : 'rgba(255,250,235,0.16)');
+    g.addColorStop(1, 'rgba(255,238,205,0)');
+    hctx.fillStyle = g;
+    hctx.beginPath(); hctx.ellipse(px0, cy0, 52, 40, 0, 0, Math.PI * 2); hctx.fill();
+    hctx.strokeStyle = dark ? 'rgba(255,238,205,0.13)' : 'rgba(84,60,34,0.18)';
+    hctx.lineWidth = 1;
+    hctx.beginPath(); hctx.ellipse(px0, cy0, 40, 28, 0, 0, Math.PI * 2); hctx.stroke();
+  });
+  if (pts.length > 2) {
     hctx.save();
-    hctx.strokeStyle = dark ? 'rgba(240,224,192,0.28)' : 'rgba(84,60,34,0.38)';
-    hctx.lineWidth = 1.6; hctx.setLineDash([4, 6]);
+    hctx.strokeStyle = dark ? 'rgba(240,224,192,0.20)' : 'rgba(84,60,34,0.30)';
+    hctx.lineWidth = 1.4; hctx.setLineDash([3, 7]); hctx.lineCap = 'round';
     hctx.beginPath();
     hctx.moveTo(pts[0][0], pts[0][1] + 8);
-    for (let i = 1; i < pts.length; i++) hctx.lineTo(pts[i][0], pts[i][1] + 8);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2 + 8;
+      hctx.quadraticCurveTo(pts[i][0], pts[i][1] + 8, mx, my);
+    }
+    hctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 8);
     hctx.stroke();
     hctx.restore();
   }
@@ -699,7 +715,28 @@ function drawWarTerrainDots() {
   outCtx.drawImage(hi, 0, 0, W, H);
 }
 
+function ensureWarMapStyles() {
+  if (document.getElementById('warMapPolishCss')) return;
+  const st = document.createElement('style');
+  st.id = 'warMapPolishCss';
+  st.textContent = `
+.war-name-chip{padding:1px 8px;border-radius:999px;background:rgba(10,12,14,.64);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.09);color:#f4f1ea;line-height:1.55;text-shadow:none}
+.war-sub-chip{margin-top:3px;padding:0 6px;border-radius:6px;background:rgba(10,12,14,.5);color:#e9e5db;text-shadow:none}
+.war-base-node{transition:filter .15s ease}
+.war-base-node:hover{filter:brightness(1.12)}
+.war-base-node:hover .war-name-chip{background:rgba(10,12,14,.85);border-color:rgba(255,255,255,.24)}
+.war-base-node .war-base-ring{position:absolute;inset:-5px;border-radius:50%;border:2px solid #fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,.16),0 0 18px rgba(251,191,36,.45);pointer-events:none}
+.war-hud-glass{padding:6px 16px;border-radius:999px;background:rgba(10,12,14,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.war-nav-btn{width:38px;height:38px;padding:0!important;border-radius:999px;display:flex;align-items:center;justify-content:center;background:rgba(10,12,14,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);color:#fff}
+.war-nav-btn:hover{background:rgba(10,12,14,.82)}
+.war-nav-btn svg{width:18px;height:18px}
+.war-nav-btn:focus-visible,.war-hud-glass button:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+`;
+  document.head.appendChild(st);
+}
+
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
+  ensureWarMapStyles();
   if (!all.length) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
@@ -756,9 +793,9 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
 
     nodes += `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
       `class="war-base-node absolute w-[132px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
-      `<div class="text-[11px] font-extrabold war-land-label truncate max-w-full px-1">${m.pos}. ${escapeHtml(name)}</div>` +
+      `<div class="war-name-chip text-[11px] font-extrabold truncate max-w-full">${m.pos}. ${escapeHtml(name)}</div>` +
       `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${isSel ? '<span class="war-base-ring"></span>' : ''}${ic}</div>` +
-      `<div class="text-[9.5px] font-mono font-bold war-land-label leading-tight">${sub}</div></div>`;
+      `<div class="war-sub-chip text-[10px] font-mono font-bold leading-tight">${sub}</div></div>`;
   });
 
   const ptsJson = escapeHtml(JSON.stringify(coords));
@@ -772,14 +809,14 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     ? (d.warBoard?.startTime ? `Prep • ${fmtIsoCd(d.warBoard.startTime)}` : 'Prep Day')
     : `${totalHits}/${all.length * lim} hits`;
 
-  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 text-[11px] whitespace-nowrap">` +
+  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 text-[11px] whitespace-nowrap war-hud-glass">` +
     `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${isOurSide ? 'font-black underline decoration-emerald-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${oIc}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
     `<div class="text-center leading-tight war-land-label"><div class="text-[9.5px] font-black uppercase tracking-wider text-amber-300">VS</div><div class="text-[9px] font-mono text-white/90">${midSub}</div></div>` +
     `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 war-land-label transition-opacity ${!isOurSide ? 'font-black underline decoration-rose-400 decoration-2 underline-offset-4' : 'opacity-75 hover:opacity-100 font-bold'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[85px] sm:max-w-[125px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
 
   const sideBtn = isOurSide
-    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
-    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 war-land-label opacity-85 hover:opacity-100 hover:scale-125 active:scale-95 transition-all"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
+    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" title="Enemy Bases" aria-label="Enemy Bases" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 war-nav-btn active:scale-95 transition-colors"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>`
+    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" title="Ally Bases" aria-label="Ally Bases" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 war-nav-btn active:scale-95 transition-colors"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></button>`;
 
   const zoomHud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-black/55 backdrop-blur-md text-white rounded-xl p-1 border border-white/10 shadow-md text-[11px]">' +
     '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +
