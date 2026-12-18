@@ -432,165 +432,200 @@ function getWarGrainPattern(ctx, dark) {
   return ctx.createPattern(_warGrainTile.canvas, 'repeat');
 }
 
+var _warTerrainCache = { key: '', canvas: null };
+function _valNoise(x, y, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const h = (ix, iy) => {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function _fbm(x, y, seed) {
+  return 0.52 * _valNoise(x, y, seed)
+    + 0.26 * _valNoise(x * 2.1, y * 2.1, seed + 17)
+    + 0.14 * _valNoise(x * 4.3, y * 4.3, seed + 53)
+    + 0.08 * _valNoise(x * 8.7, y * 8.7, seed + 97);
+}
+
 function drawWarTerrainDots() {
   const cv = document.getElementById('warTerrainCanvas');
   if (!cv) return;
   const W = Number(cv.dataset.w) || 760, H = Number(cv.dataset.h) || 760;
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
+  const dark = typeof isDarkMode === 'function' && isDarkMode();
+  const cKey = `${W}|${H}|${dark ? 1 : 0}|${cv.dataset.pts || ''}`;
+
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   }
-  const ctx = cv.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const dark = typeof isDarkMode === 'function' && isDarkMode();
+  const outCtx = cv.getContext('2d');
+  if (!outCtx) return;
 
-  // 1. Parchment Sea Base + Grain
-  ctx.fillStyle = dark ? '#14191f' : '#e0d3b2';
-  ctx.fillRect(0, 0, W, H);
-  const grain = getWarGrainPattern(ctx, dark);
-  if (grain) { ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
-
-  // 2. Island Coastline Polygon
-  const cx = W * 0.5, cy = H * 0.52, rxBase = W * 0.37, ryBase = H * 0.42;
-  const coastPts = [], N = 180;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const mod = 1
-      + 0.13 * Math.sin(a * 3 + 0.7)
-      + 0.08 * Math.cos(a * 5 - 1.1)
-      + 0.05 * Math.sin(a * 9 + 0.3)
-      + 0.03 * Math.cos(a * 14 + 2.0);
-    coastPts.push([cx + Math.cos(a) * rxBase * mod, cy + Math.sin(a) * ryBase * mod]);
-  }
-  const traceCoast = (scale = 1, dy = 0) => {
-    ctx.beginPath();
-    coastPts.forEach(([px, py], i) => {
-      const x = cx + (px - cx) * scale, y = cy + (py - cy) * scale + dy;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-  };
-
-  // 3. Engraved Concentric Sea Wave Ripples (Sprite Fusion style)
-  [1.28, 1.21, 1.15, 1.10, 1.06, 1.03].forEach((sc, idx) => {
-    ctx.save();
-    traceCoast(sc);
-    ctx.fillStyle = dark
-      ? (idx < 2 ? 'rgba(24,44,48,0.22)' : 'rgba(32,58,62,0.26)')
-      : (idx < 2 ? 'rgba(136,174,168,0.18)' : 'rgba(116,158,152,0.24)');
-    ctx.fill();
-    ctx.strokeStyle = dark ? 'rgba(130,175,172,0.16)' : 'rgba(68,94,88,0.26)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // Offshore islets with concentric ripples
-  [[0.14, 0.28, 14], [0.13, 0.78, 13], [0.87, 0.75, 16]].forEach(([ix, iy, ir]) => {
-    const ox = W * ix, oy = H * iy;
-    ctx.save();
-    [1.6, 1.3].forEach(s => {
-      ctx.strokeStyle = dark ? 'rgba(130,175,172,0.18)' : 'rgba(68,94,88,0.26)';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.ellipse(ox, oy, ir * s, ir * 0.65 * s, ix * 3, 0, Math.PI * 2); ctx.stroke();
-    });
-    ctx.fillStyle = dark ? '#2a2e28' : '#d8c598';
-    ctx.strokeStyle = dark ? '#64726e' : '#58442c';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.ellipse(ox, oy, ir, ir * 0.65, ix * 3, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
-  });
-
-  // 4. Raised 3D Cliff Rim Shadow
-  ctx.save();
-  traceCoast(1.005, 5);
-  ctx.fillStyle = dark ? 'rgba(0,0,0,0.5)' : 'rgba(72,54,32,0.34)';
-  ctx.fill();
-  ctx.restore();
-
-  // 5. Island Interior Biomes + Inked Trails & Trees
-  ctx.save();
-  traceCoast(1);
-  ctx.clip();
-
-  ctx.fillStyle = dark ? '#22261e' : '#e0d2a2';
-  ctx.fillRect(0, 0, W, H);
-  [
-    [0.35, 0.22, 0.34, dark ? 'rgba(72,62,36,0.68)' : 'rgba(232,194,114,0.72)'],
-    [0.50, 0.50, 0.38, dark ? 'rgba(34,58,36,0.65)' : 'rgba(176,204,118,0.68)'],
-    [0.64, 0.78, 0.36, dark ? 'rgba(68,46,34,0.64)' : 'rgba(224,162,118,0.65)']
-  ].forEach(([zx, zy, zr, zc]) => {
-    const g = ctx.createRadialGradient(W * zx, H * zy, 20, W * zx, H * zy, W * zr);
-    g.addColorStop(0, zc); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  });
-  if (grain) { ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
-
-  if (pts.length > 1) {
-    ctx.save();
-    ctx.strokeStyle = dark ? 'rgba(240,225,195,0.28)' : 'rgba(84,60,34,0.36)';
-    ctx.lineWidth = 1.8; ctx.setLineDash([4, 6]);
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1] + 8);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 8);
-    ctx.stroke();
-    ctx.restore();
+  if (_warTerrainCache.key === cKey && _warTerrainCache.canvas) {
+    outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    outCtx.drawImage(_warTerrainCache.canvas, 0, 0, W, H);
+    return;
   }
 
-  let sd = 999;
-  const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  for (let i = 0; i < Math.round((W * H) / 4000); i++) {
-    const tx = cx + (rnd() - 0.5) * rxBase * 1.78, ty = cy + (rnd() - 0.5) * ryBase * 1.78;
-    if (pts.some(([px, py]) => Math.hypot(px - tx, py - ty) < 58)) continue;
-    if (rnd() > 0.35) {
-      const h = 11 + rnd() * 5, w = 5.5;
-      ctx.fillStyle = dark ? 'rgba(54,82,46,0.75)' : 'rgba(86,122,56,0.68)';
-      ctx.strokeStyle = dark ? 'rgba(18,26,16,0.85)' : 'rgba(46,62,32,0.65)';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(tx, ty - h); ctx.lineTo(tx - w, ty); ctx.lineTo(tx + w, ty); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    } else {
-      ctx.strokeStyle = dark ? 'rgba(210,195,165,0.22)' : 'rgba(88,64,38,0.28)';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(tx - 6, ty + 2); ctx.quadraticCurveTo(tx, ty - 4, tx + 6, ty + 2); ctx.stroke();
+  // 1. Build 2D elevation heightmap on 2px grid
+  const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
+  const elev = new Float32Array(gw * gh);
+  const sea = 0.43;
+
+  for (let gy = 0; gy < gh; gy++) {
+    const y = gy * sc, ny = (y / H) * 2 - 1;
+    for (let gx = 0; gx < gw; gx++) {
+      const x = gx * sc, nx = (x / W) * 2 - 1;
+      const dist = Math.hypot(nx * 1.08, ny * 0.96);
+      const fjord = Math.exp(-Math.pow((nx - 0.12 - Math.sin(ny * 3.2) * 0.18) / 0.13, 2)) * 0.17 * (ny > -0.35 ? 1 : 0.3);
+      const falloff = Math.max(0, 1 - Math.pow(dist, 2.05) * 0.88) - fjord;
+      let z = (_fbm(x * 0.0085, y * 0.0085, 42) * 0.62 + falloff * 0.68) - 0.10;
+      // Flatten soft meadow clearings around bases so THs sit on natural ground
+      for (let i = 0; i < pts.length; i++) {
+        const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 8));
+        if (dBase < 62) {
+          const w = 1 - dBase / 62;
+          z = z * (1 - w * 0.72) + 0.56 * (w * 0.72);
+        }
+      }
+      elev[gy * gw + gx] = Math.max(0, Math.min(1, z));
     }
   }
-  ctx.restore();
 
-  // Coastline ink edge + cliff hatch marks along bottom shore
-  ctx.save();
-  traceCoast(1);
-  ctx.strokeStyle = dark ? '#647672' : '#56422b';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.lineWidth = 0.9;
-  for (let i = 8; i < 72; i += 2) {
-    const [x, y] = coastPts[i];
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1.5, y + 5.5); ctx.stroke();
+  // 2. Render heightmap -> engraved sea ripples, inked shoreline, shaded biomes & grain
+  const off = document.createElement('canvas');
+  off.width = gw; off.height = gh;
+  const ctx = off.getContext('2d');
+  const img = ctx.createImageData(gw, gh);
+  const px = img.data;
+
+  const mix = (a, b, t) => a + (b - a) * t;
+  for (let gy = 1; gy < gh - 1; gy++) {
+    for (let gx = 1; gx < gw - 1; gx++) {
+      const idx = gy * gw + gx, z = elev[idx];
+      const dzx = elev[idx + 1] - elev[idx - 1];
+      const dzy = elev[idx + gw] - elev[idx - gw];
+      const slope = Math.hypot(dzx, dzy);
+      const shade = Math.max(-0.22, Math.min(0.22, (-dzx - dzy) * 3.8));
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 14;
+      let r, g, b;
+
+      if (z < sea) {
+        // Sea & shallow coastal engraved ripple lines
+        const coastDist = Math.max(0, sea - z);
+        const shallow = Math.max(0, 1 - coastDist / 0.19);
+        const waveBand = coastDist > 0.004 && coastDist < 0.19 && Math.abs((z * 52) % 1 - 0.5) < 0.095;
+        if (dark) {
+          r = mix(22, 34, shallow); g = mix(26, 52, shallow); b = mix(32, 54, shallow);
+          if (waveBand) { r += 16 * shallow; g += 22 * shallow; b += 22 * shallow; }
+        } else {
+          r = mix(224, 154, shallow); g = mix(210, 184, shallow); b = mix(176, 174, shallow);
+          if (waveBand) { r -= 32 * shallow; g -= 28 * shallow; b -= 26 * shallow; }
+        }
+      } else {
+        // Check shoreline ink border
+        const minNb = Math.min(elev[idx - 1], elev[idx + 1], elev[idx - gw], elev[idx + gw]);
+        if (minNb < sea) {
+          if (dark) { r = 104; g = 118; b = 112; }
+          else { r = 68; g = 52; b = 34; }
+        } else {
+          const ny = gy / gh;
+          if (z < 0.475) {
+            r = dark ? 44 : 226; g = dark ? 40 : 206; b = dark ? 32 : 158;
+          } else if (z > 0.69 || ny < 0.28) {
+            const m = Math.min(1, Math.max(0, (z - 0.58) * 3));
+            r = dark ? mix(46, 72, m) : mix(224, 232, m);
+            g = dark ? mix(42, 60, m) : mix(194, 188, m);
+            b = dark ? mix(30, 38, m) : mix(124, 110, m);
+          } else if (ny > 0.72) {
+            r = dark ? 52 : 216; g = dark ? 38 : 166; b = dark ? 32 : 124;
+          } else {
+            r = dark ? 38 : 186; g = dark ? 52 : 206; b = dark ? 36 : 126;
+          }
+          // 3D hillshade + engraved slope hachure strokes on steep ridges
+          const sFac = shade * 115;
+          r += sFac; g += sFac; b += sFac;
+          if (slope > 0.028) {
+            const hatch = Math.sin((gx * 0.9 + gy * 0.55) + z * 24) > 0.35;
+            if (hatch) {
+              const hInk = Math.min(1, (slope - 0.028) * 26);
+              if (dark) { r -= 18 * hInk; g -= 16 * hInk; b -= 14 * hInk; }
+              else { r -= 48 * hInk; g -= 42 * hInk; b -= 34 * hInk; }
+            }
+          }
+        }
+      }
+      const p = idx * 4;
+      px[p] = Math.max(0, Math.min(255, r + grain));
+      px[p + 1] = Math.max(0, Math.min(255, g + grain));
+      px[p + 2] = Math.max(0, Math.min(255, b + grain));
+      px[p + 3] = 255;
+    }
   }
-  ctx.restore();
+  ctx.putImageData(img, 0, 0);
 
-  // 6. Celestial Sun/Moon Dial in top-right sea corner (Sprite Fusion style)
-  const dx = W - 56, dy = 56;
-  ctx.save();
-  ctx.fillStyle = '#1c3266';
-  ctx.strokeStyle = dark ? '#9c8656' : '#6e5832';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(dx, dy, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#e5b842';
-  ctx.beginPath(); ctx.arc(dx, dy - 7, 6.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#e5b842'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(dx, dy, 21, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
+  // 3. Draw crisp vector trails, miniature trees & celestial dial onto hi-res cache
+  const hi = document.createElement('canvas');
+  hi.width = Math.round(W * dpr); hi.height = Math.round(H * dpr);
+  const hctx = hi.getContext('2d');
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.imageSmoothingEnabled = true;
+  hctx.drawImage(off, 0, 0, W, H);
 
-  const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
+  if (pts.length > 1) {
+    hctx.save();
+    hctx.strokeStyle = dark ? 'rgba(240,224,192,0.28)' : 'rgba(84,60,34,0.38)';
+    hctx.lineWidth = 1.6; hctx.setLineDash([4, 6]);
+    hctx.beginPath();
+    hctx.moveTo(pts[0][0], pts[0][1] + 8);
+    for (let i = 1; i < pts.length; i++) hctx.lineTo(pts[i][0], pts[i][1] + 8);
+    hctx.stroke();
+    hctx.restore();
+  }
+
+  let sd = 1492;
+  const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let i = 0; i < 65; i++) {
+    const tx = 60 + rnd() * (W - 120), ty = 70 + rnd() * (H - 140);
+    const gz = elev[Math.floor(ty / sc) * gw + Math.floor(tx / sc)] || 0;
+    if (gz < 0.49 || gz > 0.72) continue;
+    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 52)) continue;
+    const h = 10 + rnd() * 5, w = 5;
+    hctx.fillStyle = dark ? 'rgba(56,84,48,0.85)' : 'rgba(92,132,62,0.82)';
+    hctx.strokeStyle = dark ? 'rgba(18,24,16,0.9)' : 'rgba(46,60,30,0.75)';
+    hctx.lineWidth = 0.9;
+    hctx.beginPath(); hctx.moveTo(tx, ty - h); hctx.lineTo(tx - w, ty); hctx.lineTo(tx + w, ty); hctx.closePath();
+    hctx.fill(); hctx.stroke();
+  }
+
+  // Celestial Dial in top-right corner
+  const dx = W - 54, dy = 54;
+  hctx.save();
+  hctx.fillStyle = '#1b3164';
+  hctx.strokeStyle = dark ? '#9c8656' : '#6e5832';
+  hctx.lineWidth = 2;
+  hctx.beginPath(); hctx.arc(dx, dy, 25, 0, Math.PI * 2); hctx.fill(); hctx.stroke();
+  hctx.fillStyle = '#e5b842';
+  hctx.beginPath(); hctx.arc(dx, dy - 7, 6, 0, Math.PI * 2); hctx.fill();
+  hctx.strokeStyle = '#e5b842'; hctx.lineWidth = 1;
+  hctx.beginPath(); hctx.arc(dx, dy, 20, 0, Math.PI * 2); hctx.stroke();
+  hctx.restore();
+
+  const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.45)' : 'rgba(84,64,36,0.22)');
-  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.44)' : 'rgba(84,64,36,0.22)');
+  hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
+
+  _warTerrainCache = { key: cKey, canvas: hi };
+  outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  outCtx.drawImage(hi, 0, 0, W, H);
 }
 
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
