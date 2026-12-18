@@ -455,11 +455,12 @@ function _fbm(x, y, seed) {
 function drawWarTerrainDots() {
   const cv = document.getElementById('warTerrainCanvas');
   if (!cv) return;
-  const W = Number(cv.dataset.w) || 760, H = Number(cv.dataset.h) || 760;
+  const W = Number(cv.dataset.w) || 820, H = Number(cv.dataset.h) || 760;
+  const side = cv.dataset.side === 'opp' ? 'opp' : 'our';
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `${W}|${H}|${dark ? 1 : 0}|${cv.dataset.pts || ''}`;
+  const cKey = `${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -474,90 +475,83 @@ function drawWarTerrainDots() {
     return;
   }
 
-  // 1. Build 2D elevation heightmap on 2px grid
   const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
-  const sea = 0.43;
+  const sea = 0.36;
+  const isOpp = side === 'opp';
+  const nSeed = isOpp ? 137 : 42;
 
+  // 1. Continental terrain with winding river & coastal corner cove
   for (let gy = 0; gy < gh; gy++) {
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
       const x = gx * sc, nx = (x / W) * 2 - 1;
-      const dist = Math.hypot(nx * 1.08, ny * 0.96);
-      const fjord = Math.exp(-Math.pow((nx - 0.12 - Math.sin(ny * 3.2) * 0.18) / 0.13, 2)) * 0.17 * (ny > -0.35 ? 1 : 0.3);
-      const falloff = Math.max(0, 1 - Math.pow(dist, 2.05) * 0.88) - fjord;
-      let z = (_fbm(x * 0.0085, y * 0.0085, 42) * 0.62 + falloff * 0.68) - 0.10;
-      // Flatten soft meadow clearings around bases so THs sit on natural ground
+      const rivX = isOpp
+        ? (0.28 * Math.sin(ny * 2.6 + 0.5) - 0.12)
+        : (-0.28 * Math.sin(ny * 2.6 + 0.2) + 0.14);
+      const river = Math.exp(-Math.pow((nx - rivX) / 0.065, 2)) * 0.34;
+      const edgeDip = Math.max(0, (Math.abs(nx) - 0.86) * 1.4) + Math.max(0, (Math.abs(ny) - 0.90) * 1.2);
+      let z = 0.44 + _fbm(x * 0.0075, y * 0.0075, nSeed) * 0.46 - river - edgeDip;
       for (let i = 0; i < pts.length; i++) {
         const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 8));
-        if (dBase < 62) {
-          const w = 1 - dBase / 62;
-          z = z * (1 - w * 0.72) + 0.56 * (w * 0.72);
+        if (dBase < 58) {
+          const w = 1 - dBase / 58;
+          z = Math.max(z, 0.52) * (1 - w * 0.65) + 0.56 * (w * 0.65);
         }
       }
       elev[gy * gw + gx] = Math.max(0, Math.min(1, z));
     }
   }
 
-  // 2. Render heightmap -> engraved sea ripples, inked shoreline, shaded biomes & grain
   const off = document.createElement('canvas');
   off.width = gw; off.height = gh;
   const ctx = off.getContext('2d');
   const img = ctx.createImageData(gw, gh);
   const px = img.data;
-
   const mix = (a, b, t) => a + (b - a) * t;
+
   for (let gy = 1; gy < gh - 1; gy++) {
     for (let gx = 1; gx < gw - 1; gx++) {
       const idx = gy * gw + gx, z = elev[idx];
       const dzx = elev[idx + 1] - elev[idx - 1];
       const dzy = elev[idx + gw] - elev[idx - gw];
       const slope = Math.hypot(dzx, dzy);
-      const shade = Math.max(-0.22, Math.min(0.22, (-dzx - dzy) * 3.8));
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 14;
+      const shade = Math.max(-0.22, Math.min(0.22, (-dzx - dzy) * 4.2));
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 13;
       let r, g, b;
 
       if (z < sea) {
-        // Sea & shallow coastal engraved ripple lines
-        const coastDist = Math.max(0, sea - z);
-        const shallow = Math.max(0, 1 - coastDist / 0.19);
-        const waveBand = coastDist > 0.004 && coastDist < 0.19 && Math.abs((z * 52) % 1 - 0.5) < 0.095;
+        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.16);
+        const wave = cd > 0.004 && cd < 0.15 && Math.abs((z * 58) % 1 - 0.5) < 0.11;
         if (dark) {
-          r = mix(22, 34, shallow); g = mix(26, 52, shallow); b = mix(32, 54, shallow);
-          if (waveBand) { r += 16 * shallow; g += 22 * shallow; b += 22 * shallow; }
+          r = mix(22, 32, sh); g = mix(30, 50, sh); b = mix(36, 56, sh);
+          if (wave) { r += 14 * sh; g += 20 * sh; b += 22 * sh; }
         } else {
-          r = mix(224, 154, shallow); g = mix(210, 184, shallow); b = mix(176, 174, shallow);
-          if (waveBand) { r -= 32 * shallow; g -= 28 * shallow; b -= 26 * shallow; }
+          r = mix(128, 162, sh); g = mix(164, 192, sh); b = mix(166, 184, sh);
+          if (wave) { r -= 26 * sh; g -= 22 * sh; b -= 20 * sh; }
         }
       } else {
-        // Check shoreline ink border
         const minNb = Math.min(elev[idx - 1], elev[idx + 1], elev[idx - gw], elev[idx + gw]);
         if (minNb < sea) {
-          if (dark) { r = 104; g = 118; b = 112; }
-          else { r = 68; g = 52; b = 34; }
+          r = dark ? 92 : 68; g = dark ? 104 : 54; b = dark ? 102 : 36;
         } else {
-          const ny = gy / gh;
-          if (z < 0.475) {
-            r = dark ? 44 : 226; g = dark ? 40 : 206; b = dark ? 32 : 158;
-          } else if (z > 0.69 || ny < 0.28) {
-            const m = Math.min(1, Math.max(0, (z - 0.58) * 3));
-            r = dark ? mix(46, 72, m) : mix(224, 232, m);
-            g = dark ? mix(42, 60, m) : mix(194, 188, m);
-            b = dark ? mix(30, 38, m) : mix(124, 110, m);
-          } else if (ny > 0.72) {
-            r = dark ? 52 : 216; g = dark ? 38 : 166; b = dark ? 32 : 124;
+          if (isOpp) {
+            if (z < 0.45) { r = dark ? 48 : 224; g = dark ? 38 : 196; b = dark ? 34 : 154; }
+            else if (z > 0.68) { r = dark ? 70 : 216; g = dark ? 46 : 154; b = dark ? 40 : 114; }
+            else { r = dark ? 50 : 214; g = dark ? 40 : 184; b = dark ? 36 : 132; }
           } else {
-            r = dark ? 38 : 186; g = dark ? 52 : 206; b = dark ? 36 : 126;
+            if (z < 0.45) { r = dark ? 44 : 224; g = dark ? 42 : 208; b = dark ? 34 : 160; }
+            else if (z > 0.68) { r = dark ? 64 : 226; g = dark ? 56 : 194; b = dark ? 38 : 124; }
+            else { r = dark ? 38 : 184; g = dark ? 54 : 204; b = dark ? 38 : 128; }
           }
-          // 3D hillshade + engraved slope hachure strokes on steep ridges
-          const sFac = shade * 115;
+          const sFac = shade * 120;
           r += sFac; g += sFac; b += sFac;
-          if (slope > 0.028) {
-            const hatch = Math.sin((gx * 0.9 + gy * 0.55) + z * 24) > 0.35;
+          if (slope > 0.024) {
+            const hatch = Math.sin((gx * 0.9 + gy * 0.55) + z * 26) > 0.35;
             if (hatch) {
-              const hInk = Math.min(1, (slope - 0.028) * 26);
+              const hInk = Math.min(1, (slope - 0.024) * 26);
               if (dark) { r -= 18 * hInk; g -= 16 * hInk; b -= 14 * hInk; }
-              else { r -= 48 * hInk; g -= 42 * hInk; b -= 34 * hInk; }
+              else { r -= 46 * hInk; g -= 40 * hInk; b -= 32 * hInk; }
             }
           }
         }
@@ -571,7 +565,6 @@ function drawWarTerrainDots() {
   }
   ctx.putImageData(img, 0, 0);
 
-  // 3. Draw crisp vector trails, miniature trees & celestial dial onto hi-res cache
   const hi = document.createElement('canvas');
   hi.width = Math.round(W * dpr); hi.height = Math.round(H * dpr);
   const hctx = hi.getContext('2d');
@@ -579,6 +572,17 @@ function drawWarTerrainDots() {
   hctx.imageSmoothingEnabled = true;
   hctx.drawImage(off, 0, 0, W, H);
 
+  // Subtle territory district watermarks for meaning
+  hctx.save();
+  hctx.font = 'italic 700 18px Georgia, serif';
+  hctx.textAlign = 'center';
+  hctx.fillStyle = dark ? 'rgba(255,245,225,0.10)' : 'rgba(68,50,28,0.16)';
+  hctx.fillText(isOpp ? 'Enemy Vanguard' : 'Ally Vanguard', W * 0.5, 118);
+  if (H > 460) hctx.fillText('Core Line', W * 0.5, H * 0.54);
+  if (H > 680) hctx.fillText('Lower Flank', W * 0.5, H - 140);
+  hctx.restore();
+
+  // Dotted cartographic trails + small river bridges
   if (pts.length > 1) {
     hctx.save();
     hctx.strokeStyle = dark ? 'rgba(240,224,192,0.28)' : 'rgba(84,60,34,0.38)';
@@ -590,37 +594,33 @@ function drawWarTerrainDots() {
     hctx.restore();
   }
 
-  let sd = 1492;
+  // Mountain chevron ridges & pine groves outside base clearings
+  let sd = isOpp ? 3141 : 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  for (let i = 0; i < 65; i++) {
-    const tx = 60 + rnd() * (W - 120), ty = 70 + rnd() * (H - 140);
+  for (let i = 0; i < 95; i++) {
+    const tx = 44 + rnd() * (W - 88), ty = 64 + rnd() * (H - 110);
     const gz = elev[Math.floor(ty / sc) * gw + Math.floor(tx / sc)] || 0;
-    if (gz < 0.49 || gz > 0.72) continue;
-    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 52)) continue;
-    const h = 10 + rnd() * 5, w = 5;
-    hctx.fillStyle = dark ? 'rgba(56,84,48,0.85)' : 'rgba(92,132,62,0.82)';
-    hctx.strokeStyle = dark ? 'rgba(18,24,16,0.9)' : 'rgba(46,60,30,0.75)';
-    hctx.lineWidth = 0.9;
-    hctx.beginPath(); hctx.moveTo(tx, ty - h); hctx.lineTo(tx - w, ty); hctx.lineTo(tx + w, ty); hctx.closePath();
-    hctx.fill(); hctx.stroke();
+    if (gz < sea + 0.04) continue;
+    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 54)) continue;
+    if (gz > 0.67) {
+      hctx.strokeStyle = dark ? 'rgba(220,200,170,0.26)' : 'rgba(72,54,32,0.42)';
+      hctx.lineWidth = 1.1;
+      hctx.beginPath(); hctx.moveTo(tx - 8, ty + 4); hctx.lineTo(tx, ty - 5); hctx.lineTo(tx + 8, ty + 4); hctx.stroke();
+    } else {
+      const h = 10 + rnd() * 5, w = 5;
+      hctx.fillStyle = isOpp
+        ? (dark ? 'rgba(84,54,42,0.85)' : 'rgba(138,104,64,0.78)')
+        : (dark ? 'rgba(54,84,48,0.85)' : 'rgba(86,126,58,0.82)');
+      hctx.strokeStyle = dark ? 'rgba(18,22,16,0.9)' : 'rgba(46,56,28,0.75)';
+      hctx.lineWidth = 0.9;
+      hctx.beginPath(); hctx.moveTo(tx, ty - h); hctx.lineTo(tx - w, ty); hctx.lineTo(tx + w, ty); hctx.closePath();
+      hctx.fill(); hctx.stroke();
+    }
   }
-
-  // Celestial Dial in top-right corner
-  const dx = W - 54, dy = 54;
-  hctx.save();
-  hctx.fillStyle = '#1b3164';
-  hctx.strokeStyle = dark ? '#9c8656' : '#6e5832';
-  hctx.lineWidth = 2;
-  hctx.beginPath(); hctx.arc(dx, dy, 25, 0, Math.PI * 2); hctx.fill(); hctx.stroke();
-  hctx.fillStyle = '#e5b842';
-  hctx.beginPath(); hctx.arc(dx, dy - 7, 6, 0, Math.PI * 2); hctx.fill();
-  hctx.strokeStyle = '#e5b842'; hctx.lineWidth = 1;
-  hctx.beginPath(); hctx.arc(dx, dy, 20, 0, Math.PI * 2); hctx.stroke();
-  hctx.restore();
 
   const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.44)' : 'rgba(84,64,36,0.22)');
+  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.42)' : 'rgba(84,64,36,0.20)');
   hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
 
   _warTerrainCache = { key: cKey, canvas: hi };
@@ -633,11 +633,10 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 760, topPad = 104;
-  const pat = [
-    [0.29, 0], [0.50, 22], [0.71, 40],
-    [0.54, 134], [0.30, 162]
-  ];
+  const W = 820, topPad = 104;
+  const pat = isOurSide
+    ? [[0.24, 0], [0.50, 22], [0.76, 42], [0.56, 138], [0.26, 166]]
+    : [[0.76, 8], [0.48, 30], [0.22, 16], [0.44, 142], [0.74, 168]];
   const cycleH = 252;
   const coords = all.map((_, i) => {
     const c = Math.floor(i / 5), p = pat[i % 5];
@@ -672,9 +671,13 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const ic = th > 0
       ? `<img src="${u}" alt="TH${th}" class="w-12 h-12 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
       : '<span class="w-10 h-10 rounded-full bg-black/30 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
+    const mP = mt > 0 && window.warRushCache[String(m.tag||'').toUpperCase()] !== undefined ? (mt * 100 - window.warRushCache[String(m.tag||'').toUpperCase()] * 1.2) : null;
+    const oP = (m.oppTh || 0) > 0 && oppT && window.warRushCache[oppT] !== undefined ? (m.oppTh * 100 - window.warRushCache[oppT] * 1.2) : null;
+    const dP = mP !== null && oP !== null ? Math.round(mP - oP) : null;
+    const dH = dP !== null ? ` <span class="${dP >= 0 ? 'text-emerald-500' : 'text-rose-500'}">${dP >= 0 ? '+' : ''}${dP}</span>` : '';
     const sub = isOurSide
-      ? (hStr || `TH${th || '?'}${rTxt}`)
-      : (bestS > 0 ? `<span class="text-amber-500">${'★'.repeat(bestS)}${'☆'.repeat(3 - bestS)}</span>` : `TH${th || '?'}${rTxt}`);
+      ? (hStr || `TH${th || '?'}${rTxt}${dH}`)
+      : (bestS > 0 ? `<span class="text-amber-500">${'★'.repeat(bestS)}${'☆'.repeat(3 - bestS)}</span>` : `TH${th || '?'}${rTxt}${dH}`);
     const isSel = selectedWarPos === m.pos;
     const tAttr = `data-war-pos="${m.pos}" ` + (tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '');
 
@@ -687,7 +690,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
 
   const ptsJson = escapeHtml(JSON.stringify(coords));
   const stage = `<div id="warBattleStage" style="width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform" class="relative">` +
-    `<canvas id="warTerrainCanvas" data-w="${W}" data-h="${H}" data-pts="${ptsJson}" style="width:${W}px;height:${H}px" class="absolute inset-0 pointer-events-none"></canvas>` +
+    `<canvas id="warTerrainCanvas" data-side="${warSide}" data-w="${W}" data-h="${H}" data-pts="${ptsJson}" style="width:${W}px;height:${H}px" class="absolute inset-0 pointer-events-none"></canvas>` +
     `${nodes}</div>`;
 
   const oIc = ourLogo ? `<img src="${escapeHtml(ourLogo)}" alt="" class="w-5 h-5 object-contain shrink-0" />` : shieldSvg;
@@ -710,7 +713,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold">100%</button>' +
     '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">+</button></div>';
 
-  return `<div id="warBattleViewport" data-map-w="${W}" data-map-h="${H}" data-map-key="${all.length}|${isPrep ? 1 : 0}|${warSide}" style="touch-action:none" class="relative h-[430px] lg:h-[calc(100vh-11rem)] w-full war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing">${vsHdr}${sideBtn}${zoomHud}${stage}</div>`;
+  return `<div id="warBattleViewport" data-map-w="${W}" data-map-h="${H}" data-map-key="${all.length}|${isPrep ? 1 : 0}|${warSide}" style="touch-action:none" class="relative h-[460px] lg:h-[calc(100vh-8.5rem)] w-full war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing">${vsHdr}${sideBtn}${zoomHud}${stage}</div>`;
 }
 
 function renderWarBoard(d, canCopy) {
@@ -1050,7 +1053,8 @@ function buildWarInspectorHtml(d, all, list, isPrep, wt, lim) {
     `<div class="inline-flex p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 shrink-0"><button type="button" onclick="setWarViewMode('map')" class="${vCls('map')}">Map</button><button type="button" onclick="setWarViewMode('table')" class="${vCls('table')}">Table</button></div></div>` +
     `<div class="inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" onclick="switchWarSide('our')" class="${sCls('our')}">${escapeHtml(d.name || 'Ally')}</button><button type="button" onclick="switchWarSide('opp')" class="${sCls('opp')}">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</button></div>` +
     `<div class="relative"><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Find base or player..." class="w-full pl-3.5 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">✕</button></div>` +
-    `<div class="rounded-2xl border border-line dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800/80 max-h-[260px] lg:max-h-[calc(100vh-23rem)] overflow-y-auto">${dirRows || '<div class="py-6 text-center text-xs text-muted">No matching bases</div>'}</div></div>`;
+    `<div class="grid grid-cols-3 gap-1.5 text-center"><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 py-1.5 px-2"><div class="text-[9.5px] text-zinc-400">Size</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${all.length}v${all.length}</div></div><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 py-1.5 px-2"><div class="text-[9.5px] text-zinc-400">Phase</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${isPrep ? "Prep" : "Battle"}</div></div><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 py-1.5 px-2"><div class="text-[9.5px] text-zinc-400">Hits</div><div class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${all.reduce((s,x)=>s+(x.attacks||[]).length,0)}/${all.length*lim}</div></div></div>` + 
+  `<div class="rounded-2xl border border-line dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800/80 max-h-[260px] lg:max-h-[calc(100vh-25rem)] overflow-y-auto">${dirRows || '<div class="py-6 text-center text-xs text-muted">No matching bases</div>'}</div></div>`;
 }
 
 function renderClanboard(opts = {}) {
@@ -1070,8 +1074,8 @@ function renderClanboard(opts = {}) {
     let mapBox = document.getElementById('warAtlasMapSlot'), inspBox = document.getElementById('warAtlasInspSlot');
     if (!mapBox || !inspBox) {
       el.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start">` +
-        `<div id="warAtlasMapSlot" class="lg:col-span-7 rounded-3xl border-2 border-[#7a2e22]/55 dark:border-zinc-700 shadow-apple overflow-hidden"></div>` +
-        `<div id="warAtlasInspSlot" class="lg:col-span-5 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"></div></div>`;
+        `<div id="warAtlasMapSlot" class="lg:col-span-8 rounded-3xl border-2 border-[#7a2e22]/55 dark:border-zinc-700 shadow-apple overflow-hidden"></div>` +
+        `<div id="warAtlasInspSlot" class="lg:col-span-4 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"></div></div>`;
       mapBox = document.getElementById('warAtlasMapSlot'); inspBox = document.getElementById('warAtlasInspSlot');
     }
     mapBox.innerHTML = renderWarBattlefield(d, all, list, isPrep, wt, lim);
