@@ -1,44 +1,75 @@
 const CB_TAB_KEY = 'meteors_clanboard_tab_v1', CG_DRAFTS_KEY = 'meteors_cg_drafts_v1';
-let clanboardTab = (() => { try { const v = localStorage.getItem(CB_TAB_KEY); return ['war','raid','cg'].includes(v) ? v : 'war'; } catch (e) { return 'war'; } })();
+let clanboardTab = (() => {
+  try { const v = localStorage.getItem(CB_TAB_KEY); return ['war','raid','cg'].includes(v) ? v : 'war'; }
+  catch (e) { return 'war'; }
+})();
 let clanboardFilter = 'all', clanboardSearch = '', prevCbTab = clanboardTab;
 
 const CB_WAR_MARK_KEY = 'meteors_war_marker_v1';
 const CB_COPY_SVG = '<svg class="w-3.5 h-3.5 inline-block ml-1 text-zinc-400 align-text-bottom" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>';
+
 function getWarMarkerScope(wb) { return `war|${wb?.startTime || wb?.oppName || 'cur'}`; }
 function getWarMarkerOrder(wb) {
-  try { const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {}; const v = a[getWarMarkerScope(wb)]; return typeof v === 'number' ? v : null; } catch (e) { return null; }
+  try {
+    const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {};
+    const v = a[getWarMarkerScope(wb)];
+    return typeof v === 'number' ? v : null;
+  } catch (e) { return null; }
 }
 function setWarMarkerOrder(wb, ord) {
-  try { const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {}; a[getWarMarkerScope(wb)] = ord; localStorage.setItem(CB_WAR_MARK_KEY, JSON.stringify(a)); } catch (e) {}
+  try {
+    const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {};
+    a[getWarMarkerScope(wb)] = ord;
+    localStorage.setItem(CB_WAR_MARK_KEY, JSON.stringify(a));
+  } catch (e) {}
 }
 function initWarMarkerDrag() {
-  const row = document.getElementById('cbWarMarkerRow'), handle = document.getElementById('cbWarMarkerHandle'), tbody = row?.parentElement;
+  const row = document.getElementById('cbWarMarkerRow');
+  const handle = document.getElementById('cbWarMarkerHandle');
+  const tbody = row?.parentElement;
   if (!row || !handle || !tbody) return;
   handle.onpointerdown = (e) => {
     e.preventDefault(); handle.setPointerCapture(e.pointerId);
     handle.classList.add('scale-105', 'shadow-md');
     const move = (ev) => {
       const rows = Array.from(tbody.querySelectorAll('tr[data-war-ord]'));
-      const target = rows.find(r => { const rc = r.getBoundingClientRect(); return ev.clientY < rc.top + rc.height / 2; });
+      const target = rows.find(r => ev.clientY < r.getBoundingClientRect().top + r.getBoundingClientRect().height / 2);
       if (target) tbody.insertBefore(row, target); else tbody.appendChild(row);
     };
-    const up = (ev) => {
-      try { handle.releasePointerCapture(ev.pointerId); } catch (er) {}
+    const up = () => {
+      try { handle.releasePointerCapture(e.pointerId); } catch (er) {}
       handle.classList.remove('scale-105', 'shadow-md');
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       const nxt = row.nextElementSibling;
       const ord = (nxt && nxt.dataset.warOrd !== undefined) ? (parseInt(nxt.dataset.warOrd, 10) || 0) : 0;
       setWarMarkerOrder(window.clanInfoCache?.warBoard || {}, ord);
     };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 }
-function getCgDrafts() { try { return JSON.parse(localStorage.getItem(CG_DRAFTS_KEY) || '{}') || {}; } catch (e) { return {}; } }
-function setCgDraft(tag, val) { const d = getCgDrafts(); if (val === '' || val === null) delete d[tag]; else d[tag] = val; try { localStorage.setItem(CG_DRAFTS_KEY, JSON.stringify(d)); } catch (e) {} }
+
+function getCgDrafts() {
+  try { return JSON.parse(localStorage.getItem(CG_DRAFTS_KEY) || '{}') || {}; }
+  catch (e) { return {}; }
+}
+function setCgDraft(tag, val) {
+  const d = getCgDrafts();
+  if (val === '' || val === null) delete d[tag]; else d[tag] = val;
+  try { localStorage.setItem(CG_DRAFTS_KEY, JSON.stringify(d)); } catch (e) {}
+}
 function getClanboardMonth() {
-  const m = (currentTab && currentTab !== 'Overview') ? currentTab : (typeof getDefaultMonth === 'function' ? getDefaultMonth() : '');
+  const m = (currentTab && currentTab !== 'Overview')
+    ? currentTab : (typeof getDefaultMonth === 'function' ? getDefaultMonth() : '');
   if (m && m !== 'Overview') return m;
-  try { return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) { return ''; }
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Manila', month: 'long', year: 'numeric'
+    }).format(new Date());
+  } catch (e) { return ''; }
 }
 function getSheetMapForBoard() {
   const m = getClanboardMonth(), rows = sheetCache[m]?.players || currentRows || [], map = new Map();
@@ -54,21 +85,45 @@ function canCopyClanboard() {
 }
 function calcWarMemberPts(m, all) {
   let maxAllowed = m.pos <= 5 ? 5 : m.pos;
-  all.forEach(o => { if (o.tag !== m.tag && (o.attacks || []).some(a => a.defPos === m.pos) && o.pos > maxAllowed) maxAllowed = o.pos; });
+  all.forEach(o => {
+    if (o.tag !== m.tag && (o.attacks || []).some(a => a.defPos === m.pos) && o.pos > maxAllowed) {
+      maxAllowed = o.pos;
+    }
+  });
   let pts = 0, rawStars = 0;
-  const hits = (m.attacks || []).map(a => { const mult = (a.defPos > 0 && a.defPos <= maxAllowed) ? 1 : 0.5, aPts = (a.stars || 0) * mult * 2; pts += aPts; rawStars += (a.stars || 0); return { ...a, mult, pts: aPts }; });
+  const hits = (m.attacks || []).map(a => {
+    const mult = (a.defPos > 0 && a.defPos <= maxAllowed) ? 1 : 0.5;
+    const aPts = (a.stars || 0) * mult * 2;
+    pts += aPts; rawStars += (a.stars || 0);
+    return { ...a, mult, pts: aPts };
+  });
   return { maxAllowed, pts, rawStars, validStars: Number((pts / 2).toFixed(2)), hits };
 }
 function sameMonthIso(iso, monthStr) {
   if (!iso || !monthStr) return false;
-  try { return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'long', year: 'numeric' }).format(new Date(iso)).toLowerCase() === monthStr.toLowerCase(); } catch (e) { return false; }
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Manila', month: 'long', year: 'numeric'
+    }).format(new Date(iso)).toLowerCase() === monthStr.toLowerCase();
+  } catch (e) { return false; }
 }
+
 function showClanboardSkeleton() {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
-  const rowSk = Array.from({ length: 8 }).map(() => `<div class="px-4 sm:px-5 py-3 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="w-6 h-6 rounded-full skeleton-shimmer shrink-0"></div><div class="space-y-1.5"><div class="h-4 w-28 sm:w-36 rounded-lg skeleton-shimmer"></div><div class="h-3 w-20 sm:w-28 rounded-md skeleton-shimmer"></div></div></div><div class="space-y-1.5 text-right"><div class="h-5 w-14 rounded-lg skeleton-shimmer ml-auto"></div><div class="h-3 w-10 rounded-md skeleton-shimmer ml-auto"></div></div></div>`).join('');
-  el.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start"><div class="lg:col-span-5 space-y-4"><div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5"><div class="flex items-center justify-between"><div class="h-6 w-28 rounded-xl skeleton-shimmer"></div><div class="h-6 w-24 rounded-full skeleton-shimmer"></div></div><div class="h-10 w-full rounded-2xl skeleton-shimmer"></div><div class="h-9 w-full rounded-xl skeleton-shimmer"></div><div class="flex gap-1.5"><div class="h-7 w-12 rounded-lg skeleton-shimmer"></div><div class="h-7 w-16 rounded-lg skeleton-shimmer"></div><div class="h-7 w-20 rounded-lg skeleton-shimmer"></div></div></div><div class="grid grid-cols-3 gap-2.5"><div class="h-16 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple"><div class="h-full w-full rounded-xl skeleton-shimmer"></div></div><div class="h-16 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple"><div class="h-full w-full rounded-xl skeleton-shimmer"></div></div><div class="h-16 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple"><div class="h-full w-full rounded-xl skeleton-shimmer"></div></div></div></div><div class="lg:col-span-7 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden"><div class="h-10 bg-zinc-50 dark:bg-zinc-800/70 border-b border-line dark:border-zinc-800"></div><div class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${rowSk}</div></div></div>`;
+  const rows = Array.from({ length: 8 }).map(() =>
+    `<div class="px-4 py-3 flex items-center justify-between gap-3">` +
+    `<div class="flex items-center gap-3"><div class="w-7 h-7 rounded-full skeleton-shimmer"></div>` +
+    `<div class="space-y-1.5"><div class="h-3.5 w-32 rounded-lg skeleton-shimmer"></div>` +
+    `<div class="h-2.5 w-20 rounded-md skeleton-shimmer"></div></div></div>` +
+    `<div class="h-5 w-14 rounded-lg skeleton-shimmer"></div></div>`
+  ).join('');
+  el.innerHTML =
+    `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">` +
+    `<div class="lg:col-span-4 space-y-4"><div class="h-52 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 shadow-apple"><div class="h-full w-full rounded-2xl skeleton-shimmer"></div></div></div>` +
+    `<div class="lg:col-span-8 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800">${rows}</div></div>`;
 }
+
 async function initClanboardView(force = false) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
@@ -77,10 +132,12 @@ async function initClanboardView(force = false) {
   if (needApi || (m && !sheetCache[m])) showClanboardSkeleton();
   if (needApi) await loadClanHomeInfo(force);
   if (m && (force || !sheetCache[m])) {
-    try { const players = parseLeaderboardTable(await fetchGoogleSheetTab(m)); sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length }; } catch (e) {}
+    try {
+      const players = parseLeaderboardTable(await fetchGoogleSheetTab(m));
+      sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length };
+    } catch (e) {}
   }
   if (m && sheetCache[m]?.players?.length && typeof syncSharedDailyDeltas === 'function') {
-    const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     await syncSharedDailyDeltas(m, sheetCache[m].players, force);
   }
   if (m) {
@@ -89,30 +146,51 @@ async function initClanboardView(force = false) {
     if (force || !window.raidHistoryCache[node]) {
       let loaded = false;
       if (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL) {
-        try { const wr = await fetch(`${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' }); if (wr.ok) { window.raidHistoryCache[node] = (await wr.json()) || {}; loaded = true; } } catch (e) {}
+        try {
+          const wr = await fetch(`${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' });
+          if (wr.ok) { window.raidHistoryCache[node] = (await wr.json()) || {}; loaded = true; }
+        } catch (e) {}
       }
       if (!loaded && typeof FIREBASE_RTDB_URL === 'string' && FIREBASE_RTDB_URL) {
-        try { const hr = await fetch(`${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`, { cache: 'no-store' }); if (hr.ok) window.raidHistoryCache[node] = (await hr.json()) || {}; } catch (e) {}
+        try {
+          const hr = await fetch(`${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/raidHistory/${encodeURIComponent(node)}.json`, { cache: 'no-store' });
+          if (hr.ok) window.raidHistoryCache[node] = (await hr.json()) || {};
+        } catch (e) {}
       }
     }
   }
   renderClanboard();
 }
-function setClanboardTab(t, opts = {}) { prevCbTab = clanboardTab; clanboardTab = t; clanboardFilter = 'all'; try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {} if (!opts.skipUrl && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'clanboard', cbTab: t, replace: Boolean(opts.replace) }); renderClanboard({ animateTab: true }); }
+
+function setClanboardTab(t, opts = {}) {
+  prevCbTab = clanboardTab; clanboardTab = t; clanboardFilter = 'all';
+  try { localStorage.setItem(CB_TAB_KEY, t); } catch (e) {}
+  if (!opts.skipUrl && typeof updateUrlMonth === 'function') {
+    updateUrlMonth('', { view: 'clanboard', cbTab: t, replace: Boolean(opts.replace) });
+  }
+  if (typeof syncDrawerControls === 'function') syncDrawerControls();
+  renderClanboard({ animateTab: true });
+}
 function setClanboardFilter(f) { clanboardFilter = f; renderClanboard(); }
 function onClanboardSearch(v) { clanboardSearch = v.trim().toLowerCase(); renderClanboard(); }
-function clearClanboardSearch() { clanboardSearch = ''; const inp = document.getElementById('cbSearchInput'); if (inp) inp.value = ''; renderClanboard(); }
+function clearClanboardSearch() {
+  clanboardSearch = '';
+  const inp = document.getElementById('cbSearchInput');
+  if (inp) inp.value = '';
+  renderClanboard();
+}
 function cbVerifiedBadge(tag) {
   if (typeof isTagVerified !== 'function' || !isTagVerified(tag)) return '';
-  return '<svg class="w-3.5 h-3.5 shrink-0 inline-block ml-1" viewBox="0 0 24 24" aria-label="Verified CoC Account" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return '<svg class="w-3.5 h-3.5 shrink-0 inline-block ml-1" viewBox="0 0 24 24" title="Verified CoC Account"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 function onCgDraftInput(inp, tag, fallbackVal) {
   setCgDraft(tag, inp.value);
   const btn = inp.nextElementSibling; if (!btn) return;
   const n = inp.value !== '' ? Math.min(10000, Math.max(0, parseInt(inp.value, 10) || 0)) : fallbackVal;
   btn.dataset.copyVal = n; btn.classList.toggle('hidden', n <= 0);
-  btn.innerHTML = `${n} (${(n / 100).toFixed(2)})${CB_COPY_SVG}`;
+  btn.innerHTML = `${n.toLocaleString()} (${(n / 100).toFixed(2)})${CB_COPY_SVG}`;
 }
+
 window.warRushCache = window.warRushCache || {};
 window.warRushPending = window.warRushPending || new Set();
 function ensureWarRushData(members) {
@@ -136,7 +214,9 @@ function ensureWarRushData(members) {
     fetch(`${COC_VERIFY_URL}?rushTags=${encodeURIComponent(batch.join(','))}`, { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(res => {
-        if (res && typeof res === 'object') Object.entries(res).forEach(([k, v]) => { if (typeof v === 'number') window.warRushCache[k.toUpperCase()] = v; });
+        if (res && typeof res === 'object') {
+          Object.entries(res).forEach(([k, v]) => { if (typeof v === 'number') window.warRushCache[k.toUpperCase()] = v; });
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -146,56 +226,92 @@ function ensureWarRushData(members) {
   }
 }
 function rushToneCls(v) {
-  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500');
+  return v > 15 ? 'text-rose-600 dark:text-rose-400' : (v > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
 }
+
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
   if (isPrep && all.length) ensureWarRushData(all);
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
-  const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300'] : ['Regular', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200']);
+  const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:text-sky-300'] : ['Regular', 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300']);
   const maxOrd = m => Math.max(0, ...(m.attacks || []).map(a => a.order || 0));
   const curFilter = isPrep && ['hits','nohits','recent'].includes(clanboardFilter) ? 'all' : clanboardFilter;
-  let list = all.filter(m => (!clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'hits' && curFilter !== 'recent' || (m.attacks || []).length) && (curFilter !== 'nohits' || !(m.attacks || []).length));
+  let list = all.filter(m =>
+    (!clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch)) &&
+    (curFilter !== 'hits' && curFilter !== 'recent' || (m.attacks || []).length) &&
+    (curFilter !== 'nohits' || !(m.attacks || []).length)
+  );
   if (curFilter === 'recent') list = [...list].sort((a, b) => maxOrd(b) - maxOrd(a) || a.pos - b.pos);
+
   const totalHits = all.reduce((sum, m) => sum + (m.attacks || []).length, 0);
   const thList = all.map(m => m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0).filter(Boolean);
   const avgTh = thList.length ? (thList.reduce((a, b) => a + b, 0) / thList.length).toFixed(1) : '—';
   const stats = isPrep
     ? [['War Size', `${wb.teamSize || all.length}v${wb.teamSize || all.length}`, 'text-ink dark:text-zinc-100'], ['Battle Starts', wb.startTime ? fmtIsoCd(wb.startTime) : 'Soon', 'text-ink dark:text-zinc-100'], ['Avg TH', avgTh === '—' ? '—' : `TH${avgTh}`, 'text-ink dark:text-zinc-100']]
     : [['Clan Stars', `${w.clan?.stars ?? 0} ★`, 'text-emerald-600 dark:text-emerald-400'], ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}`, 'text-ink dark:text-zinc-100'], ['Destruction', `${w.clan?.dest ?? 0}%`, 'text-ink dark:text-zinc-100']];
+
   const showMark = canCopy && !isPrep && curFilter === 'recent' && list.length > 0;
   const savedMark = showMark ? getWarMarkerOrder(wb) : null;
   const effMark = showMark ? (savedMark !== null ? savedMark : maxOrd(list[0])) : null;
-  const markRow = '<tr id="cbWarMarkerRow" class="select-none"><td colspan="3" class="p-0"><div class="flex items-center px-3 sm:px-5 py-1.5 bg-rose-500/5 dark:bg-rose-500/10"><div class="h-[2px] flex-1 bg-rose-500 rounded-full"></div><button type="button" id="cbWarMarkerHandle" style="touch-action:none" class="ml-2 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-grab active:cursor-grabbing shadow-xs shrink-0"><span>Last Checked</span><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg></button></div></td></tr>';
+  const markRow = '<tr id="cbWarMarkerRow" class="select-none"><td colspan="4" class="p-0"><div class="flex items-center px-4 py-1.5 bg-rose-500/5 dark:bg-rose-500/10"><div class="h-[2px] flex-1 bg-rose-500 rounded-full"></div><button type="button" id="cbWarMarkerHandle" style="touch-action:none" class="ml-2 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-grab shrink-0"><span>Last Checked</span></button></div></td></tr>';
   let markPlaced = false;
+
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
+    const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="" class="w-7 h-7 object-contain shrink-0 hidden sm:block" />` : '';
+    const posBadge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-zinc-600 dark:text-zinc-300">${m.pos}</span>`;
+
     if (isPrep) {
       const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
       const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
-      const rSub = rv !== undefined ? `<div class="text-[10px] font-mono font-normal text-zinc-400 dark:text-zinc-500">${rv === 0 ? 'Maxed' : `${rv}% rushed`}</div>` : '';
-      const orTxt = orv !== undefined ? ` • <span class="${rushToneCls(orv)}">${orv === 0 ? 'Maxed' : `${orv}% rushed`}</span>` : '';
       const mPwr = mTh > 0 && rv !== undefined ? (mTh * 100 - rv * 1.2) : null;
       const oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
       const pwrDiff = mPwr !== null && oPwr !== null ? Math.round(mPwr - oPwr) : null;
-      const pwrChip = pwrDiff !== null ? ` <span class="font-semibold ${pwrDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">(${pwrDiff >= 0 ? '+' : ''}${pwrDiff})</span>` : '';
-      const mirror = m.oppTh ? `vs TH${m.oppTh}${orTxt}${pwrChip}` : `vs #${m.pos}`;
-      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="text-left w-full block hover:opacity-80 active:scale-[0.99] transition-transform"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${mirror}</div></button></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap font-mono tabular-nums"><div class="text-xs font-bold text-ink dark:text-zinc-200">${mTh ? `TH${mTh}` : 'Ready'}</div>${rSub}</td></tr>`;
+      const pwrPill = pwrDiff !== null
+        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff >= 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}">${pwrDiff >= 0 ? '+' : ''}${pwrDiff}</span>`
+        : '';
+      const oppCol = m.oppTh
+        ? `<div class="inline-flex items-center gap-1.5 flex-wrap justify-end"><span class="font-mono text-xs font-bold text-ink dark:text-zinc-200">TH${m.oppTh}</span>${orv !== undefined ? `<span class="text-[10.5px] font-mono ${rushToneCls(orv)}">${orv}%</span>` : ''}${pwrPill}</div>`
+        : `<span class="text-xs font-mono text-zinc-400">#${m.pos}</span>`;
+
+      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
+        `<td class="py-3 pl-4 pr-1 w-10">${posBadge}</td>` +
+        `<td class="py-3 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10.5px] font-mono text-zinc-400 mt-0.5">TH${mTh || '—'}${rv !== undefined ? ` • <span class="${rushToneCls(rv)}">${rv === 0 ? 'Maxed' : rv + '% rushed'}</span>` : ''}</div></div></button></td>` +
+        `<td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${oppCol}</td></tr>`;
     }
+
     const c = calcWarMemberPts(m, all), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
     const oh = curFilter === 'recent' ? [...c.hits].sort((a, b) => (b.order || 0) - (a.order || 0)) : c.hits;
-    const hits = oh.length ? oh.map(h => `<span class="font-mono text-[10px] font-semibold ${wt !== 'regular' || h.mult === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'}">${curFilter === 'recent' && h.order ? `<span class="text-zinc-400 dark:text-zinc-500">#${h.order}</span> ` : ''}#${h.defPos}:${h.stars}★${wt === 'regular' ? `(${h.mult}x)` : ''}${curFilter === 'recent' && h.dest ? ` ${Math.round(h.dest)}%` : ''}</span>`).join(' ') : `<span class="text-[10px] text-zinc-400">0/${lim}${wt === 'regular' ? ` (≤#${c.maxAllowed})` : ''}</span>`;
+    const hitsHtml = oh.length
+      ? oh.map(h => `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[10px] font-semibold ${wt !== 'regular' || h.mult === 1 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'}">${curFilter === 'recent' && h.order ? `#${h.order} ` : ''}#${h.defPos} • ${h.stars}★${curFilter === 'recent' && h.dest ? ` ${Math.round(h.dest)}%` : ''}</span>`).join(' ')
+      : `<span class="text-[11px] font-mono text-zinc-400">0/${lim} hits${wt === 'regular' ? ` • target ≤#${c.maxAllowed}` : ''}</span>`;
+
     const copyCol = wt !== 'regular'
-      ? `<span class="font-mono text-xs sm:text-sm font-bold ${z ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'} tabular-nums">${c.rawStars}★</span>`
-      : (z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0★</span>` : (canCopy ? `<button type="button" onclick="copyText('${c.validStars}', 'Copied ${c.validStars} stars')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 tabular-nums">${c.validStars}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-bold text-ink dark:text-zinc-100 tabular-nums">${c.validStars}★</span>`));
-    const subCol = wt === 'regular' ? `<div class="text-[10px] font-mono tabular-nums ${z ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-white'}">+${c.pts} pts</div>` : `<div class="text-[10px] font-mono text-zinc-400">${(m.attacks || []).length}/${lim} hits</div>`;
-    const ordVal = maxOrd(m); let pre = ''; if (showMark && !markPlaced && ordVal <= effMark) { pre = markRow; markPlaced = true; }
-    return `${pre}<tr data-war-ord="${ordVal}" class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 w-8">${m.pos}</td><td class="py-2.5 px-1.5"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="text-left w-full block hover:opacity-80 active:scale-[0.99] transition-transform"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[165px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="flex flex-wrap gap-1.5 mt-0.5">${hits}</div></button></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
-  }).join('') + (showMark && !markPlaced ? markRow : '') : `<tr><td colspan="3" class="py-10 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
+      ? `<span class="font-mono text-xs sm:text-sm font-bold ${z ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${c.rawStars}★</span>`
+      : (z ? `<span class="font-mono text-xs font-semibold text-zinc-400">0★</span>`
+        : (canCopy
+          ? `<button type="button" onclick="copyText('${c.validStars}', 'Copied ${c.validStars} stars')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95">${c.validStars}${CB_COPY_SVG}</button>`
+          : `<span class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-bold text-ink dark:text-zinc-100">${c.validStars}★</span>`));
+
+    const subCol = wt === 'regular'
+      ? `<div class="text-[10px] font-mono mt-0.5 ${z ? 'text-zinc-400' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}">+${c.pts} pts</div>`
+      : `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${(m.attacks || []).length}/${lim} hits</div>`;
+
+    const ordVal = maxOrd(m); let pre = '';
+    if (showMark && !markPlaced && ordVal <= effMark) { pre = markRow; markPlaced = true; }
+
+    return `${pre}<tr data-war-ord="${ordVal}" class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
+      `<td class="py-3 pl-4 pr-1 w-10">${posBadge}</td>` +
+      `<td class="py-3 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="flex flex-wrap gap-1 mt-1">${hitsHtml}</div></div></button></td>` +
+      `<td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
+  }).join('') + (showMark && !markPlaced ? markRow : '') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
+
   const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],['recent','Recent'],['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
-  const bar = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'War Board'}</span>${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${wb.endTime && !isPrep ? ' • ' + fmtIsoCd(wb.endTime) : ''}</span></div>${fBtns}</div>`;
-  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1">#</th><th class="py-2.5 px-1.5">${isPrep ? 'Player / Matchup' : 'Player / Hits'}</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${isPrep ? 'TH' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'No Active War'}</span><div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${wb.endTime && !isPrep ? ' • ' + fmtIsoCd(wb.endTime) : ''}</span></div></div>${fBtns}</div>`;
+
+  const tbl = `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-4 pr-1 w-10">#</th><th class="py-2.5 px-2">${isPrep ? 'Player' : 'Player &amp; Hits'}</th><th class="py-2.5 pl-2 pr-4 text-right">${isPrep ? 'Matchup' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+
   let extraStatHtml = '';
   if (isPrep && all.length) {
     let ourSum = 0, oppSum = 0, rushReady = 0;
@@ -211,237 +327,123 @@ function renderWarBoard(d, canCopy) {
     const edge = Number((ourPct - oppPct).toFixed(1));
     const edgeTxt = rushReady < all.length ? `Scouting ${rushReady}/${all.length}` : (Math.abs(edge) < 0.2 ? 'Even' : (edge > 0 ? `+${edge.toFixed(1)}% Edge` : `${edge.toFixed(1)}%`));
     const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
-    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2">
-      <div class="flex items-center justify-between gap-2 text-xs">
-        <span class="font-bold text-ink dark:text-zinc-100">Roster Power</span>
-        <div class="flex items-center gap-1.5 shrink-0">
-          ${(() => { const dAvg = Math.round((ourSum - oppSum) / all.length); const dc = dAvg > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (dAvg < 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'); return `<span class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold tabular-nums ${dc}">(${dAvg > 0 ? '+' : ''}${dAvg})</span>`; })()}
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span>
-        </div>
-      </div>
-      <div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex">
-        <div class="h-full bg-blue-600 dark:bg-zinc-100 transition-[width] duration-300" style="width:${ourPct.toFixed(1)}%"></div>
-        <div class="h-full bg-rose-500/80 transition-[width] duration-300" style="width:${oppPct.toFixed(1)}%"></div>
-      </div>
-      <div class="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-        <span class="truncate font-semibold text-ink dark:text-zinc-200">${ourPct.toFixed(1)}% (${Math.round(ourSum / all.length)} avg)</span>
-        <span class="truncate">${oppPct.toFixed(1)}% (${Math.round(oppSum / all.length)} avg)</span>
-      </div>
-    </div>`;
+    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div><div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div></div><div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>Us: ${ourPct.toFixed(1)}% (${Math.round(ourSum/all.length)})</span><span>Opp: ${oppPct.toFixed(1)}% (${Math.round(oppSum/all.length)})</span></div></div>`;
   }
-  return { bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
+  return { title: 'War Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
 }
+
 const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
 let cbSnapTab = '';
+
 async function takeRaidSnapshot() {
   if (typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
-  const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
-  const m = getClanboardMonth();
+  const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null, m = getClanboardMonth();
   if (typeof showToast === 'function') showToast('Syncing season snapshot...');
   try {
     const res = await fetch(COC_VERIFY_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'raidSnapshot', month: m, tag: v?.tag || '' })
     });
     const data = await res.json();
-    if (!res.ok || !data.ok) {
-      if (typeof showToast === 'function') showToast(data.error || 'Snapshot failed');
-      return;
-    }
+    if (!res.ok || !data.ok) { if (typeof showToast === 'function') showToast(data.error || 'Snapshot failed'); return; }
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     window.raidHistoryCache = window.raidHistoryCache || {};
-    if (data.history) window.raidHistoryCache[node] = data.history;
-    else await initClanboardView(true);
+    if (data.history) window.raidHistoryCache[node] = data.history; else await initClanboardView(true);
     renderClanboard();
     if (!document.getElementById('cbSnapshotsModal')?.classList.contains('hidden')) renderRaidSnapshotsModal();
     if (typeof showToast === 'function') showToast(`Updated ${m} snapshot!`);
-  } catch (e) {
-    if (typeof showToast === 'function') showToast('Snapshot error');
-  }
+  } catch (e) { if (typeof showToast === 'function') showToast('Snapshot error'); }
 }
+
 function ensureRaidSnapshotsModal() {
   if (document.getElementById('cbSnapshotsModal')) return;
   const div = document.createElement('div');
-  div.innerHTML = `<div id="cbSnapshotsModal" role="dialog" aria-modal="true" aria-labelledby="cbSnapTitle" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbSnapshotsModal')">
-    <div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbSnapshotsModal')"></div>
-    <div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()">
-      <div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
-        <div class="min-w-0">
-          <h3 id="cbSnapTitle" class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">Saved Raid Snapshots</h3>
-          <p id="cbSnapSubtitle" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="cbSnapSyncBtn" type="button" onclick="takeRaidSnapshot()" class="hidden px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-ink dark:text-zinc-100 active:scale-95">Sync</button>
-          <button type="button" onclick="closeModal('cbSnapshotsModal')" aria-label="Close snapshots" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm active:scale-90">✕</button>
-        </div>
-      </div>
-      <div id="cbSnapTabs" class="px-5 py-2.5 border-b border-line dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-zinc-50/70 dark:bg-zinc-800/35"></div>
-      <div id="cbSnapGrid" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1"></div>
-    </div>
-  </div>`;
+  div.innerHTML = `<div id="cbSnapshotsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbSnapshotsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbSnapshotsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 id="cbSnapTitle" class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">Saved Raid Snapshots</h3><p id="cbSnapSubtitle" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><div class="flex items-center gap-2 shrink-0"><button id="cbSnapSyncBtn" type="button" onclick="takeRaidSnapshot()" class="hidden px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-ink dark:text-zinc-100">Sync</button><button type="button" onclick="closeModal('cbSnapshotsModal')" aria-label="Close snapshots" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm">✕</button></div></div><div id="cbSnapTabs" class="px-5 py-2.5 border-b border-line dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-zinc-50/70 dark:bg-zinc-800/35"></div><div id="cbSnapGrid" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1"></div></div></div>`;
   document.body.appendChild(div.firstElementChild);
 }
 function setRaidSnapTab(id) { cbSnapTab = id; renderRaidSnapshotsModal(); }
-function openRaidSnapshotsModal() {
-  ensureRaidSnapshotsModal();
-  renderRaidSnapshotsModal();
-  openModalEl('cbSnapshotsModal');
-}
+function openRaidSnapshotsModal() { ensureRaidSnapshotsModal(); renderRaidSnapshotsModal(); openModalEl('cbSnapshotsModal'); }
+
 function renderRaidSnapshotsModal() {
   const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
   const d = window.clanInfoCache || {}, { rows } = getSheetMapForBoard(), base = histMap._baseline || {};
-  const syncBtn = document.getElementById('cbSnapSyncBtn');
-  if (syncBtn) syncBtn.classList.toggle('hidden', !canCopyClanboard());
-
+  document.getElementById('cbSnapSyncBtn')?.classList.toggle('hidden', !canCopyClanboard());
   const nameMap = new Map();
   (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag }));
   rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
 
   const snaps = [];
-  if (base.settled?.sheet) {
-    snaps.push({
-      id: 'settled',
-      label: `Settled (${base.settled.wk || 'Sheet'})`,
-      at: base.settled.capturedAt,
-      items: Object.entries(base.settled.sheet).map(([k, g]) => {
-        const info = nameMap.get(k) || { name: '#' + k, tag: '#' + k };
-        return { name: info.name, tag: info.tag, gold: Number(g) || 0, sub: 'Season Sheet' };
-      })
-    });
-  }
-  Object.entries(base.weekends || {}).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, w]) => {
-    if (!w?.sheet) return;
-    snaps.push({
-      id: `wk-${wk}`,
-      label: `Pre-${wk}`,
-      at: w.capturedAt,
-      items: Object.entries(w.sheet).map(([k, g]) => {
-        const info = nameMap.get(k) || { name: '#' + k, tag: '#' + k };
-        return { name: info.name, tag: info.tag, gold: Number(g) || 0, sub: w.derivedFromSettled ? 'Derived Prev' : 'Pre-Wknd' };
-      })
-    });
-  });
-  Object.entries(histMap).filter(([k, v]) => k !== '_baseline' && v?.members?.length).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, rs]) => {
-    snaps.push({
-      id: `api-${wk}`,
-      label: `Raid ${wk}`,
-      at: rs.endTime ? Date.parse(rs.endTime) : 0,
-      items: (rs.members || []).map(m => ({
-        name: m.name, tag: m.tag, gold: Number(m.loot) || 0, sub: `${m.attacks || 0}/${m.limit || 6} hits`
-      }))
-    });
-  });
+  if (base.settled?.sheet) snaps.push({ id: 'settled', label: `Settled (${base.settled.wk || 'Sheet'})`, at: base.settled.capturedAt, items: Object.entries(base.settled.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: 'Season Sheet' })) });
+  Object.entries(base.weekends || {}).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, w]) => { if (w?.sheet) snaps.push({ id: `wk-${wk}`, label: `Pre-${wk}`, at: w.capturedAt, items: Object.entries(w.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: w.derivedFromSettled ? 'Derived Prev' : 'Pre-Wknd' })) }); });
+  Object.entries(histMap).filter(([k, v]) => k !== '_baseline' && v?.members?.length).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, rs]) => { snaps.push({ id: `api-${wk}`, label: `Raid ${wk}`, at: rs.endTime ? Date.parse(rs.endTime) : 0, items: (rs.members || []).map(m => ({ name: m.name, tag: m.tag, gold: Number(m.loot) || 0, sub: `${m.attacks || 0}/${m.limit || 6} hits` })) }); });
 
   const tabsEl = document.getElementById('cbSnapTabs'), gridEl = document.getElementById('cbSnapGrid'), subEl = document.getElementById('cbSnapSubtitle');
-  if (!snaps.length) {
-    if (subEl) subEl.textContent = `${month} • No saved snapshots yet`;
-    if (tabsEl) tabsEl.innerHTML = '';
-    if (gridEl) gridEl.innerHTML = `<div class="py-10 text-center text-xs text-muted dark:text-zinc-400">No snapshots saved for ${escapeHtml(month)} yet.</div>`;
-    return;
-  }
+  if (!snaps.length) { if (subEl) subEl.textContent = `${month} • No snapshots`; if (tabsEl) tabsEl.innerHTML = ''; if (gridEl) gridEl.innerHTML = '<div class="py-10 text-center text-xs text-muted">No snapshots saved yet.</div>'; return; }
   if (!snaps.some(s => s.id === cbSnapTab)) cbSnapTab = snaps[0].id;
   const cur = snaps.find(s => s.id === cbSnapTab) || snaps[0];
   const sorted = [...cur.items].filter(x => x.gold > 0).sort((a, b) => b.gold - a.gold || a.name.localeCompare(b.name));
-  const tot = sorted.reduce((s, x) => s + x.gold, 0);
-  const dt = cur.at ? new Date(cur.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  if (subEl) subEl.textContent = `${month} • ${sorted.length} players • ${(tot / 1000).toFixed(0)}k gold${dt ? ' • ' + dt : ''}`;
-  if (tabsEl) {
-    tabsEl.innerHTML = snaps.map(s => `<button type="button" onclick="setRaidSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
-  }
-  if (gridEl) {
-    gridEl.innerHTML = sorted.length
-      ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `
-          <button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-line/60 dark:border-zinc-700/60 p-2.5 active:scale-[0.98] transition-transform">
-            <div class="flex items-center justify-between gap-1 text-[10px]">
-              <span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span>
-              <span class="font-mono font-semibold text-zinc-400 shrink-0">${(x.gold / 1250).toFixed(1)}</span>
-            </div>
-            <div class="mt-1 flex items-baseline justify-between gap-1">
-              <span class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">${x.gold.toLocaleString()}</span>
-              <span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span>
-            </div>
-          </button>`).join('')}</div>`
-      : `<div class="py-10 text-center text-xs text-muted dark:text-zinc-400">No gold recorded in this snapshot.</div>`;
-  }
+  if (subEl) subEl.textContent = `${month} • ${sorted.length} players • ${(sorted.reduce((s, x) => s + x.gold, 0) / 1000).toFixed(0)}k gold`;
+  if (tabsEl) tabsEl.innerHTML = snaps.map(s => `<button type="button" onclick="setRaidSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
+  if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span><span class="font-mono text-zinc-400">${(x.gold / 1250).toFixed(1)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300">${x.gold.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No gold recorded.</div>';
 }
+
 function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
-  const rawSeasons = d.raidSeasons || [], mergedByWk = new Map();
+  const mergedByWk = new Map();
   Object.entries(histMap).forEach(([wk, hs]) => { if (hs && hs.members?.length) mergedByWk.set(wk, hs); });
-  rawSeasons.forEach(rs => {
-    const wk = String(rs.startTime || '').slice(0, 10);
-    if (wk && (rs.members?.length || !mergedByWk.has(wk))) mergedByWk.set(wk, rs);
-  });
+  (d.raidSeasons || []).forEach(rs => { const wk = String(rs.startTime || '').slice(0, 10); if (wk && (rs.members?.length || !mergedByWk.has(wk))) mergedByWk.set(wk, rs); });
   const seasons = Array.from(mergedByWk.values()).sort((a, b) => String(b.startTime || '').localeCompare(String(a.startTime || '')));
   const monthSeasons = seasons.filter(s => s.startTime ? sameMonthIso(s.startTime, month) : sameMonthIso(s.endTime, month));
   const curS = monthSeasons[0] || {}, curWk = String(curS.startTime || '').slice(0, 10);
   const curMap = new Map((curS.members || []).map(m => [m.tag.toUpperCase(), m])), monthTotals = new Map();
   monthSeasons.forEach(s => (s.members || []).forEach(m => monthTotals.set(m.tag.toUpperCase(), (monthTotals.get(m.tag.toUpperCase()) || 0) + (m.loot || 0))));
-  const baseMap = histMap._baseline || {}, wkEntry = curWk ? baseMap.weekends?.[curWk] : null;
-  const settled = baseMap.settled || null, preWk = baseMap.preWeekend || null;
+  const baseMap = histMap._baseline || {}, wkEntry = curWk ? baseMap.weekends?.[curWk] : null, settled = baseMap.settled || null, preWk = baseMap.preWeekend || null;
   const roster = new Map();
   (d.memberList || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   (curS.members || []).forEach(m => roster.set(m.tag.toUpperCase(), { tag: m.tag, name: m.name }));
   sheetRows.forEach(r => { if (!roster.has(r.tag.toUpperCase())) roster.set(r.tag.toUpperCase(), { tag: r.tag, name: r.name }); });
   const curFilter = (!canCopy && clanboardFilter === 'diff') ? 'all' : clanboardFilter;
+
   const full = Array.from(roster.values()).map(p => {
     const k = p.tag.toUpperCase(), pk = cbFbK(p.tag), cm = curMap.get(k), sh = sheetMap.get(k);
     const hits = cm ? cm.attacks : 0, limit = cm ? cm.limit : 6, wkndGold = cm ? cm.loot : 0;
     const apiMonthGold = monthTotals.get(k) || 0, sheetGold = sh ? sh.raidRaw : 0, prevApi = Math.max(0, apiMonthGold - wkndGold);
-      const midApiGold = (settled?.wk && curWk) ? monthSeasons.reduce((acc, s) => {
-        const swk = String(s.startTime || '').slice(0, 10);
-        if (swk > settled.wk && swk < curWk) {
-          const mm = (s.members || []).find(x => String(x.tag || '').toUpperCase() === k);
-          if (mm) acc += (mm.loot || 0);
-        }
-        return acc;
-      }, 0) : 0;
-      let prevGold = prevApi;
-      if (wkEntry?.sheet && !wkEntry.partialZeroOnly) {
-        prevGold = wkEntry.sheet[pk] !== undefined ? Math.max(prevApi, Number(wkEntry.sheet[pk]) || 0) : prevApi;
-      } else if (settled?.sheet) {
-        if (curWk && settled.wk === curWk) {
-          if (settled.sheet[pk] !== undefined) {
-            const sv = Number(settled.sheet[pk]) || 0;
-            const settledAfter = settled.capturedAt && curS.startTime && Date.parse(settled.capturedAt) > Date.parse(curS.startTime);
-            prevGold = (settledAfter && sv >= prevApi + wkndGold) ? (sv - wkndGold) : Math.max(prevApi, sv);
-          }
-        } else if (settled.sheet[pk] !== undefined) {
-          prevGold = Math.max(prevApi, (Number(settled.sheet[pk]) || 0) + midApiGold);
-        }
-      } else if (preWk?.sheet && (!curWk || (preWk.lastEndedWk && preWk.lastEndedWk !== curWk))) {
-        prevGold = preWk.sheet[pk] !== undefined ? Math.max(prevApi, Number(preWk.sheet[pk]) || 0) : prevApi;
-      }
-      const recGold = prevGold + wkndGold;
-    return { ...p, hits, limit, wkndGold, prevApi: prevGold, apiMonthGold, sheetGold, recGold };
+    const midApiGold = (settled?.wk && curWk) ? monthSeasons.reduce((acc, s) => {
+      const swk = String(s.startTime || '').slice(0, 10);
+      if (swk > settled.wk && swk < curWk) { const mm = (s.members || []).find(x => String(x.tag || '').toUpperCase() === k); if (mm) acc += (mm.loot || 0); }
+      return acc;
+    }, 0) : 0;
+    let prevGold = prevApi;
+    if (wkEntry?.sheet && !wkEntry.partialZeroOnly) prevGold = wkEntry.sheet[pk] !== undefined ? Math.max(prevApi, Number(wkEntry.sheet[pk]) || 0) : prevApi;
+    else if (settled?.sheet) {
+      if (curWk && settled.wk === curWk && settled.sheet[pk] !== undefined) {
+        const sv = Number(settled.sheet[pk]) || 0;
+        const settledAfter = settled.capturedAt && curS.startTime && Date.parse(settled.capturedAt) > Date.parse(curS.startTime);
+        prevGold = (settledAfter && sv >= prevApi + wkndGold) ? (sv - wkndGold) : Math.max(prevApi, sv);
+      } else if (settled.sheet[pk] !== undefined) prevGold = Math.max(prevApi, (Number(settled.sheet[pk]) || 0) + midApiGold);
+    } else if (preWk?.sheet && (!curWk || (preWk.lastEndedWk && preWk.lastEndedWk !== curWk))) prevGold = preWk.sheet[pk] !== undefined ? Math.max(prevApi, Number(preWk.sheet[pk]) || 0) : prevApi;
+    return { ...p, hits, limit, wkndGold, prevApi: prevGold, sheetGold, recGold: prevGold + wkndGold };
   }).sort((a, b) => b.recGold - a.recGold || b.wkndGold - a.wkndGold || a.name.localeCompare(b.name));
+
   const list = full.filter(p => (!clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch)) && (curFilter !== 'todo' || p.hits < p.limit || !p.hits) && (curFilter !== 'diff' || (p.recGold > 0 && p.recGold !== p.sheetGold)));
-  const maxedHits = full.filter(p => p.hits >= p.limit && p.hits > 0).length, needHits = full.filter(p => !p.hits || p.hits < p.limit).length;
-  const totalGold = full.reduce((s, p) => s + p.recGold, 0);
-  const stats = [['Month Gold', `${(totalGold / 1000).toFixed(0)}k`, 'text-amber-600 dark:text-amber-400'], ['6/6 Done', String(maxedHits), 'text-emerald-600 dark:text-emerald-400'], ['Needs Hits', String(needHits), 'text-ink dark:text-zinc-100']];
-  const cards = list.length ? `<div class="p-2.5 sm:p-3.5 grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">${list.map(p => {
+  const stats = [['Month Gold', `${(full.reduce((s, p) => s + p.recGold, 0) / 1000).toFixed(0)}k`, 'text-amber-600 dark:text-amber-400'], ['6/6 Done', String(full.filter(p => p.hits >= p.limit && p.hits > 0).length), 'text-emerald-600 dark:text-emerald-400'], ['Needs Hits', String(full.filter(p => !p.hits || p.hits < p.limit).length), 'text-ink dark:text-zinc-100']];
+
+  const trs = list.length ? list.map((p, idx) => {
     const recGold = p.recGold, z = recGold <= 0, pts = Number((recGold / 1250).toFixed(2)), ptsDiff = Number((pts - (p.sheetGold / 1250)).toFixed(2));
-    const goldEl = z ? `<span class="font-mono text-xs sm:text-sm font-semibold text-zinc-400 dark:text-zinc-500">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 tabular-nums truncate">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
-    const diffPill = canCopy && ptsDiff >= 0.01 ? `<span class="font-mono text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">+${ptsDiff.toFixed(2)}</span>` : (canCopy && ptsDiff <= -0.01 ? `<span class="font-mono text-[9.5px] font-bold text-amber-600 dark:text-amber-400">${ptsDiff.toFixed(2)}</span>` : '');
-    const hitsCls = p.hits >= p.limit && p.hits > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/70 dark:bg-zinc-700/70 text-zinc-500 dark:text-zinc-400';
-    return `<div class="rounded-2xl bg-zinc-50/90 dark:bg-zinc-800/45 border border-line/60 dark:border-zinc-800 p-2.5 flex flex-col justify-between gap-1.5">
-      <div class="flex items-center justify-between gap-1 min-w-0">
-        <button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="flex items-center min-w-0 text-left hover:underline active:scale-[0.99] transition-transform"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</button>
-        <span class="font-mono text-[10.5px] font-bold ${z ? 'text-zinc-400' : 'text-amber-700 dark:text-amber-300'} shrink-0 tabular-nums">${pts.toFixed(2)}</span>
-      </div>
-      <div class="flex items-center justify-between gap-1">
-        ${goldEl}
-        <span class="px-1.5 py-0.5 rounded-md font-mono text-[9.5px] font-bold ${hitsCls} shrink-0">${p.hits}/${p.limit}</span>
-      </div>
-      <div class="pt-1 border-t border-line/50 dark:border-zinc-700/50 flex items-center justify-between gap-1 text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-        <span class="truncate">${p.prevApi > 0 ? `P:${p.prevApi.toLocaleString()} • W:${p.wkndGold.toLocaleString()}` : `Wknd ${p.wkndGold.toLocaleString()}`}</span>
-        ${diffPill || (p.recGold > 0 && p.recGold === p.sheetGold ? '<span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400" title="Matches Sheet">✓</span>' : `<span class="shrink-0 text-zinc-400">S:${p.sheetGold.toLocaleString()}</span>`)}
-      </div>
-    </div>`;
-  }).join('')}</div>` : `<div class="py-10 text-center text-xs text-muted dark:text-zinc-400">No raid data found.</div>`;
+    const goldEl = z ? `<span class="font-mono text-xs text-zinc-400">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 tabular-nums">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
+    const hitsCls = p.hits >= p.limit && p.hits > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400';
+    const diffEl = canCopy && Math.abs(ptsDiff) >= 0.01 ? `<span class="font-mono text-[10px] font-bold ${ptsDiff > 0 ? 'text-emerald-600' : 'text-amber-600'}">${ptsDiff > 0 ? '+' : ''}${ptsDiff.toFixed(2)}</span>` : (recGold > 0 && recGold === p.sheetGold ? '<span class="text-[10px] font-bold text-emerald-600">✓</span>' : '');
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
+      `<td class="py-3 pl-4 pr-1 w-10"><span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-zinc-500">${idx + 1}</span></td>` +
+      `<td class="py-3 px-2"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="text-[10.5px] font-mono text-zinc-400 mt-0.5">${p.prevApi > 0 ? `Prev ${p.prevApi.toLocaleString()} • ` : ''}Wknd ${p.wkndGold.toLocaleString()}</div></button></td>` +
+      `<td class="py-3 px-2 text-center whitespace-nowrap"><span class="px-2 py-0.5 rounded-full font-mono text-[10.5px] font-bold ${hitsCls}">${p.hits}/${p.limit}</span></td>` +
+      `<td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${goldEl}<div class="text-[10px] font-mono text-amber-700 dark:text-amber-400 mt-0.5">${pts.toFixed(2)} pts ${diffEl}</div></td></tr>`;
+  }).join('') : `<tr><td colspan="4" class="py-12 text-center text-xs text-muted">No raid data found.</td></tr>`;
+
+  const tbl = `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-4 pr-1 w-10">#</th><th class="py-2.5 px-2">Raider</th><th class="py-2.5 px-2 text-center">Hits</th><th class="py-2.5 pl-2 pr-4 text-right">Gold / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+
   const rTabs = [['all','All'],['todo','Needs Hits'], ...(canCopy ? [['diff','Changes']] : [])];
   const getRaidStatusHtml = () => {
     const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
@@ -449,111 +451,100 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
     const isLive = curS.state === 'ongoing' || Boolean(cds?.raidStarted?.live);
     if (isLive) {
       const endCd = curS.endTime ? fmtIsoCd(curS.endTime) : (cds?.raidStarted?.live ? fCd(cds.raidStarted.ms) : '');
-      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 whitespace-nowrap">Live${endCd ? ' • ' + endCd : ''}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Live${endCd ? ' • ' + endCd : ''}</span>`;
     }
     const nextCd = cds?.raidStarted ? fCd(cds.raidStarted.ms) : '';
-    const st = curS.state === 'ended' ? 'Ended' : (monthSeasons.length ? 'Idle' : 'Soon');
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">${st}${nextCd ? ' • Next ' + nextCd : ''}</span>`;
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${curS.state === 'ended' ? 'Ended' : 'Idle'}${nextCd ? ' • Next ' + nextCd : ''}</span>`;
   };
   window._cbRaidStatusFn = getRaidStatusHtml;
-  const bar = `<div class="space-y-2 text-xs">
-    <div class="flex items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-        <span class="font-bold text-ink dark:text-zinc-100 whitespace-nowrap">Raid Board (${monthSeasons.length} wknd)</span>
-        <span id="cbRaidStatusPill">${getRaidStatusHtml()}</span>
-      </div>
-      <button type="button" onclick="openRaidSnapshotsModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 active:scale-95 shrink-0">
-        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-        <span>Snapshots</span>
-      </button>
-    </div>
-    <div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>
-  </div>`;
-  return { bar, tbl: cards, stats, footer: `Showing ${list.length} of ${full.length} raiders` };
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">${monthSeasons.length} Weekend${monthSeasons.length===1?'':'s'}</span><span id="cbRaidStatusPill">${getRaidStatusHtml()}</span></div><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
+  return { title: 'Raid Board', bar, tbl, stats, footer: `Showing ${list.length} of ${full.length} raiders` };
 }
+
 function isCgBoardActive(monthStr, sheetRows) {
   if (sheetRows && sheetRows.some(p => p.cgRaw > 0)) return { active: true };
   const p = typeof getClanNowParts === 'function' ? getClanNowParts() : null, mv = typeof parseMonthValue === 'function' ? parseMonthValue(monthStr) : null;
   if (!p || mv === null) return { active: true };
   const nowV = p.year * 12 + p.monthIndex;
-  if (mv < nowV) return { active: true };
-  if (mv > nowV) return { active: false, startAt: '', prepAt: '' };
-  let hr = 0;
-  try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
+  if (mv !== nowV) return { active: mv < nowV, startAt: '', prepAt: '' };
+  let hr = 0; try { hr = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).format(new Date()), 10) || 0; } catch (e) {}
   if (p.day > 22 || (p.day === 22 && hr >= 8)) return { active: true };
   const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
-  const fmt = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : '';
+  const fmt = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return { active: false, startAt: fmt(cds?.cgStarted?.at), prepAt: fmt(cds?.cgSoon?.at) };
 }
+
 function renderCgBoard(month, sheetRows, canCopy) {
   const gate = isCgBoardActive(month, sheetRows);
   if (!gate.active) {
-    const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board</span>${gate.startAt ? `<span class="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">Starts ${escapeHtml(gate.startAt)}</span>` : ''}</div>`;
-    const tbl = `<div class="px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.prepAt ? `Preparing at <span class="font-mono font-semibold text-ink dark:text-zinc-200">${escapeHtml(gate.prepAt)}</span>` : 'Preparing for the Clan Games.'}</p></div>`;
-    return { bar, tbl, stats: [['Status', 'Soon', 'text-ink dark:text-zinc-100'], ['Roster', String(sheetRows.length), 'text-ink dark:text-zinc-100'], ['Min / Max', '4k / 10k', 'text-emerald-600 dark:text-emerald-400']], footer: 'Clan Games opens on the 22nd' };
+    const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Upcoming</span>${gate.startAt ? `<span class="font-mono text-[11px] text-zinc-500">Starts ${escapeHtml(gate.startAt)}</span>` : ''}</div>`;
+    const tbl = `<div class="px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.prepAt ? `Prep opens ${escapeHtml(gate.prepAt)}` : 'Clan Games opens on the 22nd.'}</p></div>`;
+    return { title: 'CG Board', bar, tbl, stats: [['Status', 'Soon', 'text-ink dark:text-zinc-100'], ['Roster', String(sheetRows.length), 'text-ink dark:text-zinc-100'], ['Min / Max', '4k / 10k', 'text-emerald-600 dark:text-emerald-400']], footer: 'Clan Games opens on the 22nd' };
   }
   const drafts = getCgDrafts(), list = sheetRows.filter(p => !clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch));
-  const min4kCg = sheetRows.filter(p => p.cgRaw >= 4000).length, max10kCg = sheetRows.filter(p => p.cgRaw >= 10000).length, totCg = sheetRows.reduce((s, p) => s + p.cgRaw, 0);
-  const stats = [['4k+ Min', String(min4kCg), 'text-ink dark:text-zinc-100'], ['Maxed 10k', String(max10kCg), 'text-emerald-600 dark:text-emerald-400'], ['Total CG', `${(totCg / 1000).toFixed(0)}k`, 'text-ink dark:text-zinc-100']];
-  const trs = list.length ? list.map(p => {
+  const stats = [['4k+ Min', String(sheetRows.filter(p => p.cgRaw >= 4000).length), 'text-ink dark:text-zinc-100'], ['Maxed 10k', String(sheetRows.filter(p => p.cgRaw >= 10000).length), 'text-emerald-600 dark:text-emerald-400'], ['Total CG', `${(sheetRows.reduce((s, p) => s + p.cgRaw, 0) / 1000).toFixed(0)}k`, 'text-ink dark:text-zinc-100']];
+  const trs = list.length ? list.map((p, idx) => {
     const k = p.tag.toUpperCase(), dv = drafts[k] !== undefined ? drafts[k] : '', val = dv !== '' ? Math.min(10000, Math.max(0, parseInt(dv, 10) || 0)) : p.cgRaw;
-    const right = canCopy ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="10000" step="50" value="${escapeHtml(dv)}" placeholder="${p.cgRaw}" oninput="onCgDraftInput(this, '${escapeHtml(k)}', ${p.cgRaw})" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="${val <= 0 ? 'hidden ' : ''}font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 dark:hover:text-sky-400 active:scale-95 whitespace-nowrap tabular-nums">${val} (${(val / 100).toFixed(2)})${CB_COPY_SVG}</button></div>` : `<span class="font-mono text-xs font-bold tabular-nums ${p.cgRaw <= 0 ? 'text-zinc-400 dark:text-zinc-500' : 'text-ink dark:text-zinc-100'}">${p.cgRaw.toLocaleString()} (${p.cgPts.toFixed(2)})</span>`;
-    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/50"><td class="py-2.5 pl-3 sm:pl-5 pr-1.5"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full block hover:opacity-80 active:scale-[0.99] transition-transform"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="text-[10px] font-mono text-zinc-400 tabular-nums">Sheet: ${p.cgRaw.toLocaleString()}</div></button></td><td class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${right}</td></tr>`;
-  }).join('') : `<tr><td colspan="2" class="py-10 text-center text-xs text-muted dark:text-zinc-400">No sheet members loaded.</td></tr>`;
-  const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">CG Board</span>${canCopy ? `<button type="button" onclick="localStorage.removeItem('${CG_DRAFTS_KEY}'); renderClanboard(); showToast('Cleared CG drafts');" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Clear Drafts</button>` : ''}</div>`;
-  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800 text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-3 sm:pl-5 pr-1.5">Player</th><th class="py-2.5 pl-1.5 pr-3 sm:pr-5 text-right">${canCopy ? 'Calc / Copy' : 'CG (Pts)'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
-  return { bar, tbl, stats, footer: `Showing ${list.length} of ${sheetRows.length} members` };
+    const pct = Math.min(100, Math.round((val / 4000) * 100));
+    const right = canCopy
+      ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="10000" step="50" value="${escapeHtml(dv)}" placeholder="${p.cgRaw}" oninput="onCgDraftInput(this, '${escapeHtml(k)}', ${p.cgRaw})" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="${val <= 0 ? 'hidden ' : ''}px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 active:scale-95 whitespace-nowrap">${val.toLocaleString()} (${(val / 100).toFixed(2)})${CB_COPY_SVG}</button></div>`
+      : `<div class="text-right"><span class="font-mono text-xs sm:text-sm font-bold ${p.cgRaw <= 0 ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${p.cgRaw.toLocaleString()}</span><div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">${p.cgPts.toFixed(2)} pts</div></div>`;
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
+      `<td class="py-3 pl-4 pr-1 w-10"><span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-zinc-500">${idx + 1}</span></td>` +
+      `<td class="py-3 px-2"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center min-w-0"><span class="font-bold text-xs sm:text-sm text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="mt-1 flex items-center gap-2"><div class="w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${val >= 4000 ? 'bg-emerald-500' : 'bg-blue-500'}" style="width:${pct}%"></div></div><span class="text-[10px] font-mono text-zinc-400">Sheet ${p.cgRaw.toLocaleString()}</span></div></button></td>` +
+      `<td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${right}</td></tr>`;
+  }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No sheet members loaded.</td></tr>`;
+
+  const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Scores</span>${canCopy ? `<button type="button" onclick="localStorage.removeItem('${CG_DRAFTS_KEY}'); renderClanboard(); showToast('Cleared CG drafts');" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">Clear Drafts</button>` : ''}</div>`;
+  const tbl = `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2.5 pl-4 pr-1 w-10">#</th><th class="py-2.5 px-2">Player</th><th class="py-2.5 pl-2 pr-4 text-right">${canCopy ? 'Calc / Copy' : 'Score / Pts'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+  return { title: 'CG Board', bar, tbl, stats, footer: `Showing ${list.length} of ${sheetRows.length} members` };
 }
-function syncCbTabPill(instant = false) {
-  const bar = document.getElementById('cbTabBar'), pill = document.getElementById('cbTabPill');
-  const active = bar?.querySelector(`[data-cb-tab="${clanboardTab}"]`);
-  if (!bar || !pill || !active) return;
-  if (instant) pill.style.transition = 'none';
-  pill.style.width = `${active.offsetWidth}px`;
-  pill.style.transform = `translateX(${active.offsetLeft}px)`;
-  if (instant) { void pill.offsetWidth; pill.style.transition = ''; }
-}
+
 function renderClanboard(opts = {}) {
   const el = document.getElementById('clanboardSection');
   if (!el) return;
   if (typeof revealSiteFooter === 'function') revealSiteFooter();
   const d = window.clanInfoCache || {}, { month, rows, map } = getSheetMapForBoard(), canCopy = canCopyClanboard();
   const view = clanboardTab === 'war' ? renderWarBoard(d, canCopy) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map, canCopy) : renderCgBoard(month, rows, canCopy));
-  const tabCls = id => `relative z-10 flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-colors duration-200 ${clanboardTab === id ? 'text-ink dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200'}`;
-  let barEl = document.getElementById('cbSubBar'), bodyEl = document.getElementById('cbBodyWrap'), monthEl = document.getElementById('cbMonthPill'), statsEl = document.getElementById('cbStatsGrid'), footEl = document.getElementById('cbFooterText'), first = false;
-  if (!barEl || !bodyEl || !monthEl || !statsEl) {
-    first = true;
-    el.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
-      <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+  const mTabCls = id => `flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400'}`;
+
+  let barEl = document.getElementById('cbSubBar'), bodyEl = document.getElementById('cbBodyWrap'), titleEl = document.getElementById('cbBoardTitle'), monthEl = document.getElementById('cbMonthPill'), statsEl = document.getElementById('cbStatsGrid'), footEl = document.getElementById('cbFooterText');
+  if (!barEl || !bodyEl || !monthEl || !statsEl || !titleEl) {
+    el.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">
+      <div class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
         <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5">
-          <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Clanboard</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div>
-          <div id="cbTabBar" class="relative inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><span id="cbTabPill" aria-hidden="true" style="z-index:0;pointer-events:none" class="tab-slide-pill absolute top-1 bottom-1 left-0 rounded-xl bg-white dark:bg-zinc-900 shadow-xs pointer-events-none"></span><button type="button" style="z-index:1" data-cb-tab="war" onclick="setClanboardTab('war')" class="${tabCls('war')}">War Board</button><button type="button" style="z-index:1" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${tabCls('raid')}">Raid Board</button><button type="button" style="z-index:1" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${tabCls('cg')}">CG Board</button></div>
-          <div class="relative"><svg class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:bg-white dark:focus:bg-zinc-800" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" aria-label="Clear filter" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-ink dark:hover:text-white text-xs font-bold">✕</button></div>
+          <div class="flex items-center justify-between gap-2"><h2 id="cbBoardTitle" class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">War Board</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div>
+          <div id="cbMobileTabs" class="lg:hidden inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${mTabCls('war')}">War</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${mTabCls('raid')}">Raid</button><button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${mTabCls('cg')}">CG</button></div>
+          <div class="relative"><svg class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">✕</button></div>
           <div id="cbSubBar"></div>
         </div>
         <div id="cbStatsGrid" class="grid grid-cols-3 gap-2.5"></div>
       </div>
-      <div class="lg:col-span-7 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden">
+      <div class="lg:col-span-8 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 shadow-apple overflow-hidden">
         <div id="cbBodyWrap" class="overflow-x-auto lg:max-h-[calc(100vh-10.5rem)] lg:overflow-y-auto"></div>
-        <div class="px-4 sm:px-5 py-2.5 bg-zinc-50/70 dark:bg-zinc-800/35 border-t border-line dark:border-zinc-800 flex items-center justify-between text-[11px] text-muted dark:text-zinc-400"><span id="cbFooterText"></span></div>
+        <div class="px-4 py-2.5 bg-zinc-50/70 dark:bg-zinc-800/35 border-t border-line dark:border-zinc-800 text-[11px] text-muted dark:text-zinc-400"><span id="cbFooterText"></span></div>
       </div>
     </div>`;
-    barEl = document.getElementById('cbSubBar'); bodyEl = document.getElementById('cbBodyWrap'); monthEl = document.getElementById('cbMonthPill'); statsEl = document.getElementById('cbStatsGrid'); footEl = document.getElementById('cbFooterText');
+    barEl = document.getElementById('cbSubBar'); bodyEl = document.getElementById('cbBodyWrap'); titleEl = document.getElementById('cbBoardTitle'); monthEl = document.getElementById('cbMonthPill'); statsEl = document.getElementById('cbStatsGrid'); footEl = document.getElementById('cbFooterText');
   } else {
-    el.querySelectorAll('[data-cb-tab]').forEach(b => { b.className = tabCls(b.dataset.cbTab); });
+    el.querySelectorAll('#cbMobileTabs [data-cb-tab]').forEach(b => { b.className = mTabCls(b.dataset.cbTab); });
   }
   document.getElementById('cbSearchClearBtn')?.classList.toggle('hidden', !clanboardSearch);
+  titleEl.textContent = view.title || 'Clanboard';
   monthEl.textContent = month || 'Sheet';
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
   initWarMarkerDrag();
   statsEl.innerHTML = (view.stats || []).map(([lbl, val, cls]) => `<div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3 py-2.5 shadow-apple"><div class="text-[10px] font-medium text-muted dark:text-zinc-400 truncate">${lbl}</div><div class="font-mono text-sm font-extrabold mt-0.5 tabular-nums ${cls}">${val}</div></div>`).join('') + (view.extraStatHtml || '');
   if (footEl) footEl.textContent = view.footer || '';
-  syncCbTabPill(first);
   if (opts.animateTab && bodyEl.animate) {
     try { bodyEl.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' }); } catch (e) {}
   }
 }
-window.addEventListener('resize', () => { if (currentMainView === 'clanboard') syncCbTabPill(true); });
 
-window._cbRaidTimer = window._cbRaidTimer || setInterval(() => { if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'raid') { const el = document.getElementById('cbRaidStatusPill'); if (el && window._cbRaidStatusFn) el.innerHTML = window._cbRaidStatusFn(); } }, 30000);
+window._cbRaidTimer = window._cbRaidTimer || setInterval(() => {
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'raid') {
+    const el = document.getElementById('cbRaidStatusPill');
+    if (el && window._cbRaidStatusFn) el.innerHTML = window._cbRaidStatusFn();
+  }
+}, 30000);

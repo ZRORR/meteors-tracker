@@ -381,7 +381,9 @@ function syncDrawerControls() {
   document.querySelector('#drawerSyncCard button')?.classList.toggle('hidden', !isAuthed);
   if (nt) nt.classList.toggle('hidden', !isAuthed);
   const isExtClan = typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL';
-  if (nb) nb.classList.toggle('hidden', !isAuthed || isExtClan);
+  const cbWrap = document.getElementById('drawerClanboardWrap');
+  if (cbWrap) cbWrap.classList.toggle('hidden', !isAuthed || isExtClan);
+  if (typeof syncDrawerClanboardMenu === 'function') syncDrawerClanboardMenu(isBoard);
   setNav(nh, isHome); setNav(nb, isBoard); setNav(nt, isTrk); setNav(ns, false);
   const _ht = nh?.querySelector('span > span');
   if (_ht) { const _vc = typeof window.viewedClanTag === 'string' && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanName; _ht.textContent = _vc ? `Home / ${window.viewedClanName}` : 'Home'; _ht.classList.add('truncate'); nh.querySelector('span')?.classList.add('min-w-0'); }
@@ -1367,6 +1369,7 @@ function injectDrawerBrand() {
       box.classList.add('bg-transparent', 'px-1', 'py-0.5');
     });
     mainPane.querySelectorAll('#drawerMenuSection a, #drawerMenuSection button, [onclick*="openRulesModal"], [onclick*="openArchiveModal"], [onclick*="openModalEl(\'privacyModal\')"], a[href*="docs.google.com"], a[href*="discord"]').forEach(row => {
+      if (row.dataset.cbNav) return;
       row.classList.remove('p-3.5', 'hover:bg-zinc-100', 'dark:hover:bg-zinc-800');
       row.classList.add('px-1', 'py-2', 'hover:opacity-75');
     });
@@ -1476,3 +1479,25 @@ window.refreshProgressIcons = async function () {
 };
 
 window.addEventListener('resize', () => { if (typeof syncAppNavigation === 'function') syncAppNavigation(); });
+
+let _cbMenuOpen = typeof currentMainView !== 'undefined' && currentMainView === 'clanboard';
+function syncDrawerClanboardMenu(isBoard) {
+  if (isBoard) _cbMenuOpen = true;
+  const sub = document.getElementById('drawerClanboardSub');
+  const chev = document.getElementById('drawerClanboardChevron');
+  const btn = document.getElementById('drawerNavClanboard');
+  if (sub) sub.classList.toggle('is-open', _cbMenuOpen);
+  if (chev) chev.classList.toggle('rotate-180', _cbMenuOpen);
+  if (btn) btn.setAttribute('aria-expanded', _cbMenuOpen ? 'true' : 'false');
+  const curCb = typeof clanboardTab !== 'undefined' ? clanboardTab : 'war';
+  document.querySelectorAll('#drawerClanboardSub [data-cb-nav]').forEach(el => {
+    const on = isBoard && el.dataset.cbNav === curCb;
+    el.className = 'w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-left text-[11.5px] font-semibold transition-colors ' +
+      (on ? 'bg-blue-50/90 dark:bg-zinc-800 text-blue-600 dark:text-white' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200');
+    el.querySelector('.cb-sub-dot')?.classList.toggle('hidden', !on);
+  });
+}
+function toggleDrawerClanboardMenu() {
+  _cbMenuOpen = !_cbMenuOpen;
+  syncDrawerClanboardMenu(typeof currentMainView !== 'undefined' && currentMainView === 'clanboard');
+}
