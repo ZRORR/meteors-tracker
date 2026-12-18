@@ -451,6 +451,18 @@ function _fbm(x, y, seed) {
     + 0.14 * _valNoise(x * 4.3, y * 4.3, seed + 53)
     + 0.08 * _valNoise(x * 8.7, y * 8.7, seed + 97);
 }
+function _ridged(x, y, seed) {
+  let sum = 0, amp = 0.55, freq = 1, w = 1;
+  for (let o = 0; o < 4; o++) {
+    let n = 1 - Math.abs(_valNoise(x * freq, y * freq, seed + o * 31) * 2 - 1);
+    n = n * n * w;
+    w = Math.max(0.25, Math.min(1, n * 1.65));
+    sum += n * amp;
+    freq *= 2.15;
+    amp *= 0.48;
+  }
+  return sum;
+}
 
 function drawWarTerrainDots() {
   const cv = document.getElementById('warTerrainCanvas');
@@ -477,11 +489,11 @@ function drawWarTerrainDots() {
 
   const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
-  const sea = 0.36;
+  const sea = 0.34;
   const isOpp = side === 'opp';
   const nSeed = isOpp ? 137 : 42;
 
-  // 1. Continental terrain with winding river & coastal corner cove
+  // 1. Mountainous ridged heightfield + river valley + flat clearings
   for (let gy = 0; gy < gh; gy++) {
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
@@ -489,14 +501,16 @@ function drawWarTerrainDots() {
       const rivX = isOpp
         ? (0.28 * Math.sin(ny * 2.6 + 0.5) - 0.12)
         : (-0.28 * Math.sin(ny * 2.6 + 0.2) + 0.14);
-      const river = Math.exp(-Math.pow((nx - rivX) / 0.065, 2)) * 0.34;
-      const edgeDip = Math.max(0, (Math.abs(nx) - 0.86) * 1.4) + Math.max(0, (Math.abs(ny) - 0.90) * 1.2);
-      let z = 0.44 + _fbm(x * 0.0075, y * 0.0075, nSeed) * 0.46 - river - edgeDip;
+      const river = Math.exp(-Math.pow((nx - rivX) / 0.06, 2)) * 0.36;
+      const ridge = _ridged(x * 0.0068, y * 0.0068, nSeed);
+      const baseN = _fbm(x * 0.0055, y * 0.0055, nSeed + 71);
+      const edgeDip = Math.max(0, (Math.abs(nx) - 0.88) * 1.3) + Math.max(0, (Math.abs(ny) - 0.92) * 1.1);
+      let z = 0.26 + ridge * 0.54 + baseN * 0.24 - river - edgeDip;
       for (let i = 0; i < pts.length; i++) {
         const dBase = Math.hypot(x - pts[i][0], y - (pts[i][1] + 8));
-        if (dBase < 58) {
-          const w = 1 - dBase / 58;
-          z = Math.max(z, 0.52) * (1 - w * 0.65) + 0.56 * (w * 0.65);
+        if (dBase < 64) {
+          const w = Math.pow(1 - dBase / 64, 1.4);
+          z = z * (1 - w * 0.78) + 0.50 * (w * 0.78);
         }
       }
       elev[gy * gw + gx] = Math.max(0, Math.min(1, z));
@@ -516,47 +530,62 @@ function drawWarTerrainDots() {
       const dzx = elev[idx + 1] - elev[idx - 1];
       const dzy = elev[idx + gw] - elev[idx - gw];
       const slope = Math.hypot(dzx, dzy);
-      const shade = Math.max(-0.30, Math.min(0.30, (-dzx - dzy) * 6.2));
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 18 : 22);
+      // 3D directional lighting dot product from NW
+      const nx3 = -dzx * 16, ny3 = -dzy * 16, nz3 = 1;
+      const nLen = Math.hypot(nx3, ny3, nz3);
+      const lambert = (nx3 * -0.58 + ny3 * -0.58 + nz3 * 0.57) / nLen;
+      const shade = lambert - 0.57;
+      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * (dark ? 16 : 20);
       let r, g, b;
 
       if (z < sea) {
-        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.16);
-        const wave = cd > 0.004 && cd < 0.15 && Math.abs((z * 58) % 1 - 0.5) < 0.11;
+        const cd = Math.max(0, sea - z), sh = Math.max(0, 1 - cd / 0.17);
+        const wave = cd > 0.004 && cd < 0.16 && Math.abs((z * 58) % 1 - 0.5) < 0.11;
         if (dark) {
-          r = mix(22, 32, sh); g = mix(30, 50, sh); b = mix(36, 56, sh);
-          if (wave) { r += 14 * sh; g += 20 * sh; b += 22 * sh; }
+          r = mix(20, 32, sh); g = mix(28, 50, sh); b = mix(34, 58, sh);
+          if (wave) { r += 15 * sh; g += 22 * sh; b += 24 * sh; }
         } else {
-          r = mix(128, 162, sh); g = mix(164, 192, sh); b = mix(166, 184, sh);
+          r = mix(124, 162, sh); g = mix(162, 192, sh); b = mix(166, 184, sh);
           if (wave) { r -= 26 * sh; g -= 22 * sh; b -= 20 * sh; }
         }
       } else {
         const minNb = Math.min(elev[idx - 1], elev[idx + 1], elev[idx - gw], elev[idx + gw]);
         if (minNb < sea) {
-          r = dark ? 92 : 68; g = dark ? 104 : 54; b = dark ? 102 : 36;
+          r = dark ? 92 : 66; g = dark ? 104 : 52; b = dark ? 102 : 34;
         } else {
           if (isOpp) {
-            if (z < 0.45) { r = dark ? 48 : 224; g = dark ? 38 : 196; b = dark ? 34 : 154; }
-            else if (z > 0.68) { r = dark ? 70 : 216; g = dark ? 46 : 154; b = dark ? 40 : 114; }
-            else { r = dark ? 50 : 214; g = dark ? 40 : 184; b = dark ? 36 : 132; }
+            if (z < 0.44) { r = dark ? 48 : 222; g = dark ? 39 : 196; b = dark ? 34 : 154; }
+            else if (z > 0.67) {
+              const pk = Math.min(1, (z - 0.67) / 0.25);
+              r = dark ? mix(66, 102, pk) : mix(212, 232, pk);
+              g = dark ? mix(48, 80, pk) : mix(156, 194, pk);
+              b = dark ? mix(42, 70, pk) : mix(120, 168, pk);
+            } else { r = dark ? 48 : 210; g = dark ? 40 : 182; b = dark ? 36 : 132; }
           } else {
-            if (z < 0.45) { r = dark ? 44 : 224; g = dark ? 42 : 208; b = dark ? 34 : 160; }
-            else if (z > 0.68) { r = dark ? 64 : 226; g = dark ? 56 : 194; b = dark ? 38 : 124; }
-            else { r = dark ? 38 : 184; g = dark ? 54 : 204; b = dark ? 38 : 128; }
+            if (z < 0.44) { r = dark ? 44 : 222; g = dark ? 42 : 206; b = dark ? 34 : 158; }
+            else if (z > 0.67) {
+              const pk = Math.min(1, (z - 0.67) / 0.25);
+              r = dark ? mix(56, 98, pk) : mix(210, 234, pk);
+              g = dark ? mix(54, 92, pk) : mix(186, 214, pk);
+              b = dark ? mix(42, 78, pk) : mix(126, 176, pk);
+            } else { r = dark ? 38 : 180; g = dark ? 54 : 200; b = dark ? 38 : 126; }
           }
-          const sFac = shade * (dark ? 95 : 140);
+          // Strong 3D relief shading
+          const sFac = shade * (dark ? 115 : 165);
           r += sFac; g += sFac; b += sFac;
-          const iso = z > sea + 0.05 && Math.abs((z * 16) % 1 - 0.5) < 0.042;
-          if (iso) {
-            if (dark) { r += 10; g += 9; b += 8; }
-            else { r -= 16; g -= 14; b -= 12; }
+          // Topographic contour lines
+          if (z > sea + 0.05 && Math.abs((z * 14) % 1 - 0.5) < 0.036) {
+            if (dark) { r += 8; g += 8; b += 7; } else { r -= 16; g -= 14; b -= 12; }
           }
-          if (slope > 0.017) {
-            const hatch = Math.sin((gx * 1.15 + gy * 0.65) + z * 30) > 0.25;
+          // Engraved mountain slope hachures flowing perpendicular to contour
+          if (slope > 0.015) {
+            const ang = Math.atan2(dzy, dzx);
+            const proj = gx * Math.cos(ang + 1.57) + gy * Math.sin(ang + 1.57);
+            const hatch = Math.sin(proj * 1.45 + z * 22) > 0.2;
             if (hatch) {
-              const hInk = Math.min(1, (slope - 0.017) * 32);
+              const hInk = Math.min(1, (slope - 0.015) * 28);
               if (dark) { r -= 24 * hInk; g -= 21 * hInk; b -= 18 * hInk; }
-              else { r -= 56 * hInk; g -= 48 * hInk; b -= 38 * hInk; }
+              else { r -= 58 * hInk; g -= 50 * hInk; b -= 38 * hInk; }
             }
           }
         }
@@ -577,7 +606,6 @@ function drawWarTerrainDots() {
   hctx.imageSmoothingEnabled = true;
   hctx.drawImage(off, 0, 0, W, H);
 
-  // Subtle territory district watermarks for meaning
   hctx.save();
   hctx.font = 'italic 700 18px Georgia, serif';
   hctx.textAlign = 'center';
@@ -587,7 +615,6 @@ function drawWarTerrainDots() {
   if (H > 680) hctx.fillText('Lower Flank', W * 0.5, H - 140);
   hctx.restore();
 
-  // Dotted cartographic trails + small river bridges
   if (pts.length > 1) {
     hctx.save();
     hctx.strokeStyle = dark ? 'rgba(240,224,192,0.28)' : 'rgba(84,60,34,0.38)';
@@ -599,29 +626,68 @@ function drawWarTerrainDots() {
     hctx.restore();
   }
 
-  // Mountain chevron ridges & pine groves outside base clearings
+  // Stylized multi-tier curved pines + leafy oak clusters strictly in mid-elevation valleys
   let sd = isOpp ? 3141 : 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  for (let i = 0; i < 165; i++) {
-    const tx = 44 + rnd() * (W - 88), ty = 64 + rnd() * (H - 110);
-    const gz = elev[Math.floor(ty / sc) * gw + Math.floor(tx / sc)] || 0;
-    if (gz < sea + 0.04) continue;
-    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 54)) continue;
-    if (gz > 0.67) {
-      hctx.strokeStyle = dark ? 'rgba(220,200,170,0.26)' : 'rgba(72,54,32,0.42)';
-      hctx.lineWidth = 1.1;
-      hctx.beginPath(); hctx.moveTo(tx - 8, ty + 4); hctx.lineTo(tx, ty - 5); hctx.lineTo(tx + 8, ty + 4); hctx.stroke();
-    } else {
-      const h = 10 + rnd() * 5, w = 5;
-      hctx.fillStyle = isOpp
-        ? (dark ? 'rgba(84,54,42,0.85)' : 'rgba(138,104,64,0.78)')
-        : (dark ? 'rgba(54,84,48,0.85)' : 'rgba(86,126,58,0.82)');
-      hctx.strokeStyle = dark ? 'rgba(18,22,16,0.9)' : 'rgba(46,56,28,0.75)';
-      hctx.lineWidth = 0.9;
-      hctx.beginPath(); hctx.moveTo(tx, ty - h); hctx.lineTo(tx - w, ty); hctx.lineTo(tx + w, ty); hctx.closePath();
-      hctx.fill(); hctx.stroke();
-    }
+  const trees = [];
+  for (let i = 0; i < 110; i++) {
+    const tx = 48 + rnd() * (W - 96), ty = 72 + rnd() * (H - 120);
+    const gx = Math.floor(tx / sc), gy = Math.floor(ty / sc);
+    const gz = elev[gy * gw + gx] || 0;
+    const minNear = Math.min(gz, elev[Math.max(0, gy - 4) * gw + gx] || 0, elev[Math.min(gh - 1, gy + 4) * gw + gx] || 0);
+    if (minNear < sea + 0.08 || gz > 0.67) continue;
+    if (pts.some(([px2, py2]) => Math.hypot(px2 - tx, py2 - ty) < 58)) continue;
+    trees.push({ x: tx, y: ty, sc: 0.72 + rnd() * 0.42, oak: rnd() > 0.62 });
   }
+  trees.sort((t1, t2) => t1.y - t2.y);
+
+  trees.forEach(t => {
+    hctx.save();
+    const s = t.sc;
+    hctx.fillStyle = dark ? 'rgba(0,0,0,0.34)' : 'rgba(48,38,22,0.22)';
+    hctx.beginPath(); hctx.ellipse(t.x + 2, t.y + 2, 6.5 * s, 2.6 * s, 0, 0, Math.PI * 2); hctx.fill();
+    if (t.oak) {
+      const colL = isOpp ? (dark ? '#4b3b28' : '#9c8444') : (dark ? '#385832' : '#76a44c');
+      const colR = isOpp ? (dark ? '#382b1d' : '#7e6934') : (dark ? '#284224' : '#5b8238');
+      hctx.fillStyle = dark ? '#3c2e22' : '#6a4c32';
+      hctx.fillRect(t.x - 1.2 * s, t.y - 4 * s, 2.4 * s, 5 * s);
+      [[-3.2, -7.5, 4.6, colL], [3.2, -7.2, 4.4, colR], [0, -10.5, 5.2, colL]].forEach(([ox, oy, or, oc]) => {
+        hctx.fillStyle = oc;
+        hctx.strokeStyle = dark ? 'rgba(12,16,12,0.75)' : 'rgba(40,48,26,0.55)';
+        hctx.lineWidth = 0.7;
+        hctx.beginPath(); hctx.arc(t.x + ox * s, t.y + oy * s, or * s, 0, Math.PI * 2);
+        hctx.fill(); hctx.stroke();
+      });
+    } else {
+      hctx.fillStyle = dark ? '#36291e' : '#5e442c';
+      hctx.fillRect(t.x - 1.1 * s, t.y - 2.5 * s, 2.2 * s, 3.5 * s);
+      const cL = isOpp ? (dark ? '#46382b' : '#8b7142') : (dark ? '#324d30' : '#5e8844');
+      const cR = isOpp ? (dark ? '#33281e' : '#6d5730') : (dark ? '#243a22' : '#466a32');
+      [0, 1, 2].forEach(tier => {
+        const by = t.y - (2.2 + tier * 3.8) * s, tw = (6.6 - tier * 1.4) * s, th = 6.2 * s;
+        hctx.fillStyle = cR;
+        hctx.beginPath();
+        hctx.moveTo(t.x, by - th);
+        hctx.quadraticCurveTo(t.x + tw * 0.4, by - th * 0.3, t.x + tw, by);
+        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by);
+        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x, by - th);
+        hctx.fill();
+        hctx.fillStyle = cL;
+        hctx.beginPath();
+        hctx.moveTo(t.x, by - th);
+        hctx.quadraticCurveTo(t.x - tw * 0.4, by - th * 0.3, t.x - tw, by);
+        hctx.quadraticCurveTo(t.x - tw * 0.3, by + 1.2 * s, t.x, by + 0.5 * s);
+        hctx.closePath(); hctx.fill();
+        hctx.strokeStyle = dark ? 'rgba(10,14,10,0.65)' : 'rgba(38,46,24,0.45)';
+        hctx.lineWidth = 0.6;
+        hctx.beginPath();
+        hctx.moveTo(t.x, by - th); hctx.lineTo(t.x + tw, by);
+        hctx.quadraticCurveTo(t.x, by + 1.6 * s, t.x - tw, by); hctx.closePath();
+        hctx.stroke();
+      });
+    }
+    hctx.restore();
+  });
 
   const vig = hctx.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
