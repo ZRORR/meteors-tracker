@@ -269,6 +269,8 @@ var warViewMode = (() => {
   catch (e) { return 'map'; }
 })();
 var warMapFull = false;
+var warSide = 'our';
+function switchWarSide(s) { warSide = s === 'opp' ? 'opp' : 'our'; warMapState.key = ''; renderClanboard(); }
 var warMapState = { tx: 0, ty: 0, scale: 1, key: '', w: 760, h: 600 };
 
 function setWarViewMode(mode) {
@@ -374,7 +376,9 @@ function initWarMapInteractions() {
 function drawWarTerrainDots() {
   const cv = document.getElementById('warTerrainCanvas');
   if (!cv) return;
-  const W = Number(cv.dataset.w) || 900, H = Number(cv.dataset.h) || 1200;
+  const W = Number(cv.dataset.w) || 860, H = Number(cv.dataset.h) || 960;
+  let pts = [];
+  try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -382,32 +386,93 @@ function drawWarTerrainDots() {
   const ctx = cv.getContext('2d');
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const rgb = dark ? '228,228,231' : '24,24,27';
-  const step = 16;
-  for (let gy = step; gy < H - 4; gy += step) {
-    const rowOff = (Math.round(gy / step) % 2) * (step * 0.5);
-    for (let gx = step + rowOff; gx < W - 4; gx += step) {
-      const nx = gx / W, ny = gy / 440;
-      const valley = 1 - Math.exp(-Math.pow((nx - 0.5) / 0.11, 2));
-      const h1 = Math.sin(nx * 9.5 + 0.6) * Math.cos(ny * 4.2);
-      const h2 = 0.55 * Math.sin(nx * 18.0 - ny * 6.5);
-      const h3 = 0.35 * Math.cos(nx * 24.0 + ny * 11.0);
-      const rawH = (0.48 + 0.28 * h1 + 0.18 * h2 + 0.12 * h3) * (0.22 + 0.78 * valley);
-      const z = Math.max(0, Math.min(1, rawH));
-      const dx = Math.cos(nx * 9.5 + 0.6) * 0.5 + Math.cos(nx * 18.0 - ny * 6.5) * 0.4;
-      const dy = -Math.sin(ny * 4.2) * 0.5;
-      const light = Math.max(0, Math.min(1, 0.5 - dx * 0.35 - dy * 0.25));
-      const py = gy - z * 10;
-      const r = 0.65 + z * 1.75;
-      const alpha = Math.min(0.65, 0.06 + z * 0.28 + light * 0.18);
-      ctx.fillStyle = `rgba(${rgb},${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(gx, py, r, 0, Math.PI * 2);
-      ctx.fill();
+
+  // Base parchment / dark-slate ground
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, dark ? '#1d1915' : '#e4d5b7');
+  bg.addColorStop(0.5, dark ? '#181512' : '#dccba8');
+  bg.addColorStop(1, dark ? '#14110f' : '#d2be96');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Winding dirt path connecting bases
+  if (pts.length > 1) {
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = dark ? 'rgba(46,39,32,0.72)' : 'rgba(186,162,122,0.58)';
+    ctx.lineWidth = 44;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1] + 8);
+    for (let i = 1; i < pts.length; i++) {
+      const mx = (pts[i - 1][0] + pts[i][0]) / 2;
+      const my = (pts[i - 1][1] + pts[i][1]) / 2 + 8;
+      ctx.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1] + 8, mx, my);
     }
+    ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 8);
+    ctx.stroke();
+
+    // Open clearings around each base
+    ctx.fillStyle = dark ? '#241f1a' : '#ebdec4';
+    pts.forEach(([px, py]) => {
+      ctx.beginPath(); ctx.ellipse(px, py + 8, 66, 46, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
   }
+
+  // Pond clearing on lower-right if open space exists
+  const lakeX = W * 0.72, lakeY = Math.min(H - 120, 340);
+  if (!pts.some(([px, py]) => Math.hypot(px - lakeX, py - lakeY) < 95)) {
+    ctx.save();
+    ctx.fillStyle = dark ? 'rgba(34,42,40,0.75)' : 'rgba(202,188,154,0.72)';
+    ctx.strokeStyle = dark ? 'rgba(66,58,48,0.85)' : 'rgba(154,136,102,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(lakeX, lakeY, 82, 42, -0.15, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sketched pine trees & small rocks outside base clearings
+  const treeInk = dark ? 'rgba(92,82,68,0.52)' : 'rgba(126,104,74,0.42)';
+  const treeFill = dark ? 'rgba(38,34,28,0.75)' : 'rgba(196,178,142,0.72)';
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  const trees = [];
+  for (let i = 0; i < Math.round((W * H) / 3600); i++) {
+    const tx = 18 + rnd() * (W - 36), ty = 64 + rnd() * (H - 86);
+    const edgeBias = Math.abs(tx - W / 2) > W * 0.34 || ty < 88 || rnd() > 0.42;
+    if (!edgeBias) continue;
+    if (pts.some(([px, py]) => Math.hypot(px - tx, py - ty) < 76)) continue;
+    if (Math.hypot(tx - lakeX, ty - lakeY) < 88) continue;
+    trees.push([tx, ty, 0.75 + rnd() * 0.55]);
+  }
+  trees.sort((a, b) => a[1] - b[1]);
+  ctx.lineWidth = 1.2;
+  trees.forEach(([tx, ty, sc]) => {
+    const h = 24 * sc, w = 13 * sc;
+    ctx.fillStyle = treeFill; ctx.strokeStyle = treeInk;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - h);
+    ctx.lineTo(tx - w, ty);
+    ctx.lineTo(tx + w, ty);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - h * 1.25);
+    ctx.lineTo(tx - w * 0.72, ty - h * 0.45);
+    ctx.lineTo(tx + w * 0.72, ty - h * 0.45);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  });
+
+  // Subtle parchment vignette around map borders
+  const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, dark ? 'rgba(0,0,0,0.42)' : 'rgba(92,72,44,0.22)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
 }
 
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
@@ -415,98 +480,88 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 900, rowH = 128, topPad = 92, H = topPad + all.length * rowH + 44;
+  const W = 860, topPad = 112;
+  // Repeating 5-base CoC clearing cycle matching reference layout
+  const pat = [
+    [0.24, 0], [0.50, 26], [0.76, 48],
+    [0.52, 168], [0.25, 206]
+  ];
+  const cycleH = 310;
+  const coords = all.map((_, i) => {
+    const c = Math.floor(i / 5), p = pat[i % 5];
+    const flip = (c % 2 === 1) ? (1 - p[0]) : p[0];
+    return [Math.round(flip * W), Math.round(topPad + c * cycleH + p[1])];
+  });
+  const H = Math.max(480, (coords[coords.length - 1]?.[1] || 300) + 100);
   warMapState.w = W; warMapState.h = H;
 
-  const posOf = (idx, isOur) => {
-    const spread = Math.sin(idx * 1.45 + 0.4) * 76 + Math.cos(idx * 0.72) * 34;
-    const x = Math.round(isOur ? (220 + spread) : (680 - spread));
-    const y = Math.round(topPad + idx * rowH + 38 + Math.cos(idx * 1.15) * 10);
-    return { x, y };
-  };
-  const ourC = all.map((_, i) => posOf(i, true));
-  const oppC = all.map((_, i) => posOf(i, false));
-
-  let svg = '';
-  if (!isPrep) {
-    all.forEach((m, i) => {
-      const a = ourC[i], c = calcWarMemberPts(m, all);
-      const dim = clanboardSearch && !matchSet.has(m.pos);
-      c.hits.forEach((h, hi) => {
-        const j = all.findIndex(x => x.pos === h.defPos);
-        const b = j >= 0 ? oppC[j] : oppC[i];
-        const col = h.stars === 3 && (wt !== 'regular' || h.mult === 1)
-          ? '#10B981' : (h.stars >= 2 ? '#F59E0B' : '#71717A');
-        const cy = (a.y + b.y) / 2 + (hi === 0 ? -34 : 34);
-        svg += `<path d="M ${a.x} ${a.y} Q 450 ${cy} ${b.x} ${b.y}" fill="none" ` +
-          `stroke="${col}" stroke-opacity="${dim ? 0.15 : 0.85}" stroke-width="2.2" />`;
-      });
-    });
-  }
-
-  const base = (x, y, pos, name, tag, th, rush, isOur, stars, hitsStr, dim) => {
-    const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
-    const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" class="w-14 h-14 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.38)] pointer-events-none shrink-0" />`
-      : '<span class="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
-    const rTxt = rush !== undefined ? (rush === 0 ? ' • Max' : ` • ${rush}%`) : '';
-    const stTxt = !isOur && stars > 0
-      ? `<div class="text-[10px] leading-none text-amber-500 war-land-label mt-0.5">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : '';
-    const hTxt = isOur && hitsStr
-      ? `<div class="text-[9.5px] font-mono text-emerald-600 dark:text-emerald-400 font-bold leading-none war-land-label mt-0.5">${hitsStr}</div>` : '';
-    const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
-    const pCol = isOur ? 'bg-emerald-600' : 'bg-rose-600';
-    return `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
-      `class="war-base-node absolute w-[140px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
-      `<div class="relative w-14 h-14 flex items-center justify-center shrink-0">${ic}` +
-      `<span class="absolute -top-0.5 -left-1 w-5 h-5 rounded-full ${pCol} text-white font-mono text-[9.5px] font-extrabold flex items-center justify-center shadow-md">${pos}</span></div>` +
-      `<div class="mt-0.5 w-full text-center war-land-label">` +
-      `<div class="text-[11px] font-extrabold text-ink dark:text-zinc-100 truncate leading-tight px-1">${escapeHtml(name)}</div>` +
-      `<div class="text-[9.5px] font-mono font-semibold text-zinc-600 dark:text-zinc-400 leading-tight">TH${th || '?'}${rTxt}</div>${stTxt}${hTxt}</div></div>`;
-  };
+  const isOurSide = warSide !== 'opp';
+  const ourStars = (d.war?.clan?.stars ?? 0);
+  const oppStars = (d.war?.opp?.stars ?? 0);
+  const ourLogo = d.badge || d.badgeUrls?.small || '';
+  const oppLogo = d.warBoard?.oppBadge || d.war?.opp?.badge || d.war?.opp?.badgeUrls?.small || '';
+  const shieldSvg = '<svg class="w-4 h-4 shrink-0 text-white/80" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.5 9.4-7 11-3.5-1.6-7-6-7-11V5l7-3z"/></svg>';
 
   let nodes = '';
   all.forEach((m, i) => {
+    const [x, y] = coords[i];
     const dim = clanboardSearch && !matchSet.has(m.pos);
     const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
-    const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
-    const hStr = !isPrep ? `${(m.attacks || []).length}/${lim} hits` : '';
-    nodes += base(ourC[i].x, ourC[i].y, m.pos, m.name, m.tag, mt, rv, true, 0, hStr, dim);
     const oppT = String(m.oppTag || '').trim().toUpperCase();
     const oppNm = m.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || `Enemy #${m.pos}`;
-    const orv = oppT ? window.warRushCache[oppT] : undefined;
+    const th = isOurSide ? mt : (m.oppTh || 0);
+    const name = isOurSide ? m.name : oppNm;
+    const tag = isOurSide ? m.tag : oppT;
+    const rv = tag ? window.warRushCache[String(tag).toUpperCase()] : undefined;
+    const rTxt = rv !== undefined ? (rv === 0 ? ' • Max' : ` • ${rv}%`) : '';
     const bestS = !isPrep ? Math.max(0, ...all.flatMap(o => (o.attacks || []).filter(at => at.defPos === m.pos).map(at => at.stars || 0))) : 0;
-    nodes += base(oppC[i].x, oppC[i].y, m.pos, oppNm, oppT, m.oppTh || 0, orv, false, bestS, '', dim);
+    const hStr = isOurSide && !isPrep ? `${(m.attacks || []).length}/${lim} hits` : '';
+    const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
+    const ic = th > 0
+      ? `<img src="${u}" alt="TH${th}" class="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)] pointer-events-none shrink-0" />`
+      : '<span class="w-12 h-12 rounded-full bg-black/40 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
+    const sub = isOurSide
+      ? (hStr || `TH${th || '?'}${rTxt}`)
+      : (bestS > 0 ? `<span class="text-amber-400">${'★'.repeat(bestS)}${'☆'.repeat(3 - bestS)}</span>` : `TH${th || '?'}${rTxt}`);
+    const tAttr = tag ? `data-ptag="${escapeHtml(tag)}" data-pname="${escapeHtml(name)}"` : '';
+
+    nodes += `<div ${tAttr} style="left:${x}px;top:${y}px;transform:translate(-50%,-50%)" ` +
+      `class="war-base-node absolute w-[144px] flex flex-col items-center cursor-pointer select-none ${dim ? 'opacity-25' : ''}">` +
+      `<div class="text-[11px] font-extrabold war-land-label truncate max-w-full px-1 mb-0.5">${m.pos}. ${escapeHtml(name)}</div>` +
+      `<div class="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">${ic}</div>` +
+      `<div class="text-[9.5px] font-mono font-bold war-land-label leading-tight mt-0.5">${sub}</div></div>`;
   });
 
-  const ourLogo = d.badge || d.badgeUrls?.small || '';
-  const oppLogo = d.warBoard?.oppBadge || d.war?.opp?.badge || d.war?.opp?.badgeUrls?.small || '';
-  const shieldSvg = '<svg class="w-4 h-4 shrink-0 opacity-75" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.5 9.4-7 11-3.5-1.6-7-6-7-11V5l7-3z"/></svg>';
-  const clanHdr = (x, logo, name) => {
-    const ic = logo ? `<img src="${escapeHtml(logo)}" alt="" class="w-5 h-5 object-contain shrink-0" />` : shieldSvg;
-    return `<div style="left:${x}px" class="absolute top-4 -translate-x-1/2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-zinc-900/90 border border-line dark:border-zinc-700 text-ink dark:text-zinc-100 text-[11px] font-bold shadow-xs whitespace-nowrap">${ic}<span>${escapeHtml(name)}</span></div>`;
-  };
-
+  const ptsJson = escapeHtml(JSON.stringify(coords));
   const stage = `<div id="warBattleStage" style="width:${W}px;height:${H}px;transform-origin:0 0;will-change:transform" class="relative">` +
-    `<canvas id="warTerrainCanvas" data-w="${W}" data-h="${H}" style="width:${W}px;height:${H}px" class="absolute inset-0 pointer-events-none"></canvas>` +
-    clanHdr(220, ourLogo, d.name || 'Your Clan') +
-    clanHdr(680, oppLogo, d.warBoard?.oppName || 'Opponent') +
-    `<svg width="${W}" height="${H}" class="absolute inset-0 pointer-events-none">${svg}</svg>` +
+    `<canvas id="warTerrainCanvas" data-w="${W}" data-h="${H}" data-pts="${ptsJson}" style="width:${W}px;height:${H}px" class="absolute inset-0 pointer-events-none"></canvas>` +
     `${nodes}</div>`;
 
-  const hud = '<div data-map-hud="1" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border border-line dark:border-zinc-700 rounded-xl p-1 shadow-sm text-[11px]">' +
-    '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">−</button>' +
-    '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold text-zinc-600 dark:text-zinc-300">100%</button>' +
-    '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-ink dark:text-zinc-100">+</button>' +
-    '<span class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></span>' +
-    `<button type="button" onclick="toggleWarMapFullscreen()" class="px-2 h-6 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button></div>` +
-    '<div data-map-hud="1" class="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-white/85 dark:bg-zinc-900/85 border border-line/80 dark:border-zinc-700/80 text-[10px] text-zinc-600 dark:text-zinc-300 pointer-events-none">Drag to pan • Tap base for profile</div>';
+  const oIc = ourLogo ? `<img src="${escapeHtml(ourLogo)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : shieldSvg;
+  const eIc = oppLogo ? `<img src="${escapeHtml(oppLogo)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : shieldSvg;
+  const vsHdr = `<div data-map-hud="1" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 bg-black/65 backdrop-blur-md text-white rounded-2xl px-3 py-1.5 border border-white/15 shadow-md text-[11px] max-w-[92%] whitespace-nowrap">` +
+    `<button type="button" onclick="switchWarSide('our')" class="inline-flex items-center gap-1.5 ${isOurSide ? 'font-extrabold text-white' : 'opacity-65 hover:opacity-100'}">${oIc}<span class="truncate max-w-[90px] sm:max-w-[130px]">${escapeHtml(d.name || 'Us')}</span>${!isPrep ? `<span class="font-mono text-amber-300">${ourStars}★</span>` : ''}</button>` +
+    `<span class="text-[10px] font-bold text-amber-400">vs</span>` +
+    `<button type="button" onclick="switchWarSide('opp')" class="inline-flex items-center gap-1.5 ${!isOurSide ? 'font-extrabold text-white' : 'opacity-65 hover:opacity-100'}">${!isPrep ? `<span class="font-mono text-amber-300">${oppStars}★</span>` : ''}<span class="truncate max-w-[90px] sm:max-w-[130px]">${escapeHtml(d.warBoard?.oppName || 'Enemy')}</span>${eIc}</button></div>`;
+
+  const sideBtn = isOurSide
+    ? `<button data-map-hud="1" type="button" onclick="switchWarSide('opp')" class="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 px-2.5 py-3 rounded-2xl bg-black/70 hover:bg-black/85 text-white border border-white/15 shadow-lg flex flex-col items-center gap-1 active:scale-95 transition-transform"><span class="text-[9px] font-bold uppercase tracking-wider text-rose-300">Enemy</span><span class="text-sm font-extrabold leading-none">›</span></button>`
+    : `<button data-map-hud="1" type="button" onclick="switchWarSide('our')" class="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 px-2.5 py-3 rounded-2xl bg-black/70 hover:bg-black/85 text-white border border-white/15 shadow-lg flex flex-col items-center gap-1 active:scale-95 transition-transform"><span class="text-[9px] font-bold uppercase tracking-wider text-emerald-300">Ally</span><span class="text-sm font-extrabold leading-none">‹</span></button>`;
+
+  const hud = '<div data-map-hud="1" class="hidden sm:flex absolute bottom-2.5 right-2.5 z-20 items-center gap-1 bg-black/60 backdrop-blur-md text-white rounded-xl p-1 shadow-md text-[11px]">' +
+    '<button type="button" onclick="zoomWarMap(-0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">−</button>' +
+    '<button type="button" id="warMapZoomLabel" onclick="resetWarMapView()" class="px-1.5 font-mono text-[10px] font-bold">100%</button>' +
+    '<button type="button" onclick="zoomWarMap(0.15)" class="w-6 h-6 rounded-lg hover:bg-white/15 font-bold">+</button>' +
+    '<span class="w-px h-4 bg-white/25 mx-0.5"></span>' +
+    `<button type="button" onclick="toggleWarMapFullscreen()" class="px-2 h-6 rounded-lg bg-white text-zinc-900 text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button></div>` +
+    `<button data-map-hud="1" type="button" onclick="toggleWarMapFullscreen()" class="sm:hidden absolute bottom-2.5 right-2.5 z-20 px-2.5 h-7 rounded-xl bg-black/65 text-white text-[10px] font-bold">${warMapFull ? '✕ Exit' : '⛶ Full'}</button>` +
+    `<div data-map-hud="1" class="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-black/55 text-white/90 text-[10px] pointer-events-none">${isOurSide ? 'Your Clan' : 'Enemy Bases'} • Tap for profile</div>`;
 
   const vpCls = warMapFull
     ? 'fixed inset-0 z-50 war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing'
     : 'relative h-[440px] lg:h-[calc(100vh-11.5rem)] w-full war-map-surface overflow-hidden select-none cursor-grab active:cursor-grabbing';
 
-  return `<div id="warBattleViewport" data-map-w="${W}" data-map-h="${H}" data-map-key="${all.length}|${isPrep ? 1 : 0}" style="touch-action:none" class="${vpCls}">${hud}${stage}</div>`;
+  return `<div id="warBattleViewport" data-map-w="${W}" data-map-h="${H}" data-map-key="${all.length}|${isPrep ? 1 : 0}|${warSide}" style="touch-action:none" class="${vpCls}">${vsHdr}${sideBtn}${hud}${stage}</div>`;
 }
 
 function renderWarBoard(d, canCopy) {
