@@ -209,6 +209,13 @@ function onCgDraftInput(inp, tag, fallbackVal) {
   btn.innerHTML = `${n.toLocaleString()} (${(n / 100).toFixed(2)})${CB_COPY_SVG}`;
 }
 
+var _cbSoftTimer = 0;
+function _cbSoftRender() {
+  clearTimeout(_cbSoftTimer);
+  _cbSoftTimer = setTimeout(() => {
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'war') renderClanboard();
+  }, 450);
+}
 window.warRushCache = window.warRushCache || {};
 window.warRushPending = window.warRushPending || new Set();
 function ensureWarRushData(members) {
@@ -239,7 +246,7 @@ function ensureWarRushData(members) {
       .catch(() => {})
       .finally(() => {
         batch.forEach(k => window.warRushPending.delete(k));
-        if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'war') renderClanboard();
+        _cbSoftRender();
       });
   }
 }
@@ -257,9 +264,7 @@ function ensureWarOppDetails(members) {
     if (!t || t === '#—' || m.oppName || cached || window.warOppPending.has(t)) return;
     window.warOppPending.add(t);
     fetchCocPlayerDetails(t).then(res => {
-      if (res && currentMainView === 'clanboard' && clanboardTab === 'war') {
-        renderClanboard();
-      }
+      if (res) _cbSoftRender();
     }).catch(() => {}).finally(() => window.warOppPending.delete(t));
   });
 }
@@ -472,20 +477,19 @@ function drawWarTerrainDots() {
   let pts = [];
   try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
   const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `v3|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
+  const cKey = `v4|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const dpr = coarse ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
 
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  }
-  const outCtx = cv.getContext('2d');
-  if (!outCtx) return;
-
-  if (_warTerrainCache.key === cKey && _warTerrainCache.canvas) {
-    outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    outCtx.drawImage(_warTerrainCache.canvas, 0, 0, W, H);
-    return;
-  }
+  // Reuse the finished bitmap by moving the cached canvas into the page: no new canvas, no redraw
+  const swapIn = (c) => {
+    if (c === cv) return;
+    c.id = cv.id; c.className = cv.className;
+    if (c.style && cv.style) c.style.cssText = cv.style.cssText;
+    if (c.dataset) Object.assign(c.dataset, cv.dataset);
+    cv.replaceWith(c);
+  };
+  if (_warTerrainCache.key === cKey && _warTerrainCache.canvas) { swapIn(_warTerrainCache.canvas); return; }
 
   // Palette (sampled from the reference): sand tones only
   const HEX = ['#7b6149', '#987d5c', '#a98c67', '#c3a57a', '#d7b98c', '#e2c498', '#f3d6a9', '#fde5b9'];
@@ -498,7 +502,7 @@ function drawWarTerrainDots() {
   };
   const rgba = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
 
-  const sc = 2, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
+  const sc = 4, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
   const isOpp = side === 'opp';
   const nSeed = isOpp ? 137 : 42;
@@ -508,8 +512,8 @@ function drawWarTerrainDots() {
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
       const x = gx * sc, nx = (x / W) * 2 - 1;
-      const wx = x + (_fbm(x * 0.0042, y * 0.0042, nSeed + 5) - 0.5) * 150;
-      const wy = y + (_fbm(x * 0.0042 + 9.1, y * 0.0042 + 3.7, nSeed + 9) - 0.5) * 150;
+      const wx = x + (_valNoise(x * 0.0042, y * 0.0042, nSeed + 5) - 0.5) * 150;
+      const wy = y + (_valNoise(x * 0.0042 + 9.1, y * 0.0042 + 3.7, nSeed + 9) - 0.5) * 150;
       let z = _fbm(wx * 0.0036, wy * 0.0036, nSeed);
       z = z * 0.8 + _valNoise(wx * 0.012, wy * 0.012, nSeed + 31) * 0.2;
       z = 0.5 + (z - 0.5) * 2.1;
@@ -540,13 +544,12 @@ function drawWarTerrainDots() {
       const xl = gx > 0 ? idx - 1 : idx, xr = gx < gw - 1 ? idx + 1 : idx;
       const yu = gy > 0 ? idx - gw : idx, yd = gy < gh - 1 ? idx + gw : idx;
       const dzx = elev[xr] - elev[xl], dzy = elev[yd] - elev[yu];
-      const nx3 = -dzx * 5, ny3 = -dzy * 5;
+      const nx3 = -dzx * 2.6, ny3 = -dzy * 2.6;
       const lam = (nx3 * -0.6 + ny3 * -0.6 + 0.53) / Math.hypot(nx3, ny3, 1);
       const shade = lam - 0.53;
       const x = gx * sc, y = gy * sc;
-      const mottle = (_fbm(x * 0.021, y * 0.021, nSeed + 211) - 0.5) * 0.16;
-      const grain = (((Math.imul(gx * 73856093 ^ gy * 19349663, 83492791) >>> 24) / 255) - 0.5) * 0.045;
-      const t = (dark ? 0.36 : 0.5) + (elev[idx] - 0.5) * 0.4 + shade * 1.7 + mottle + grain;
+      const mottle = (_valNoise(x * 0.021, y * 0.021, nSeed + 211) - 0.5) * 0.16;
+      const t = (dark ? 0.36 : 0.5) + (elev[idx] - 0.5) * 0.4 + shade * 1.4 + mottle;
       const c = ramp(t), p = idx * 4;
       px[p] = c[0]; px[p + 1] = c[1]; px[p + 2] = c[2]; px[p + 3] = 255;
     }
@@ -560,6 +563,18 @@ function drawWarTerrainDots() {
   hctx.imageSmoothingEnabled = true;
   hctx.imageSmoothingQuality = 'high';
   hctx.drawImage(off, 0, 0, W, H);
+
+  const gt = document.createElement('canvas'); gt.width = 96; gt.height = 96;
+  const gtc = gt.getContext('2d');
+  let gs = 7;
+  for (let i = 0; i < 520; i++) {
+    gs = (gs * 1664525 + 1013904223) >>> 0; const gx0 = gs / 4294967296 * 96;
+    gs = (gs * 1664525 + 1013904223) >>> 0; const gy0 = gs / 4294967296 * 96;
+    gtc.fillStyle = i % 2 ? 'rgba(253,229,185,0.07)' : 'rgba(123,97,73,0.06)';
+    gtc.fillRect(gx0, gy0, 1.6, 1.6);
+  }
+  hctx.fillStyle = hctx.createPattern(gt, 'repeat');
+  hctx.fillRect(0, 0, W, H);
 
   // 3. Worn clearing under each base and a trodden trail between them
   pts.forEach(([bx, by]) => {
@@ -635,8 +650,7 @@ function drawWarTerrainDots() {
   hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
 
   _warTerrainCache = { key: cKey, canvas: hi2 };
-  outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  outCtx.drawImage(hi2, 0, 0, W, H);
+  swapIn(hi2);
 }
 
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
