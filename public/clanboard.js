@@ -620,7 +620,7 @@ async function _warTerrainBuild(W, H, pts, dark, dpr) {
     hctx.globalAlpha = 1;
   });
 
-  // 3c. Rubble pathway: an uneven dirt track winding down each side, edged with stones
+  // 3c. A dirt road down the middle of each side, with a short spur to every base
   let ps = 91;
   const prnd = () => { ps = (ps * 1664525 + 1013904223) >>> 0; return ps / 4294967296; };
   const stone = (x, y, r, tone) => {
@@ -630,72 +630,93 @@ async function _warTerrainBuild(W, H, pts, dark, dpr) {
     hctx.beginPath();
     const n = 5 + Math.floor(prnd() * 2), rot = prnd() * 6.28;
     for (let k = 0; k < n; k++) {
-      const a = rot + (k / n) * 6.283, rr = r * (0.72 + prnd() * 0.4);
-      const px0 = x + Math.cos(a) * rr, py0 = y + Math.sin(a) * rr * 0.78;
+      const a0 = rot + (k / n) * 6.283, rr = r * (0.74 + prnd() * 0.36);
+      const px0 = x + Math.cos(a0) * rr, py0 = y + Math.sin(a0) * rr * 0.78;
       if (k) hctx.lineTo(px0, py0); else hctx.moveTo(px0, py0);
     }
     hctx.closePath(); hctx.fill();
-    hctx.fillStyle = rgba('#fde5b9', 0.5);
-    hctx.beginPath(); hctx.ellipse(x - r * 0.3, y - r * 0.32, r * 0.38, r * 0.26, 0, 0, Math.PI * 2); hctx.fill();
+    hctx.fillStyle = rgba('#fde5b9', 0.42);
+    hctx.beginPath(); hctx.ellipse(x - r * 0.3, y - r * 0.32, r * 0.36, r * 0.24, 0, 0, Math.PI * 2); hctx.fill();
   };
   const TONES = ['#7b6149', '#987d5c', '#a98c67', '#c3a57a'];
-  [0, 1].forEach(sideIdx => {
-    const p = pts.filter((_, k) => k % 2 === sideIdx);
-    if (p.length < 2) return;
-    const ctl = p.map((q, i) => [q[0] + (_valNoise(i * 1.3, 3.3 + sideIdx, nSeed + 61) - 0.5) * 70, q[1] + 16 + (_valNoise(i * 0.9, 7.7 + sideIdx, nSeed + 67) - 0.5) * 20]);
-    ctl.unshift([ctl[0][0] + (sideIdx ? 40 : -40), Math.max(10, ctl[0][1] - 90)]);
-    ctl.push([ctl[ctl.length - 1][0] + (sideIdx ? 30 : -30), Math.min(H - 10, ctl[ctl.length - 1][1] + 90)]);
-    const dense = [];
-    const quad = (a, c, b) => {
-      const n = Math.max(6, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
-      for (let k = 0; k < n; k++) {
-        const t = k / n, u = 1 - t;
-        dense.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
-      }
-    };
-    let from = ctl[0];
-    for (let i = 1; i < ctl.length - 1; i++) {
-      const mid = [(ctl[i][0] + ctl[i + 1][0]) / 2, (ctl[i][1] + ctl[i + 1][1]) / 2];
-      quad(from, ctl[i], mid); from = mid;
+  const sampleQuad = (A, C, B, out) => {
+    const n = Math.max(6, Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 5));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      out.push([u * u * A[0] + 2 * u * t * C[0] + t * t * B[0], u * u * A[1] + 2 * u * t * C[1] + t * t * B[1]]);
     }
-    dense.push(ctl[ctl.length - 1]);
-    const path = dense.map((q, k) => {
-      const a = dense[Math.max(0, k - 1)], b = dense[Math.min(dense.length - 1, k + 1)];
-      let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-      const wob = (_valNoise(k * 0.09, 1.7 + sideIdx, nSeed + 71) - 0.5) * 20 + (_valNoise(k * 0.4, 9.1 + sideIdx, nSeed + 79) - 0.5) * 5;
-      return { x: q[0] - ty * wob, y: q[1] + tx * wob, nx: -ty, ny: tx, w: 9 + _valNoise(k * 0.05, 2.2 + sideIdx, nSeed + 73) * 13 };
-    });
-    const pass = (scale, add, style) => {
-      hctx.strokeStyle = style; hctx.lineCap = 'round';
+    return out;
+  };
+  const toTrail = (dense, baseW, varW, seed) => dense.map((q, k) => {
+    const p0 = dense[Math.max(0, k - 1)], p1 = dense[Math.min(dense.length - 1, k + 1)];
+    let tx = p1[0] - p0[0], ty = p1[1] - p0[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const taper = Math.min(1, k / 8, (dense.length - 1 - k) / 8);
+    return { x: q[0], y: q[1], nx: -ty, ny: tx, w: (baseW + _valNoise(k * 0.05, seed, nSeed + 73) * varW) * (0.3 + 0.7 * taper) };
+  });
+  const paintTrail = (path, stoneAmt) => {
+    const pass = (add, style, scale) => {
+      hctx.strokeStyle = style; hctx.lineCap = 'round'; hctx.lineJoin = 'round';
       for (let k = 0; k + 1 < path.length; k++) {
-        hctx.lineWidth = path[k].w * scale + add;
+        hctx.lineWidth = Math.max(0.8, path[k].w * (scale || 1) + add);
         hctx.beginPath(); hctx.moveTo(path[k].x, path[k].y); hctx.lineTo(path[k + 1].x, path[k + 1].y); hctx.stroke();
       }
     };
-    pass(1, 8, rgba('#7b6149', dark ? 0.16 : 0.13));
-    pass(0.85, 0, rgba(dark ? '#c3a57a' : '#e2c498', dark ? 0.55 : 0.7));
-    const DIRT = ['#c3a57a', '#d7b98c', '#e2c498', '#f3d6a9', '#a98c67'];
-    for (let k = 0; k < path.length; k++) {
-      const q = path[k];
-      for (let n = 0; n < 3; n++) {
-        const o = (prnd() - 0.5) * q.w * 0.95;
-        hctx.fillStyle = rgba(DIRT[Math.floor(prnd() * DIRT.length)], 0.26 + prnd() * 0.3);
-        hctx.beginPath();
-        hctx.ellipse(q.x + q.nx * o, q.y + q.ny * o, 1.6 + prnd() * 4.2, 1.1 + prnd() * 2.6, prnd() * 3, 0, Math.PI * 2);
-        hctx.fill();
+    // soft shoulder, packed bed, lighter worn centre
+    pass(18, rgba('#7b6149', dark ? 0.05 : 0.04));
+    pass(12, rgba('#7b6149', dark ? 0.07 : 0.06));
+    pass(6, rgba('#7b6149', dark ? 0.12 : 0.1));
+    pass(0, rgba(dark ? '#c3a57a' : '#f3d6a9', dark ? 0.82 : 0.92));
+    pass(0, rgba('#fde5b9', dark ? 0.2 : 0.38), 0.5);
+    // wheel ruts
+    [-1, 1].forEach(sg => {
+      hctx.strokeStyle = rgba('#a98c67', dark ? 0.3 : 0.28); hctx.lineWidth = 1.1; hctx.lineCap = 'round';
+      hctx.beginPath();
+      path.forEach((q, k) => { const ox = q.x + q.nx * sg * q.w * 0.22, oy = q.y + q.ny * sg * q.w * 0.22; if (k) hctx.lineTo(ox, oy); else hctx.moveTo(ox, oy); });
+      hctx.stroke();
+    });
+    path.forEach((q, k) => {
+      if (nearBase(q.x, q.y, 40)) return;
+      // worn patches and fine grit
+      if (prnd() < 0.45) {
+        const o = (prnd() - 0.5) * q.w * 0.8;
+        hctx.fillStyle = rgba(prnd() < 0.8 ? TONES[1 + Math.floor(prnd() * 3)] : '#fde5b9', 0.1 + prnd() * 0.1);
+        hctx.beginPath(); hctx.ellipse(q.x + q.nx * o, q.y + q.ny * o, 2.5 + prnd() * 6, 1.2 + prnd() * 2, Math.atan2(-q.nx, q.ny), 0, Math.PI * 2); hctx.fill();
       }
-    }
-    for (let k = 0; k < path.length; k += 1) {
-      const q = path[k];
-      if (prnd() > 0.85) continue;
-      const roll = prnd();
-      const dist = roll < 0.7 ? (q.w * 0.5 + 1 + prnd() * 7) * (prnd() < 0.5 ? 1 : -1) : (prnd() - 0.5) * q.w * 0.8;
-      const sx = q.x + q.nx * dist, sy = q.y + q.ny * dist;
-      if (nearBase(sx, sy, 48)) continue;
-      const r = 1.1 + Math.pow(prnd(), 2) * 3.8;
-      stone(sx, sy, r, TONES[Math.min(3, Math.floor(prnd() * (r > 2.6 ? 3 : 4)))]);
-      if (r > 3.1 && prnd() < 0.6) { stone(sx + 4, sy + 2, r * 0.55, TONES[1]); stone(sx - 3, sy + 3, r * 0.45, TONES[2]); }
-    }
+      for (let n = 0; n < 2; n++) {
+        const o = (prnd() - 0.5) * q.w * 1.1;
+        hctx.fillStyle = prnd() < 0.5 ? rgba('#7b6149', 0.34) : rgba('#fde5b9', 0.45);
+        hctx.beginPath(); hctx.arc(q.x + q.nx * o, q.y + q.ny * o, 0.5 + prnd() * 0.8, 0, 6.283); hctx.fill();
+      }
+      // stones come in clumps along the verge
+      const dens = (0.08 + 0.85 * Math.pow(_valNoise(k * 0.07, 5.5, nSeed + 83), 2)) * stoneAmt;
+      if (prnd() < dens) {
+        const sg = prnd() < 0.5 ? 1 : -1, dist = sg * (q.w * 0.5 + 0.5 + prnd() * 5);
+        const sx = q.x + q.nx * dist, sy = q.y + q.ny * dist;
+        const r = 1.1 + Math.pow(prnd(), 2.4) * 3;
+        stone(sx, sy, r, TONES[Math.min(3, Math.floor(prnd() * (r > 2.4 ? 3 : 4)))]);
+        if (r > 2.5 && prnd() < 0.5) { stone(sx + 3.5, sy + 1.5, r * 0.5, TONES[1]); stone(sx - 3, sy + 2.5, r * 0.42, TONES[2]); }
+      }
+    });
+  };
+  const roadFns = [];
+  [0, 1].forEach(sideIdx => {
+    const p = pts.filter((_, k) => k % 2 === sideIdx);
+    if (!p.length) return;
+    const xMid = p.reduce((s, q) => s + q[0], 0) / p.length;
+    const ph = sideIdx * 2.1 + 0.6;
+    const roadX = y => xMid + 26 * Math.sin(y * 0.0105 + ph) + 9 * Math.sin(y * 0.029 + ph * 2.3) + (_valNoise(y * 0.012, 3 + sideIdx, nSeed + 61) - 0.5) * 30;
+    roadFns.push(roadX);
+    const road = [];
+    for (let y = -12; y <= H + 12; y += 6) road.push([roadX(y), y]);
+    // spurs first so the road sits on top of each junction
+    p.forEach(([bx, by], i) => {
+      const sy = by + 78 + (_valNoise(i * 1.7, 9, nSeed + 89) - 0.5) * 30;
+      const S = [roadX(sy), sy], T = [bx + (bx < xMid ? 22 : -22), by + 30];
+      if (Math.abs(S[0] - T[0]) < 24) return;
+      const C = [S[0] + (T[0] - S[0]) * 0.12, T[1] + 4];
+      paintTrail(toTrail(sampleQuad(S, C, T, []), 6, 3.5, 11 + i), 0.6);
+    });
+    paintTrail(toTrail(road, 13, 12, 2.2 + sideIdx), 1.7);
   });
 
   // 4. Pine stands: clustered by a density field, packed into dense forest along both edges
@@ -712,6 +733,7 @@ async function _warTerrainBuild(W, H, pts, dark, dpr) {
     const gx = Math.min(gw - 1, Math.floor(tx / sc)), gy = Math.min(gh - 1, Math.floor(ty / sc));
     if (elev[gy * gw + gx] > 0.68 && edge < 0.3) continue;
     if (nearBase(tx, ty, 60)) continue;
+    if (roadFns.some(f => Math.abs(tx - f(ty)) < 22)) continue;
     trees.push({ x: tx, y: ty, s: (0.8 + rnd() * 0.55) * (1 + edge * 0.25) });
   }
   trees.sort((a, b) => a.y - b.y);
@@ -747,7 +769,7 @@ function drawWarTerrainDots() {
   const dark = typeof isDarkMode === 'function' && isDarkMode();
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const dpr = coarse ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
-  const key = `v7|${W}|${H}|${dark ? 1 : 0}|${dpr}|${_warTerrainHash(ptsStr)}`;
+  const key = `v8|${W}|${H}|${dark ? 1 : 0}|${dpr}|${_warTerrainHash(ptsStr)}`;
 
   // Move a finished bitmap into the page in place of the placeholder canvas
   const place = (c, fade) => {
@@ -780,9 +802,9 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     return '<div class="py-12 text-center text-xs text-muted">No active war.</div>';
   }
   const matchSet = new Set(list.map(x => x.pos));
-  const W = 820, topPad = 100, rowH = 72;
+  const W = 880, topPad = 104, rowH = 96;
   // Each side winds down in a 2-wide zigzag; the enemy side is its mirror image
-  const colA = 130, colB = 290;
+  const colA = 120, colB = 300;
   const ptsOur = all.map((_, i) => [Math.round((i % 2 ? colB : colA) + Math.sin(i * 0.55) * 16), Math.round(topPad + i * rowH + Math.cos(i * 2.3) * 6)]);
   const ptsOpp = all.map((_, i) => [W - ptsOur[i][0] + Math.round(Math.sin(i * 1.3) * 5), ptsOur[i][1] + Math.round(Math.sin(i * 1.7) * 5)]);
   const coords = [];
@@ -813,7 +835,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
     const u = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp`;
     const flipCls = !isOurSide ? '-scale-x-100 ' : '';
     const ic = th > 0
-      ? `<img src="${u}" alt="TH${th}" style="width:64px;height:64px" class="${flipCls}object-contain drop-shadow-[0_5px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
+      ? `<img src="${u}" alt="TH${th}" decoding="async" style="width:64px;height:64px" class="${flipCls}object-contain drop-shadow-[0_5px_8px_rgba(0,0,0,0.42)] pointer-events-none shrink-0" />`
       : '<span style="width:52px;height:52px" class="rounded-full bg-black/30 text-white text-[10px] font-bold flex items-center justify-center shrink-0">TH?</span>';
     const mP = mt > 0 && window.warRushCache[String(m.tag||'').toUpperCase()] !== undefined ? (mt * 100 - window.warRushCache[String(m.tag||'').toUpperCase()] * 1.2) : null;
     const oP = (m.oppTh || 0) > 0 && oppT && window.warRushCache[oppT] !== undefined ? (m.oppTh * 100 - window.warRushCache[oppT] * 1.2) : null;
@@ -862,7 +884,7 @@ function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
-  if (isPrep && all.length) { ensureWarRushData(all); ensureWarOppDetails(all); }
+  if (all.length) { if (isPrep) ensureWarRushData(all); ensureWarOppDetails(all); }
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:text-sky-300'] : ['Regular', 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300']);
   const maxOrd = m => Math.max(0, ...(m.attacks || []).map(a => a.order || 0));
@@ -1166,7 +1188,7 @@ function buildWarInspectorHtml(d, all, list, isPrep, wt, lim) {
         `<div class="text-[9.5px] font-bold uppercase tracking-wider ${accent}">${lbl}</div>` +
         `<div class="text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(nm)}</div>` +
         `<div class="text-[10.5px] font-mono text-zinc-500">TH${th || '?'}${r !== undefined ? (r === 0 ? ' • Maxed' : ` • ${r}% rushed`) : ''}</div></div></div>` +
-        `${tg ? `<button type="button" data-ptag="${escapeHtml(tg)}" data-pname="${escapeHtml(nm)}" onclick="openProfileFromEl(this)" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-[11px] font-semibold text-ink dark:text-zinc-100 shrink-0 active:scale-95">Profile ›</button>` : ''}</div>`;
+        `${tg ? `<button type="button" data-ptag="${escapeHtml(tg)}" data-pname="${escapeHtml(nm)}" onclick="openProfileFromEl(this)" aria-label="Open profile" class="px-2 py-1 text-2xl leading-none font-semibold text-zinc-400 dark:text-zinc-500 hover:text-ink dark:hover:text-zinc-100 shrink-0 active:scale-90">›</button>` : ''}</div>`;
     };
 
     return `<div class="p-4 sm:p-5 space-y-3.5">` +
@@ -1211,7 +1233,7 @@ function renderClanboard(opts = {}) {
     const d = (!isM && window.viewedClanCache?.[actT]) ? window.viewedClanCache[actT] : (window.clanInfoCache || {});
     const wb = d.warBoard || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
     const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
-    if (isPrep && all.length) { ensureWarRushData(all); ensureWarOppDetails(all); }
+    if (all.length) { if (isPrep) ensureWarRushData(all); ensureWarOppDetails(all); }
     const list = all.filter(m => !clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch));
 
     let mapBox = document.getElementById('warAtlasMapSlot'), inspBox = document.getElementById('warAtlasInspSlot');
@@ -1278,3 +1300,52 @@ window._cbRaidTimer = window._cbRaidTimer || setInterval(() => {
     if (el && window._cbRaidStatusFn) el.innerHTML = window._cbRaidStatusFn();
   }
 }, 30000);
+
+// ---- Startup probe: open the site once with ?perf=1 to see what is slow (?perf=0 turns it off) ----
+(function () {
+  try {
+    if (/[?&]perf=1/.test(location.search)) localStorage.setItem('perfProbe', '1');
+    if (/[?&]perf=0/.test(location.search)) localStorage.removeItem('perfProbe');
+    if (localStorage.getItem('perfProbe') !== '1' || typeof PerformanceObserver === 'undefined') return;
+  } catch (e) { return; }
+  const longTasks = [], marks = {}, mine = [];
+  const watch = (type, fn) => { try { new PerformanceObserver(l => l.getEntries().forEach(fn)).observe({ type, buffered: true }); } catch (e) {} };
+  watch('longtask', e => longTasks.push(e));
+  watch('paint', e => { marks[e.name] = Math.round(e.startTime); });
+  watch('largest-contentful-paint', e => { marks.LCP = Math.round(e.startTime); });
+  const wrap = (name) => {
+    const f = window[name];
+    if (typeof f !== 'function' || f.__probed) return;
+    const w = function () {
+      const t0 = performance.now(), r = f.apply(this, arguments);
+      if (r && typeof r.then === 'function') r.then(() => mine.push([name, performance.now() - t0, t0]));
+      else mine.push([name, performance.now() - t0, t0]);
+      return r;
+    };
+    w.__probed = true; window[name] = w;
+  };
+  ['renderWarBattlefield', '_warTerrainBuild', 'renderClanboard', 'renderClanHomeHub', 'initClanboardView', 'loadClanHomeInfo'].forEach(wrap);
+  window.addEventListener('DOMContentLoaded', () => ['renderClanboard', 'renderClanHomeHub', 'initClanboardView', 'loadClanHomeInfo', 'switchMainView'].forEach(wrap));
+  const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;left:6px;right:6px;bottom:6px;z-index:99999;max-height:58vh;overflow:auto;margin:0;padding:8px;border-radius:10px;background:rgba(0,0,0,.9);color:#9f9;font:10px/1.35 monospace;white-space:pre-wrap';
+  box.onclick = () => box.remove();
+  const draw = () => {
+    const nav = performance.getEntriesByType('navigation')[0] || {};
+    const blocking = longTasks.reduce((s, t) => s + Math.max(0, t.duration - 50), 0);
+    const res = performance.getEntriesByType('resource');
+    const slow = res.slice().sort((a, b) => b.duration - a.duration).slice(0, 7);
+    const tail = s => String(s).replace(/^https?:\/\//, '').slice(-34);
+    const L = [];
+    L.push(`FCP ${marks['first-contentful-paint'] ?? '-'}  LCP ${marks.LCP ?? '-'}  DCL ${Math.round(nav.domContentLoadedEventEnd || 0)}  load ${Math.round(nav.loadEventEnd || 0)} ms`);
+    L.push(`Long tasks: ${longTasks.length}, blocked ${Math.round(blocking)} ms. Longest:`);
+    longTasks.slice().sort((a, b) => b.duration - a.duration).slice(0, 6).forEach(t => L.push(`  at ${Math.round(t.startTime)} ms: ${Math.round(t.duration)} ms`));
+    L.push('Our code:');
+    mine.slice().sort((a, b) => b[1] - a[1]).slice(0, 8).forEach(m => L.push(`  ${m[0]} ${Math.round(m[1])} ms (at ${Math.round(m[2])})`));
+    L.push(`Requests: ${res.length}. Slowest:`);
+    slow.forEach(r => L.push(`  ${Math.round(r.duration)} ms ${Math.round((r.transferSize || 0) / 1024)} kB ${tail(r.name)}`));
+    box.textContent = L.join('\n') + '\n(tap to close)';
+  };
+  const mount = () => { if (!document.body) return setTimeout(mount, 200); document.body.appendChild(box); draw(); };
+  setTimeout(mount, 4000);
+  const iv = setInterval(() => { if (box.isConnected) draw(); else if (performance.now() > 8000) clearInterval(iv); }, 3000);
+})();

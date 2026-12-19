@@ -1,4 +1,4 @@
-// sw-v=202612190812
+// sw-v=202612191622
 try {
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js');
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js');
@@ -109,16 +109,24 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 self.addEventListener('install', (event) => {
-self.skipWaiting();
+  self.skipWaiting();
+  // Chrome 123+: let the browser fetch everything except page loads without waking this worker
+  try { if (event.addRoutes) event.addRoutes([{ condition: { not: { requestMode: 'navigate' } }, source: 'network' }]); } catch (e) {}
 });
 
 self.addEventListener('activate', (event) => {
-event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    try { if (self.registration.navigationPreload) await self.registration.navigationPreload.enable(); } catch (e) {}
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
-if (event.request.method !== 'GET') return;
-const reqUrl = new URL(event.request.url);
-if (reqUrl.origin !== self.location.origin) return;
-event.respondWith(fetch(event.request));
+  // Page loads use the network response that was already started while this worker booted.
+  // Every other request returns here without respondWith, so the browser handles it directly.
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith((async () => {
+    try { const pre = await event.preloadResponse; if (pre) return pre; } catch (e) {}
+    return fetch(event.request);
+  })());
 });
