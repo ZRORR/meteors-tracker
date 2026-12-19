@@ -469,28 +469,46 @@ function _ridged(x, y, seed) {
   return sum;
 }
 
-function drawWarTerrainDots() {
-  const cv = document.getElementById('warTerrainCanvas');
-  if (!cv) return;
-  const W = Number(cv.dataset.w) || 820, H = Number(cv.dataset.h) || 760;
-  const side = cv.dataset.side === 'opp' ? 'opp' : 'our';
-  let pts = [];
-  try { pts = JSON.parse(cv.dataset.pts || '[]'); } catch (e) {}
-  const dark = typeof isDarkMode === 'function' && isDarkMode();
-  const cKey = `v6|${W}|${H}|${dark ? 1 : 0}|${side}|${cv.dataset.pts || ''}`;
-  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const dpr = coarse ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+var _warTerrainJobs = {};
+function _warTerrainHash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+function _warTerrainLoadSaved(key, W, H, dpr) {
+  return new Promise(res => {
+    let u = null;
+    try { u = typeof localStorage !== 'undefined' ? localStorage.getItem('warTerrain:' + key) : null; } catch (e) {}
+    if (!u || typeof Image === 'undefined') return res(null);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(c);
+      } catch (e) { res(null); }
+    };
+    im.onerror = () => res(null);
+    im.src = u;
+  });
+}
+function _warTerrainSave(key, c) {
+  try {
+    if (typeof localStorage === 'undefined' || !c.toDataURL) return;
+    const idx = JSON.parse(localStorage.getItem('warTerrainIdx') || '[]').filter(k => k !== key);
+    idx.unshift(key);
+    idx.slice(3).forEach(k => localStorage.removeItem('warTerrain:' + k));
+    localStorage.setItem('warTerrain:' + key, c.toDataURL('image/jpeg', 0.86));
+    localStorage.setItem('warTerrainIdx', JSON.stringify(idx.slice(0, 3)));
+  } catch (e) {}
+}
 
-  // Reuse the finished bitmap by moving the cached canvas into the page: no new canvas, no redraw
-  const swapIn = (c) => {
-    if (c === cv) return;
-    c.id = cv.id; c.className = cv.className;
-    if (c.style && cv.style) c.style.cssText = cv.style.cssText;
-    if (c.dataset) Object.assign(c.dataset, cv.dataset);
-    cv.replaceWith(c);
+async function _warTerrainBuild(W, H, pts, dark, dpr) {
+  let last = performance.now();
+  const tick = async () => {
+    if (performance.now() - last > 10) { await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
   };
-  if (_warTerrainCache.key === cKey && _warTerrainCache.canvas) { swapIn(_warTerrainCache.canvas); return; }
-
   // Palette (sampled from the reference): sand tones only
   const HEX = ['#7b6149', '#987d5c', '#a98c67', '#c3a57a', '#d7b98c', '#e2c498', '#f3d6a9', '#fde5b9'];
   const PAL = HEX.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
@@ -504,11 +522,11 @@ function drawWarTerrainDots() {
 
   const sc = 4, gw = Math.ceil(W / sc), gh = Math.ceil(H / sc);
   const elev = new Float32Array(gw * gh);
-  const isOpp = side === 'opp';
-  const nSeed = isOpp ? 137 : 42;
+  const nSeed = 42;
 
   // 1. Soft rolling heightfield, domain-warped so nothing looks gridded, with a dry wash and flat clearings
   for (let gy = 0; gy < gh; gy++) {
+    await tick();
     const y = gy * sc, ny = (y / H) * 2 - 1;
     for (let gx = 0; gx < gw; gx++) {
       const x = gx * sc, nx = (x / W) * 2 - 1;
@@ -537,6 +555,7 @@ function drawWarTerrainDots() {
   const img = ctx.createImageData(gw, gh);
   const px = img.data;
   for (let gy = 0; gy < gh; gy++) {
+    await tick();
     for (let gx = 0; gx < gw; gx++) {
       const idx = gy * gw + gx;
       const xl = gx > 0 ? idx - 1 : idx, xr = gx < gw - 1 ? idx + 1 : idx;
@@ -574,7 +593,8 @@ function drawWarTerrainDots() {
   hctx.fillStyle = hctx.createPattern(gt, 'repeat');
   hctx.fillRect(0, 0, W, H);
 
-  // 3. Worn clearing under each base and a trodden trail between them
+  // 3. Worn clearing under each base
+  const nearBase = (x, y, r) => pts.some(([bx, by]) => Math.hypot(bx - x, (by + 10 - y) * 1.2) < r);
   pts.forEach(([bx, by]) => {
     const cy = by + 12;
     const g = hctx.createRadialGradient(bx, cy, 6, bx, cy, 58);
@@ -584,41 +604,115 @@ function drawWarTerrainDots() {
     hctx.fillStyle = g;
     hctx.beginPath(); hctx.ellipse(bx, cy, 58, 44, 0, 0, Math.PI * 2); hctx.fill();
   });
-  if (pts.length > 1) {
-    hctx.save();
-    hctx.lineCap = 'round';
-    const link = () => {
-      [0, 1].forEach(off => {
-        const p = pts.filter((_, k) => k % 2 === off);
-        if (p.length < 2) return;
-        hctx.beginPath();
-        hctx.moveTo(p[0][0], p[0][1] + 12);
-        for (let i = 1; i < p.length - 1; i++) {
-          hctx.quadraticCurveTo(p[i][0], p[i][1] + 12, (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2 + 12);
-        }
-        hctx.lineTo(p[p.length - 1][0], p[p.length - 1][1] + 12);
-        hctx.stroke();
-      });
-    };
-    hctx.strokeStyle = rgba('#7b6149', 0.1); hctx.lineWidth = 6; link();
-    hctx.strokeStyle = rgba(dark ? '#d7b98c' : '#fde5b9', dark ? 0.22 : 0.34); hctx.lineWidth = 3.5; link();
-    hctx.restore();
-  }
 
-  // 4. Pine stands: clustered by a density field, thick in the lowlands, bare on the ridges
-  let sd = isOpp ? 3141 : 1492;
+  // 3b. Mountain shade down both sides (intensity drifts along the edge so it reads as slopes)
+  [0, 1].forEach(sd0 => {
+    const x0 = sd0 ? W : 0, dir = sd0 ? -1 : 1;
+    const g = hctx.createLinearGradient(x0, 0, x0 + dir * 170, 0);
+    g.addColorStop(0, rgba('#7b6149', dark ? 0.7 : 0.55));
+    g.addColorStop(0.4, rgba('#7b6149', dark ? 0.3 : 0.22));
+    g.addColorStop(1, rgba('#7b6149', 0));
+    hctx.fillStyle = g;
+    for (let y = 0; y < H; y += 4) {
+      hctx.globalAlpha = 0.35 + _fbm(y * 0.012, sd0 * 7.3, nSeed + 301) * 1.1;
+      hctx.fillRect(sd0 ? W - 170 : 0, y, 170, 4);
+    }
+    hctx.globalAlpha = 1;
+  });
+
+  // 3c. Rubble pathway: an uneven dirt track winding down each side, edged with stones
+  let ps = 91;
+  const prnd = () => { ps = (ps * 1664525 + 1013904223) >>> 0; return ps / 4294967296; };
+  const stone = (x, y, r, tone) => {
+    hctx.fillStyle = rgba('#7b6149', 0.3);
+    hctx.beginPath(); hctx.ellipse(x + r * 0.35, y + r * 0.45, r * 1.05, r * 0.6, 0, 0, Math.PI * 2); hctx.fill();
+    hctx.fillStyle = tone;
+    hctx.beginPath();
+    const n = 5 + Math.floor(prnd() * 2), rot = prnd() * 6.28;
+    for (let k = 0; k < n; k++) {
+      const a = rot + (k / n) * 6.283, rr = r * (0.72 + prnd() * 0.4);
+      const px0 = x + Math.cos(a) * rr, py0 = y + Math.sin(a) * rr * 0.78;
+      if (k) hctx.lineTo(px0, py0); else hctx.moveTo(px0, py0);
+    }
+    hctx.closePath(); hctx.fill();
+    hctx.fillStyle = rgba('#fde5b9', 0.5);
+    hctx.beginPath(); hctx.ellipse(x - r * 0.3, y - r * 0.32, r * 0.38, r * 0.26, 0, 0, Math.PI * 2); hctx.fill();
+  };
+  const TONES = ['#7b6149', '#987d5c', '#a98c67', '#c3a57a'];
+  [0, 1].forEach(sideIdx => {
+    const p = pts.filter((_, k) => k % 2 === sideIdx);
+    if (p.length < 2) return;
+    const ctl = p.map((q, i) => [q[0] + (_valNoise(i * 1.3, 3.3 + sideIdx, nSeed + 61) - 0.5) * 70, q[1] + 16 + (_valNoise(i * 0.9, 7.7 + sideIdx, nSeed + 67) - 0.5) * 20]);
+    ctl.unshift([ctl[0][0] + (sideIdx ? 40 : -40), Math.max(10, ctl[0][1] - 90)]);
+    ctl.push([ctl[ctl.length - 1][0] + (sideIdx ? 30 : -30), Math.min(H - 10, ctl[ctl.length - 1][1] + 90)]);
+    const dense = [];
+    const quad = (a, c, b) => {
+      const n = Math.max(6, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, u = 1 - t;
+        dense.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+      }
+    };
+    let from = ctl[0];
+    for (let i = 1; i < ctl.length - 1; i++) {
+      const mid = [(ctl[i][0] + ctl[i + 1][0]) / 2, (ctl[i][1] + ctl[i + 1][1]) / 2];
+      quad(from, ctl[i], mid); from = mid;
+    }
+    dense.push(ctl[ctl.length - 1]);
+    const path = dense.map((q, k) => {
+      const a = dense[Math.max(0, k - 1)], b = dense[Math.min(dense.length - 1, k + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+      const wob = (_valNoise(k * 0.09, 1.7 + sideIdx, nSeed + 71) - 0.5) * 20 + (_valNoise(k * 0.4, 9.1 + sideIdx, nSeed + 79) - 0.5) * 5;
+      return { x: q[0] - ty * wob, y: q[1] + tx * wob, nx: -ty, ny: tx, w: 9 + _valNoise(k * 0.05, 2.2 + sideIdx, nSeed + 73) * 13 };
+    });
+    const pass = (scale, add, style) => {
+      hctx.strokeStyle = style; hctx.lineCap = 'round';
+      for (let k = 0; k + 1 < path.length; k++) {
+        hctx.lineWidth = path[k].w * scale + add;
+        hctx.beginPath(); hctx.moveTo(path[k].x, path[k].y); hctx.lineTo(path[k + 1].x, path[k + 1].y); hctx.stroke();
+      }
+    };
+    pass(1, 8, rgba('#7b6149', dark ? 0.16 : 0.13));
+    pass(0.85, 0, rgba(dark ? '#c3a57a' : '#e2c498', dark ? 0.55 : 0.7));
+    const DIRT = ['#c3a57a', '#d7b98c', '#e2c498', '#f3d6a9', '#a98c67'];
+    for (let k = 0; k < path.length; k++) {
+      const q = path[k];
+      for (let n = 0; n < 3; n++) {
+        const o = (prnd() - 0.5) * q.w * 0.95;
+        hctx.fillStyle = rgba(DIRT[Math.floor(prnd() * DIRT.length)], 0.26 + prnd() * 0.3);
+        hctx.beginPath();
+        hctx.ellipse(q.x + q.nx * o, q.y + q.ny * o, 1.6 + prnd() * 4.2, 1.1 + prnd() * 2.6, prnd() * 3, 0, Math.PI * 2);
+        hctx.fill();
+      }
+    }
+    for (let k = 0; k < path.length; k += 1) {
+      const q = path[k];
+      if (prnd() > 0.85) continue;
+      const roll = prnd();
+      const dist = roll < 0.7 ? (q.w * 0.5 + 1 + prnd() * 7) * (prnd() < 0.5 ? 1 : -1) : (prnd() - 0.5) * q.w * 0.8;
+      const sx = q.x + q.nx * dist, sy = q.y + q.ny * dist;
+      if (nearBase(sx, sy, 48)) continue;
+      const r = 1.1 + Math.pow(prnd(), 2) * 3.8;
+      stone(sx, sy, r, TONES[Math.min(3, Math.floor(prnd() * (r > 2.6 ? 3 : 4)))]);
+      if (r > 3.1 && prnd() < 0.6) { stone(sx + 4, sy + 2, r * 0.55, TONES[1]); stone(sx - 3, sy + 3, r * 0.45, TONES[2]); }
+    }
+  });
+
+  // 4. Pine stands: clustered by a density field, packed into dense forest along both edges
+  let sd = 1492;
   const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
   const trees = [];
-  const tries = Math.round((W * H) / 240);
+  const tries = Math.round((W * H) / 200);
   for (let i = 0; i < tries; i++) {
-    const tx = 20 + rnd() * (W - 40), ty = 40 + rnd() * (H - 60);
+    const tx = 12 + rnd() * (W - 24), ty = 30 + rnd() * (H - 40);
     const fd = _fbm(tx * 0.0065 + 50, ty * 0.0065 + 20, nSeed + 400);
-    const dens = Math.max(0, Math.min(1, (fd - 0.47) / 0.1));
+    const edge = Math.max(0, 1 - Math.min(tx, W - tx) / 95);
+    const dens = Math.min(1, Math.max(0, Math.min(1, (fd - 0.47) / 0.1)) + edge * 1.1);
     if (rnd() > dens * 0.9) continue;
     const gx = Math.min(gw - 1, Math.floor(tx / sc)), gy = Math.min(gh - 1, Math.floor(ty / sc));
-    if (elev[gy * gw + gx] > 0.68) continue;
-    if (pts.some(([bx, by]) => Math.hypot(bx - tx, (by + 10 - ty) * 1.25) < 60)) continue;
-    trees.push({ x: tx, y: ty, s: 0.8 + rnd() * 0.55 });
+    if (elev[gy * gw + gx] > 0.68 && edge < 0.3) continue;
+    if (nearBase(tx, ty, 60)) continue;
+    trees.push({ x: tx, y: ty, s: (0.8 + rnd() * 0.55) * (1 + edge * 0.25) });
   }
   trees.sort((a, b) => a.y - b.y);
   trees.forEach(t => {
@@ -640,9 +734,45 @@ function drawWarTerrainDots() {
   vig.addColorStop(0, rgba('#7b6149', 0));
   vig.addColorStop(1, rgba('#7b6149', dark ? 0.42 : 0.3));
   hctx.fillStyle = vig; hctx.fillRect(0, 0, W, H);
+  return hi2;
+}
 
-  _warTerrainCache = { key: cKey, canvas: hi2 };
-  swapIn(hi2);
+function drawWarTerrainDots() {
+  const cv = document.getElementById('warTerrainCanvas');
+  if (!cv) return;
+  const W = Number(cv.dataset.w) || 820, H = Number(cv.dataset.h) || 760;
+  const ptsStr = cv.dataset.pts || '';
+  let pts = [];
+  try { pts = JSON.parse(ptsStr || '[]'); } catch (e) {}
+  const dark = typeof isDarkMode === 'function' && isDarkMode();
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const dpr = coarse ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+  const key = `v7|${W}|${H}|${dark ? 1 : 0}|${dpr}|${_warTerrainHash(ptsStr)}`;
+
+  // Move a finished bitmap into the page in place of the placeholder canvas
+  const place = (c, fade) => {
+    const cur = document.getElementById('warTerrainCanvas');
+    if (!cur || cur === c || cur.dataset.pts !== ptsStr) return;
+    if ((typeof isDarkMode === 'function' && isDarkMode()) !== dark) return;
+    c.id = cur.id; c.className = cur.className;
+    if (c.style && cur.style) { c.style.cssText = cur.style.cssText; c.style.background = ''; }
+    if (c.dataset) Object.assign(c.dataset, cur.dataset);
+    if (fade && c.style) { c.style.opacity = '0'; c.style.transition = 'opacity .4s ease'; }
+    cur.replaceWith(c);
+    if (fade && c.style) requestAnimationFrame(() => requestAnimationFrame(() => { c.style.opacity = '1'; }));
+  };
+
+  if (_warTerrainCache.key === key && _warTerrainCache.canvas) { place(_warTerrainCache.canvas, false); return; }
+
+  // Not ready yet: show a flat sand colour right away and build the terrain in small slices
+  if (cv.style) cv.style.background = dark ? '#a08565' : '#d7b98c';
+  if (!_warTerrainJobs[key]) {
+    _warTerrainJobs[key] = _warTerrainLoadSaved(key, W, H, dpr)
+      .then(saved => saved || _warTerrainBuild(W, H, pts, dark, dpr).then(c => { _warTerrainSave(key, c); return c; }))
+      .then(c => { _warTerrainCache = { key, canvas: c }; return c; })
+      .finally(() => { delete _warTerrainJobs[key]; });
+  }
+  _warTerrainJobs[key].then(c => place(c, true)).catch(() => {});
 }
 
 function renderWarBattlefield(d, all, list, isPrep, wt, lim) {
