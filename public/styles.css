@@ -225,28 +225,3 @@ button:focus:not(:focus-visible) { outline: none; }
     animation: none !important;
   }
 }
-
-/* Interactive War Battlefield Surface (Official CoC War Map Style) */
-.war-map-surface { background: #e5d2aa; }
-.dark .war-map-surface { background: #261e16; }
-.war-base-node { transition: transform 0.16s ease; }
-.war-base-node:hover { transform: translate(-50%, -50%) scale(1.08) !important; z-index: 15; }
-.war-base-ring {
-  position: absolute; inset: -7px; border-radius: 9999px;
-  border: 2px dashed rgba(68, 48, 28, 0.78);
-  background: radial-gradient(circle, rgba(255, 240, 200, 0.25), transparent 70%);
-  pointer-events: none;
-}
-.dark .war-base-ring {
-  border-color: rgba(235, 210, 165, 0.78);
-  background: radial-gradient(circle, rgba(235, 200, 140, 0.18), transparent 70%);
-}
-.war-land-label {
-  color: #ffffff;
-  text-shadow:
-    -1px -1px 0 rgba(28,18,10,0.95),
-     1px -1px 0 rgba(28,18,10,0.95),
-    -1px  1px 0 rgba(28,18,10,0.95),
-     1px  1px 0 rgba(28,18,10,0.95),
-     0 2px 4px rgba(0,0,0,0.75);
-}
