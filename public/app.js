@@ -1338,13 +1338,24 @@ async function loadVerifiedAccounts() {
     if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
   } catch (e) {}
 }
-function syncFooterOnScroll() {}
-function revealSiteFooter() {
+function syncFooterOnScroll() {
   const f = document.getElementById('siteFooter');
-  if (!f || f.dataset.shown === '1') return;
-  f.dataset.shown = '1';
-  f.classList.remove('hidden', 'opacity-0', 'translate-y-3', 'pointer-events-none');
+  if (!f) return;
+  const isHidden = f.classList.contains('hidden');
+  const fh = isHidden ? 0 : (f.offsetHeight || 0);
+  const scrollable = (document.documentElement.scrollHeight - fh) > window.innerHeight + 24;
+  const show = scrollable && window.scrollY > 36;
+  if (show) {
+    if (isHidden) {
+      f.classList.remove('hidden');
+      requestAnimationFrame(() => f.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none'));
+    }
+  } else if (!isHidden) {
+    f.classList.add('hidden', 'opacity-0', 'translate-y-3', 'pointer-events-none');
+  }
 }
+function revealSiteFooter() { syncFooterOnScroll(); }
+window.addEventListener('resize', syncFooterOnScroll, { passive: true });
 function setHomeLoadingState(loading, failed = false) {
   const lw = document.getElementById('homeLoaderWrap'), sp = document.getElementById('homeSpinnerSvg'), arc = document.getElementById('homeSpinnerArc');
   const fa = document.getElementById('homeFailActions'), t = document.getElementById('homeLoadTitle');
@@ -1858,6 +1869,7 @@ window.addEventListener('scroll', () => {
   if (_hdrBlurRaf) return;
   _hdrBlurRaf = requestAnimationFrame(() => {
     _hdrBlurRaf = 0;
+    syncFooterOnScroll();
     const f = document.getElementById('headerBlurFade');
     if (!f) return;
     const on = window.scrollY > 8;

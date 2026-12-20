@@ -1579,7 +1579,6 @@ function getDrawerClansList() {
         fetchCocPlayerDetails(t).then(res => { if (res) _scheduleClanListUiRefresh(); });
       }, delay);
     }
-    const inM = ml.some(m => String(m?.tag || '').toUpperCase() === t);
     const cTag = (pd?.clan?.tag || (inM ? '#88Q2PUGL' : '')).toUpperCase();
     if (cTag) {
       const prev = map.get(cTag) || {
