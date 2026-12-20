@@ -251,9 +251,7 @@ function ensureWarRushData(members) {
   }
 }
 function rushToneCls(v) {
-  return v > 15 ? 'text-rose-600 dark:text-rose-400'
-    : (v > 0 ? 'text-amber-600 dark:text-amber-400'
-    : 'text-zinc-400 dark:text-zinc-500');
+  return v > 25 ? 'text-rose-500 dark:text-rose-400' : 'text-zinc-400 dark:text-zinc-500';
 }
 window.warOppPending = window.warOppPending || new Set();
 function ensureWarOppDetails(members) {
@@ -309,7 +307,7 @@ function renderWarBoard(d, canCopy) {
       const oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
       const pwrDiff = mPwr !== null && oPwr !== null ? Math.round(mPwr - oPwr) : null;
       const pwrPill = (pwrDiff !== null && pwrDiff !== 0)
-        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}">${pwrDiff > 0 ? '+' : ''}${pwrDiff}</span>`
+        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff > 0 ? 'bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-rose-500 dark:text-rose-400'}">${pwrDiff > 0 ? '+' : ''}${pwrDiff}</span>`
         : '';
       const oppT = String(m.oppTag || '').trim().toUpperCase();
       const oppPd = oppT ? window.cocPlayerDetailsCache?.[oppT]?.data : null;
@@ -382,13 +380,14 @@ function renderWarBoard(d, canCopy) {
     const edgeTxt = rushReady < all.length ? `Scouting ${rushReady}/${all.length}` : (Math.abs(edge) < 0.2 ? 'Even' : (edge > 0 ? `+${edge.toFixed(1)}% Edge` : `${edge.toFixed(1)}%`));
     const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
     const ourAvg = Math.round(ourSum / all.length), oppAvg = Math.round(oppSum / all.length);
+    const ourName = escapeHtml(d.name || 'Our Clan'), oppClanName = escapeHtml(wb.oppName || w.opp?.name || 'Opponent');
     const ourSub = [avgTh !== '—' ? `TH${avgTh}` : '', ourRushCnt ? `${Math.round(ourRushSum / ourRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
     const oppSub = [oppThCnt ? `TH${(oppThSum / oppThCnt).toFixed(1)}` : '', oppRushCnt ? `${Math.round(oppRushSum / oppRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
       `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div>` +
       `<div class="grid grid-cols-2 gap-2 tabular-nums">` +
-      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5"><div class="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100"></span>Us</span><span class="font-mono font-bold text-ink dark:text-zinc-200">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div>` +
-      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5"><div class="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold">Opp<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div>` +
+      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold min-w-0"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span><span class="truncate">${ourName}</span></span><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div>` +
+      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold min-w-0 justify-end"><span class="truncate">${oppClanName}</span><span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div>` +
       `</div>` +
       `<div class="relative h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div><span aria-hidden="true" class="absolute bg-white dark:bg-zinc-900" style="left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);"></span></div>` +
       `</div>`;
