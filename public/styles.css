@@ -216,6 +216,12 @@ button:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.45); outline-offs
 button:focus:not(:focus-visible) { outline: none; }
 
 @media (max-width: 1023px) {
+  #sideDrawer.is-account-full #sideDrawerPanel {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-left-width: 0 !important;
+    border-radius: 0 !important;
+  }
   .modal-backdrop,
   .drawer-backdrop {
     backdrop-filter: none !important;
