@@ -716,6 +716,7 @@ const HERO_TH_CAPS = {
   'Dragon Duke': {15:10,16:15,17:20,18:25,19:30}
 };
 const HERO_ABBR = { 'Barbarian King':'BK', 'Archer Queen':'AQ', 'Minion Prince':'MP', 'Grand Warden':'GW', 'Royal Champion':'RC', 'Dragon Duke':'DD' };
+const HERO_SLUGS = { 'Barbarian King':'barbarian_king', 'Archer Queen':'archer_queen', 'Minion Prince':'minion_prince', 'Grand Warden':'grand_warden', 'Royal Champion':'royal_champion', 'Dragon Duke':'dragon_duke' };
 async function fetchCocPlayerDetails(tag, force = false) {
   const k = String(tag || '').trim().toUpperCase();
   if (!k || !COC_VERIFY_URL) return null;
@@ -743,7 +744,7 @@ function calcPlayerProgress(pd) {
     const lvl = h ? h.level : 0;
     curLvl += Math.min(lvl, cap); curCap += cap;
     if (prevCap > 0) { prevCapSum += prevCap; prevGap += Math.max(0, prevCap - lvl); }
-    heroChips.push({ abbr: HERO_ABBR[name] || name.slice(0,2), lvl, cap });
+    const slug = HERO_SLUGS[name] || ''; heroChips.push({ name, abbr: HERO_ABBR[name] || name.slice(0,2), icon: slug ? `https://assets.clashk.ing/heroes/${slug}/icon.webp` : '', lvl, cap });
   });
   const heroRem = Math.max(0, curCap - curLvl);
   const rushPct = prevCapSum > 0 ? Math.min(100, Math.round((prevGap / prevCapSum) * 100)) : 0;
@@ -1219,25 +1220,31 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           ${vData.items?.length ? `<button type="button" onclick="openProfileProgressFromDrawer()" class="font-sans font-bold text-blue-600 dark:text-white shrink-0 hover:underline">Full Details (${vData.items.length}) ›</button>` : ''}
         </div>
       </div>` : `
-      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2 space-y-1.5">
+      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2 text-[10px]">
-          <span class="font-semibold text-muted dark:text-zinc-400">Builders &amp; Village Timers</span>
-          <button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold active:scale-95">Paste Village JSON</button>
+          <span class="font-bold text-ink dark:text-zinc-100">Village Timers</span>
+          <span class="text-zinc-400 truncate">More Settings → Data Export</span>
         </div>
-        <div class="text-[10px] text-zinc-400">Settings → More Settings → Data Export → Copy</div>
-        <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="w-full py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync</button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="startNotifVillageSync('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}')" class="py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[10px] font-semibold active:scale-[0.98]">Open CoC &amp; Sync</button>
+          <button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="py-1.5 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold active:scale-[0.98]">Paste JSON</button>
+        </div>
       </div>`;
     const vPasteBox = `<div id="villageJsonBox" class="hidden rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2"><textarea id="villageJsonInput" rows="3" placeholder="Paste CoC Data Export JSON here..." class="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800 text-[10px] font-mono text-ink dark:text-zinc-100 focus:outline-none"></textarea><div id="villageJsonErr" class="hidden text-[10px] text-rose-500"></div><div class="flex items-center justify-between gap-2"><button type="button" onclick="pasteVillageFromClipboard('${escapeHtml(curTag)}')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-ink dark:text-zinc-100 text-[10px] font-semibold active:scale-95">Paste Clipboard</button><div class="flex gap-2"><button type="button" onclick="document.getElementById('villageJsonBox').classList.add('hidden')" class="px-2.5 py-1 text-[10px] text-zinc-400">Cancel</button><button type="button" onclick="saveVillageExportFor('${escapeHtml(curTag)}', document.getElementById('villageJsonInput').value)" class="px-3 py-1 rounded-lg bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold">Load JSON</button></div></div></div>`;
+    const heroChipsHtml = prog ? prog.heroChips.map(h => {
+      const pct = h.cap > 0 ? Math.min(100, Math.round((h.lvl / h.cap) * 100)) : 0, maxd = h.lvl >= h.cap;
+      return `<div title="${escapeHtml(h.name || h.abbr)}" class="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-2 py-1.5 space-y-1 min-w-0"><div class="flex items-center justify-between gap-1">${h.icon ? `<img src="${escapeHtml(h.icon)}" alt="${escapeHtml(h.abbr)}" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" class="w-5 h-5 object-contain shrink-0" /><span class="hidden text-[10px] font-bold text-zinc-400">${h.abbr}</span>` : `<span class="text-[10px] font-bold text-zinc-400">${h.abbr}</span>`}<span class="font-mono text-[10.5px] font-bold tabular-nums ${maxd ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${h.lvl}<span class="text-zinc-400 font-medium">/${h.cap}</span></span></div><div class="h-[3px] w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${maxd ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${pct}%"></div></div></div>`;
+    }).join('') : '';
     const heroHtml = prog ? `
-      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2 space-y-1.5">
+      <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
         <div class="flex items-center justify-between text-[10px] font-semibold">
-          <span class="text-muted dark:text-zinc-400">Hero Rush: <span class="font-mono font-extrabold ${prog.rushPct > 15 ? 'text-rose-600 dark:text-rose-400' : (prog.rushPct > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}">${prog.rushPct}%</span></span>
-          <span class="font-mono text-ink dark:text-zinc-200">${prog.heroRem} hero lvls left</span>
+          <span class="text-muted dark:text-zinc-400">Hero Rush <span class="font-mono font-extrabold ${prog.rushPct > 15 ? 'text-rose-600 dark:text-rose-400' : (prog.rushPct > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500')}">${prog.rushPct}%</span></span>
+          <span class="font-mono text-zinc-500 dark:text-zinc-400">${prog.heroRem} lvls left</span>
         </div>
-        <div class="flex flex-wrap gap-1">${prog.heroChips.map(h => `<span class="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold ${h.lvl >= h.cap ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink dark:text-zinc-200'}">${h.abbr} ${h.lvl}/${h.cap}</span>`).join('')}</div>
+        <div class="grid grid-cols-3 gap-1.5">${heroChipsHtml}</div>
         <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400 pt-1 border-t border-line/60 dark:border-zinc-800">
-          <span>Lab: ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
-          <span>Equip: ${prog.eqRem} left</span>
+          <span>Lab ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
+          <span>Equip ${prog.eqRem} left</span>
         </div>
       </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
     const curCnt = typeof getUnreadCountForAccount === 'function' ? getUnreadCountForAccount(curTag, typeof isAcctInClan === 'function' ? isAcctInClan(curTag) : true) : 0;
@@ -1410,7 +1417,7 @@ function renderDrawerSearchMode() {
   const list = getRecentClans();
   const localMatches = _searchLocalPlayers(raw.toLowerCase());
   const quickFn = /OpenPlayerProfile/i.test(raw) ? `openPlayerFromSearch('${escapeHtml(tag)}')` : (/OpenClanProfile/i.test(raw) ? `openClanFromSearch('${escapeHtml(tag)}')` : `smartSearchTag('${escapeHtml(tag)}', this)`);
-  const quick = tag ? `<button type="button" onclick="${quickFn}" class="w-full rounded-2xl bg-blue-50/80 dark:bg-zinc-800/80 px-3.5 py-3 flex items-center justify-between gap-2 text-left text-xs active:scale-[0.99]"><span class="min-w-0 truncate"><span class="font-bold text-blue-600 dark:text-white">Search ${escapeHtml(tag)}</span> <span class="text-[11px] text-zinc-500 dark:text-zinc-400">• Clan or Player</span></span><span class="text-blue-500 dark:text-white text-sm shrink-0">›</span></button>` : '';
+  const quick = tag ? `<button type="button" onclick="${quickFn}" class="w-full rounded-2xl bg-blue-50/80 dark:bg-zinc-800/80 px-3.5 py-3 flex items-center justify-between gap-2 text-left text-xs active:scale-[0.99]"><span class="min-w-0 truncate"><span class="font-bold text-blue-600 dark:text-white">Search ${escapeHtml(tag)}</span></span><span class="text-blue-500 dark:text-white text-sm shrink-0">›</span></button>` : '';
   const matchesHtml = localMatches.length
     ? `<div class="space-y-1.5"><div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Players</div><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${localMatches.map(p => `<button type="button" onclick="openPlayerFromSearch('${escapeHtml(p.tag)}', '${escapeHtml(p.name)}')" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-zinc-100/70 dark:hover:bg-zinc-800"><span class="inline-flex items-center gap-2 min-w-0">${p.th > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${p.th}.webp" alt="" class="w-6 h-6 object-contain shrink-0" />` : ''}<span class="font-semibold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}</span></span><span class="font-mono text-[10.5px] text-zinc-400 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('')}</div></div>`
     : '';
