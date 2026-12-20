@@ -1338,28 +1338,24 @@ async function loadVerifiedAccounts() {
     if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && typeof renderClanboard === 'function') renderClanboard();
   } catch (e) {}
 }
-let _footerVpMax = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+let _footerVpInit = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
 let _footerLastW = window.innerWidth;
 function syncFooterOnScroll() {
   const f = document.getElementById('siteFooter');
-  const m = document.getElementById('mainContainer');
-  if (!f || !m) return;
+  if (!f) return;
   if (window.innerWidth !== _footerLastW) {
     _footerLastW = window.innerWidth;
-    _footerVpMax = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
-  } else {
-    _footerVpMax = Math.max(_footerVpMax, window.innerHeight || 0, document.documentElement.clientHeight || 0);
+    _footerVpInit = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
   }
   const activeSec = ['homeSection', 'clanboardSection', 'overviewSection', 'leaderboardSection']
     .map(id => document.getElementById(id))
     .find(el => el && !el.classList.contains('hidden'));
   const contentBottom = activeSec ? (activeSec.getBoundingClientRect().bottom + window.scrollY) : 0;
-  const isShort = contentBottom <= (_footerVpMax + 80);
+  const isShort = contentBottom <= (_footerVpInit - 24);
   f.classList.toggle('hidden', isShort);
   f.classList.toggle('opacity-0', isShort);
   f.classList.toggle('translate-y-3', isShort);
   f.classList.toggle('pointer-events-none', isShort);
-  m.classList.toggle('has-visible-footer', !isShort);
 }
 function revealSiteFooter() {
   if (!window._footerRo && typeof ResizeObserver !== 'undefined') {
