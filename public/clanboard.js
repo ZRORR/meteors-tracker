@@ -187,6 +187,7 @@ function setClanboardTab(t, opts = {}) {
     updateUrlMonth('', { view: 'clanboard', cbTab: t, replace: Boolean(opts.replace) });
   }
   if (typeof syncDrawerControls === 'function') syncDrawerControls();
+  window.scrollTo(0, 0);
   renderClanboard({ animateTab: true });
 }
 function setClanboardFilter(f) { clanboardFilter = f; renderClanboard(); }
