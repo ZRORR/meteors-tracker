@@ -406,7 +406,7 @@
 
                 <div id="drawerSearchWrap" class="space-y-1.5">
                   <form onsubmit="submitDrawerClanSearch(event)" class="relative">
-                    <input id="drawerClanSearchInput" type="text" placeholder="Search Clan #Tag or link..." autocomplete="off" class="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-transparent focus:border-blue-500 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none" />
+                    <input id="drawerClanSearchInput" type="text" placeholder="Search Clan or Player #Tag..." autocomplete="off" class="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-transparent focus:border-blue-500 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans placeholder:text-zinc-400 focus:outline-none" />
                     <button type="submit" aria-label="Search clan" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-xl text-zinc-500 dark:text-zinc-300 flex items-center justify-center"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg></button>
                   </form>
                   <div id="drawerRecentClans" class="hidden space-y-1"></div>
