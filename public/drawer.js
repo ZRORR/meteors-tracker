@@ -1377,11 +1377,14 @@ function _searchLocalPlayers(q) {
     const prev = map.get(t) || {};
     map.set(t, { tag: t, name: name || prev.name || t, th: th || prev.th || 0 });
   };
-  (window.clanInfoCache?.memberList || []).forEach(m => add(m.tag, m.name, m.th));
+  const isGuest = typeof isAuthGateActive === 'function' && isAuthGateActive();
+  if (!isGuest) {
+    (window.clanInfoCache?.memberList || []).forEach(m => add(m.tag, m.name, m.th));
+    (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => add(r.tag, r.name, 0));
+    (typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : []).forEach(a => add(a.tag, a.name, a.th));
+  }
   Object.values(window.viewedClanCache || {}).forEach(c => (c?.memberList || []).forEach(m => add(m.tag, m.name, m.th)));
   Object.values(window.cocPlayerDetailsCache || {}).forEach(e => { if (e?.data?.tag) add(e.data.tag, e.data.name, e.data.townHallLevel); });
-  (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => add(r.tag, r.name, 0));
-  (typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : []).forEach(a => add(a.tag, a.name, a.th));
   getRecentClans().filter(x => x.type === 'player').forEach(x => add(x.tag, x.name, 0));
   return Array.from(map.values()).filter(p => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)).slice(0, 5);
 }
@@ -1407,13 +1410,12 @@ async function smartSearchTag(rawTag, btnEl = null) {
     const cr = await fetch(`${COC_VERIFY_URL}?clanTag=${encodeURIComponent(tag)}`, { cache: 'no-store' });
     const cd = cr.ok ? await cr.json().catch(() => null) : null;
     if (cd?.name) {
-      window.viewedClanCache = window.viewedClanCache || {};
-      window.viewedClanCache[tag] = cd;
+      if (tag === '#88Q2PUGL' && typeof isAuthGateActive === 'function' && isAuthGateActive()) { window.clanInfoCache = cd; window._guestAllowOwnClan = true; } else { window.viewedClanCache = window.viewedClanCache || {}; window.viewedClanCache[tag] = cd; }
       window.viewedClanName = cd.name;
       saveRecentClan(cd);
       const i = document.getElementById('drawerClanSearchInput'); if (i) i.value = '';
       if (typeof closeSideDrawer === 'function') closeSideDrawer();
-      if (typeof viewClanInHome === 'function') viewClanInHome(tag);
+      if (typeof viewClanInHome === 'function') viewClanInHome(tag, (typeof isAuthGateActive === 'function' && isAuthGateActive()) ? { subTab: 'clan' } : {});
       return;
     }
     if (typeof fetchCocPlayerDetails === 'function') {
@@ -1459,7 +1461,7 @@ function renderDrawerRecentClans() {
 }
 function openClanFromSearch(tag) {
   if (typeof closeSideDrawer === 'function') closeSideDrawer();
-  if (typeof viewClanInHome === 'function') viewClanInHome(tag);
+  if (typeof viewClanInHome === 'function') viewClanInHome(tag, (typeof isAuthGateActive === 'function' && isAuthGateActive()) ? { subTab: 'clan' } : {});
 }
 function openPlayerFromSearch(tag, name = '') {
   const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
