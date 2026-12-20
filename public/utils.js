@@ -745,7 +745,7 @@ function updateUrlMonth(monthName, opts = {}) {
   try {
     const view = opts.view || (typeof currentMainView !== 'undefined' ? currentMainView : 'tracker');
     let path = '/';
-    if (view === 'home') {
+    if (view === 'login') { path = '/login'; } else if (view === 'home') {
       const sp = new URLSearchParams();
       const ct = opts.clanTag !== undefined ? opts.clanTag : (typeof window.viewedClanTag === 'string' ? window.viewedClanTag : '');
       const ht = opts.homeTab !== undefined ? opts.homeTab : (typeof homeSubTab === 'string' ? homeSubTab : 'home');

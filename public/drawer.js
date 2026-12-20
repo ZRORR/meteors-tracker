@@ -1387,7 +1387,7 @@ let _drawerSearchActive = false, _smartSearchBusy = false;
 async function smartSearchTag(rawTag, btnEl = null) {
   const tag = '#' + String(rawTag || '').replace(/^#+/, '').replace(/[^0-9A-Z]/gi, '').toUpperCase();
   if (tag.length < 4 || _smartSearchBusy) return;
-  if (tag === '#88Q2PUGL' || window.viewedClanCache?.[tag]) {
+  if ((tag === '#88Q2PUGL' && !(typeof isAuthGateActive === 'function' && isAuthGateActive())) || window.viewedClanCache?.[tag]) {
     const i = document.getElementById('drawerClanSearchInput'); if (i) i.value = '';
     openClanFromSearch(tag);
     return;
