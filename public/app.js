@@ -270,18 +270,39 @@ function markAccountNotifsSeen(tag, includeClan = true) {
 async function loadNotifHistory(force = false) {
   const now = Date.now();
   if (!force && window.notifHistoryCache.fetchedAt && (now - window.notifHistoryCache.fetchedAt < 45000)) return window.notifHistoryCache;
-  const tasks = [];
-  if ('caches' in window) {
-    tasks.push(caches.open('meteors-notifs').then(c => c.match('/__notif_log')).then(r => r ? r.json() : []).then(a => { window.notifHistoryCache.sw = Array.isArray(a) ? a : []; }).catch(() => {}));
-  }
-  const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
-  if (base) {
-    tasks.push(fetch(base + '/notifHistory.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d === 'object') window.notifHistoryCache.rtdb = d; }).catch(() => {}));
-  }
-  await Promise.all(tasks);
-  window.notifHistoryCache.fetchedAt = Date.now();
-  syncUnreadIndicators();
-  return window.notifHistoryCache;
+  if (window._notifHistoryInFlight) return window._notifHistoryInFlight;
+  window._notifHistoryInFlight = (async () => {
+    const tasks = [];
+    if ('caches' in window) {
+      tasks.push(caches.open('meteors-notifs').then(c => c.match('/__notif_log')).then(r => r ? r.json() : []).then(a => { window.notifHistoryCache.sw = Array.isArray(a) ? a : []; }).catch(() => {}));
+    }
+    const base = typeof FIREBASE_RTDB_URL === 'string' ? FIREBASE_RTDB_URL.trim().replace(/\/+$/, '') : '';
+    if (base) {
+      const fbK = s => String(s || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
+      const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
+      const keys = new Set(['_CLAN']);
+      accts.forEach(a => { if (a?.tag) keys.add(fbK(a.tag)); });
+      const wt = getActiveWatchTag();
+      if (wt) keys.add(fbK(wt));
+      const nextRtdb = { ...(window.notifHistoryCache.rtdb || {}) };
+      Array.from(keys).forEach(k => {
+        tasks.push(
+          fetch(`${base}/notifHistory/${encodeURIComponent(k)}.json`, { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d !== null && d !== undefined) nextRtdb[k] = d; })
+            .catch(() => {})
+        );
+      });
+      await Promise.all(tasks);
+      window.notifHistoryCache.rtdb = nextRtdb;
+    } else {
+      await Promise.all(tasks);
+    }
+    window.notifHistoryCache.fetchedAt = Date.now();
+    syncUnreadIndicators();
+    return window.notifHistoryCache;
+  })().finally(() => { window._notifHistoryInFlight = null; });
+  return window._notifHistoryInFlight;
 }
 function getAlertsForAccount(tag, opts = {}) {
   const t = String(tag || '').trim().toUpperCase();
@@ -368,25 +389,31 @@ function syncUnreadIndicators() {
   const cbNew = Boolean(cbSig && s.cbSig && cbSig !== s.cbSig && currentMainView !== 'clanboard');
   const trkNew = Boolean(trkSig && s.trkSig && trkSig !== s.trkSig && currentMainView !== 'tracker');
   const setNew = Boolean(notifSig && notifSig !== (s.notifSig || ''));
-  const curTag = getActiveWatchTag(), curUnread = curTag ? getUnreadCountForAccount(curTag, isAcctInClan(curTag)) > 0 : setNew;
+  const curTag = getActiveWatchTag(), curInClan = !curTag || isAcctInClan(curTag);
   const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
-  const tags = accts.map(a => String(a?.tag || '').toUpperCase()).filter(Boolean);
+  const tags = [...new Set(accts.map(a => String(a?.tag || '').toUpperCase()).filter(Boolean))];
   if (!tags.length && curTag) tags.push(curTag);
   const seenMap = typeof getNotifSeenMap === 'function' ? getNotifSeenMap() : {};
+  const unreadByTag = new Map();
   let totalUnread = 0;
   tags.forEach(t => {
     const aS = Number(seenMap[t] || 0);
-    totalUnread += getAlertsForAccount(t, { includeClan: false }).filter(it => it.ts > aS).length;
+    const cnt = getAlertsForAccount(t, { includeClan: false }).filter(it => it.ts > aS).length;
+    unreadByTag.set(t, cnt);
+    totalUnread += cnt;
   });
-  if (!curTag || isAcctInClan(curTag)) {
+  let clanUnread = 0;
+  if (curInClan) {
     const cS = Number(seenMap._CLAN || 0);
-    totalUnread += getAlertsForAccount('', { includeClan: true }).filter(it => it.isClan && it.ts > cS).length;
+    clanUnread = getAlertsForAccount('', { includeClan: true }).filter(it => it.isClan && it.ts > cS).length;
+    totalUnread += clanUnread;
   }
+  const curUnread = curTag ? ((unreadByTag.get(curTag) || 0) + (curInClan ? clanUnread : 0)) > 0 : setNew;
   document.getElementById('drawerClanboardUnread')?.classList.toggle('hidden', !cbNew);
   document.getElementById('drawerTrackerUnread')?.classList.toggle('hidden', !trkNew);
   document.getElementById('drawerSettingsUnread')?.classList.toggle('hidden', !setNew);
   document.getElementById('settingsRecentDot')?.classList.toggle('hidden', !curUnread);
-  const otherCnt = tags.filter(t => t !== curTag).reduce((sum, t) => sum + getUnreadCountForAccount(t, false), 0);
+  const otherCnt = tags.filter(t => t !== curTag).reduce((sum, t) => sum + (unreadByTag.get(t) || 0), 0);
   const ad = document.getElementById('drawerAcctUnreadDot');
   if (ad) {
     ad.className = 'min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none inline-flex items-center justify-center shrink-0 tabular-nums';
@@ -1833,7 +1860,7 @@ window.addEventListener('scroll', () => {
     _hdrBlurRaf = 0;
     const f = document.getElementById('headerBlurFade');
     if (!f) return;
-    const on = window.scrollY > 24;
+    const on = window.scrollY > 8;
     if (on === _hdrBlurOn) return;
     _hdrBlurOn = on;
     f.classList.toggle('opacity-100', on);

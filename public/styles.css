@@ -185,13 +185,16 @@ html.theme-transitioning *::after { transition: none !important; }
 .unread-pill.is-collapsed .unread-label { max-width: 0; margin-left: 0; opacity: 0; }
 .acct-drag-row.is-dragging { position: relative; z-index: 20; box-shadow: 0 8px 24px rgba(0,0,0,0.14); }
 #headerBlurFade {
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 45%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 45%, transparent 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.72) 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.72) 42%, transparent 100%);
 }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
 @media (min-width: 1024px) {
   html.has-desktop-sidebar body { padding-left: 288px; }
+  html.has-desktop-sidebar #headerBlurFade { left: 288px; }
   html.has-desktop-sidebar #sideDrawer {
     display: block !important; right: auto; width: 288px; z-index: 45; pointer-events: auto;
   }
@@ -213,13 +216,11 @@ button:focus-visible { outline: 2px solid rgba(59, 130, 246, 0.45); outline-offs
 button:focus:not(:focus-visible) { outline: none; }
 
 @media (max-width: 1023px) {
-  #headerBlurFade,
   .modal-backdrop,
   .drawer-backdrop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  #headerBlurFade { display: none !important; }
   .animate-row {
     opacity: 1 !important;
     animation: none !important;

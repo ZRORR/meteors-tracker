@@ -481,9 +481,20 @@ function closeSideDrawer() {
   clearTimeout(drawerCloseTimer); drawerCloseTimer = setTimeout(() => d.classList.add('hidden'), 260);
 }
 
-try { const m = getFcm(); if (m) m.onMessage((p) => { const d = p.data || p.notification || {}; if (typeof showToast === 'function') showToast(d.title ? `${d.title}: ${d.body || ''}` : (d.body || 'New update!')); if (typeof loadNotifHistory === 'function') setTimeout(() => loadNotifHistory(true), 600); }); } catch (e) {}
-syncDrawerControls();
-if (getNotifPrefs().enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') syncPushSubscription(false);
+let _notifRefreshTimer = 0;
+function scheduleNotifHistoryRefresh() {
+  clearTimeout(_notifRefreshTimer);
+  _notifRefreshTimer = setTimeout(() => {
+    if (typeof loadNotifHistory === 'function') loadNotifHistory(true);
+  }, 800);
+}
+try { const m = getFcm(); if (m) m.onMessage((p) => { const d = p.data || p.notification || {}; if (typeof showToast === 'function') showToast(d.title ? `${d.title}: ${d.body || ''}` : (d.body || 'New update!')); scheduleNotifHistoryRefresh(); }); } catch (e) {}
+window.addEventListener('DOMContentLoaded', () => {
+  syncDrawerControls();
+  if (getNotifPrefs().enabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    setTimeout(() => syncPushSubscription(false), 1200);
+  }
+});
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNotifControls(false); });
 if (navigator.permissions && navigator.permissions.query) {
@@ -556,7 +567,7 @@ async function startNotifCocVerify(inputId = 'drawerCocInput', errId = 'drawerCo
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'COC_VERIFIED' && e.data.account) applyVerifiedCocAccount(e.data.account);
-    if (e.data?.type === 'NOTIF_RECEIVED' && typeof loadNotifHistory === 'function') loadNotifHistory(true);
+    if (e.data?.type === 'NOTIF_RECEIVED') scheduleNotifHistoryRefresh();
     if (e.data?.type === 'OPEN_VILLAGE_PASTE') { openSideDrawer(); setDrawerPage('account'); setTimeout(() => pasteVillageFromClipboard(e.data.tag || getVerifiedCocAccount()?.tag), 120); }
   });
 }
@@ -778,7 +789,16 @@ const V_NAMES = {
   26000009:'Poison Spell',26000010:'Earthquake Spell',26000011:'Haste Spell',26000016:'Clone Spell',26000017:'Skeleton Spell',
   26000028:'Bat Spell',26000035:'Invisibility Spell',26000053:'Recall Spell',26000070:'Overgrowth Spell',26000098:'Revive Spell',26000109:'Ice Block Spell',26000120:'Totem Spell',26000123:'Angry Spell',26000153:'Heroic Spell'
 };
-function getVillageStore() { try { return JSON.parse(localStorage.getItem(COC_VILLAGE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+let _vStoreRaw = null, _vStoreParsed = null;
+function getVillageStore() {
+  try {
+    const raw = localStorage.getItem(COC_VILLAGE_KEY) || '{}';
+    if (raw === _vStoreRaw && _vStoreParsed) return _vStoreParsed;
+    _vStoreRaw = raw;
+    _vStoreParsed = JSON.parse(raw) || {};
+    return _vStoreParsed;
+  } catch (e) { return {}; }
+}
 function getActiveBuilderTimers() {
   const st = getVillageStore(), now = Date.now(), out = [];
   Object.entries(st).forEach(([tag, v]) => {
@@ -1530,17 +1550,32 @@ function toggleSaveClan(d) {
   }
   if (typeof showToast === 'function') showToast(exists ? `Removed ${d.name || tag}` : `Saved ${d.name || tag} to Clans`);
 }
+window._clanAcctAttemptAt = window._clanAcctAttemptAt || {};
+let _clanListRefreshTimer = 0;
+function _scheduleClanListUiRefresh() {
+  clearTimeout(_clanListRefreshTimer);
+  _clanListRefreshTimer = setTimeout(() => {
+    if (typeof syncDrawerControls === 'function') syncDrawerControls();
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') {
+      renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, false);
+    }
+  }, 250);
+}
 function getDrawerClansList() {
   const map = new Map();
   const accts = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
   const ml = window.clanInfoCache?.memberList || [];
+  const now = Date.now();
+  let fetchIdx = 0;
   accts.forEach(a => {
     const t = String(a.tag || '').toUpperCase();
     const pd = window.cocPlayerDetailsCache?.[t]?.data;
-    if (!pd && typeof fetchCocPlayerDetails === 'function') {
-      fetchCocPlayerDetails(t).then(res => {
-        if (res) { if (typeof syncDrawerControls === 'function') syncDrawerControls(); if (typeof currentMainView !== 'undefined' && currentMainView === 'home' && window.clanInfoCache && typeof renderClanHomeHub === 'function') renderClanHomeHub(window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag] ? window.viewedClanCache[window.viewedClanTag] : window.clanInfoCache, false); }
-      });
+    if (!pd && t && typeof fetchCocPlayerDetails === 'function' && (now - (window._clanAcctAttemptAt[t] || 0) > 60000)) {
+      window._clanAcctAttemptAt[t] = now;
+      const delay = 250 + (fetchIdx++) * 180;
+      setTimeout(() => {
+        fetchCocPlayerDetails(t).then(res => { if (res) _scheduleClanListUiRefresh(); });
+      }, delay);
     }
     const inM = ml.some(m => String(m?.tag || '').toUpperCase() === t);
     const cTag = (pd?.clan?.tag || (inM ? '#88Q2PUGL' : '')).toUpperCase();
