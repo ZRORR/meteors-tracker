@@ -1340,21 +1340,27 @@ async function loadVerifiedAccounts() {
 }
 function syncFooterOnScroll() {
   const f = document.getElementById('siteFooter');
-  if (!f) return;
-  const isHidden = f.classList.contains('hidden');
-  const fh = isHidden ? 0 : (f.offsetHeight || 0);
-  const scrollable = (document.documentElement.scrollHeight - fh) > window.innerHeight + 24;
-  const show = scrollable && window.scrollY > 36;
-  if (show) {
-    if (isHidden) {
-      f.classList.remove('hidden');
-      requestAnimationFrame(() => f.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none'));
-    }
-  } else if (!isHidden) {
+  const m = document.querySelector('main');
+  if (!f || !m) return;
+  const contentBottom = m.offsetTop + m.offsetHeight;
+  const vpH = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+  const isShort = contentBottom <= vpH + 16;
+  if (isShort) {
     f.classList.add('hidden', 'opacity-0', 'translate-y-3', 'pointer-events-none');
+  } else {
+    f.classList.remove('hidden', 'opacity-0', 'translate-y-3', 'pointer-events-none');
   }
 }
-function revealSiteFooter() { syncFooterOnScroll(); }
+function revealSiteFooter() {
+  if (!window._footerRo && typeof ResizeObserver !== 'undefined') {
+    const m = document.querySelector('main');
+    if (m) {
+      window._footerRo = new ResizeObserver(() => requestAnimationFrame(syncFooterOnScroll));
+      window._footerRo.observe(m);
+    }
+  }
+  requestAnimationFrame(syncFooterOnScroll);
+}
 window.addEventListener('resize', syncFooterOnScroll, { passive: true });
 function setHomeLoadingState(loading, failed = false) {
   const lw = document.getElementById('homeLoaderWrap'), sp = document.getElementById('homeSpinnerSvg'), arc = document.getElementById('homeSpinnerArc');
@@ -1869,7 +1875,6 @@ window.addEventListener('scroll', () => {
   if (_hdrBlurRaf) return;
   _hdrBlurRaf = requestAnimationFrame(() => {
     _hdrBlurRaf = 0;
-    syncFooterOnScroll();
     const f = document.getElementById('headerBlurFade');
     if (!f) return;
     const on = window.scrollY > 8;
