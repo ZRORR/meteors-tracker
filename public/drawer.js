@@ -732,9 +732,29 @@ async function fetchCocPlayerDetails(tag, force = false) {
   if (window.cocPlayerDetailsCache[k]) delete window.cocPlayerDetailsCache[k].p;
   return res;
 }
+window.getApiItemThCap = function (x, th, bh, grpHint = '') {
+  if (!x) return 0;
+  const gMax = Number(x.maxLevel || 0), cur = Number(x.level || 0);
+  const isBb = x.village === 'builderBase' || String(grpHint).startsWith('BB');
+  const hall = isBb ? (Number(bh) || 10) : (Number(th) || 18);
+  if (!isBb && HERO_TH_CAPS[x.name]) {
+    const hCap = HERO_TH_CAPS[x.name][hall] || 0;
+    if (hCap > 0) return Math.min(gMax || hCap, Math.max(cur, hCap));
+  }
+  const g = isBb ? (grpHint || 'BB Troop') : (grpHint || '');
+  const inf = typeof _lookupAsset === 'function' ? _lookupAsset(0, x.name, g, Math.max(1, cur || 1)) : null;
+  let cap = (inf && typeof _maxForHall === 'function') ? _maxForHall(inf, hall) : 0;
+  if (!isBb && (g === 'Equipment' || inf?.grp === 'Equipment') && (!cap || cap >= gMax)) {
+    if (gMax <= 18) cap = hall >= 14 ? 18 : (hall >= 12 ? 15 : (hall >= 10 ? 12 : 9));
+    else if (gMax <= 27) cap = hall >= 16 ? 27 : (hall >= 15 ? 24 : (hall >= 14 ? 21 : (hall >= 12 ? 18 : (hall >= 10 ? 15 : 12))));
+    else cap = hall >= 16 ? gMax : (hall >= 15 ? 27 : (hall >= 14 ? 24 : (hall >= 12 ? 18 : (hall >= 10 ? 15 : 12))));
+  }
+  if (!cap || cap <= 0) cap = gMax;
+  return gMax > 0 ? Math.min(gMax, Math.max(cur, cap)) : Math.max(cur, cap);
+};
 function calcPlayerProgress(pd) {
   if (!pd || !pd.townHallLevel) return null;
-  const th = pd.townHallLevel, hvHeroes = (pd.heroes || []).filter(h => h.village === 'home');
+  const th = pd.townHallLevel, bh = pd.builderHallLevel || 10, hvHeroes = (pd.heroes || []).filter(h => h.village === 'home');
   let curLvl = 0, curCap = 0, prevGap = 0, prevCapSum = 0;
   const heroChips = [];
   Object.entries(HERO_TH_CAPS).forEach(([name, caps]) => {
@@ -748,12 +768,14 @@ function calcPlayerProgress(pd) {
   });
   const heroRem = Math.max(0, curCap - curLvl);
   const rushPct = prevCapSum > 0 ? Math.min(100, Math.round((prevGap / prevCapSum) * 100)) : 0;
-  const labItems = [...(pd.troops || []), ...(pd.spells || [])].filter(x => x.village === 'home' && x.maxLevel > 0);
-  const labRem = labItems.reduce((s, x) => s + Math.max(0, x.maxLevel - x.level), 0);
-  const labMaxed = labItems.filter(x => x.level >= x.maxLevel).length;
-  const eqItems = (pd.heroEquipment || []).filter(x => x.maxLevel > 0);
-  const eqRem = eqItems.reduce((s, x) => s + Math.max(0, x.maxLevel - x.level), 0);
-  return { heroRem, rushPct, heroChips, labRem, labMaxed, labTotal: labItems.length, eqRem, eqMaxed: eqItems.filter(x => x.level >= x.maxLevel).length, eqTotal: eqItems.length };
+  const labItems = [...(pd.troops || []), ...(pd.spells || [])].filter(x => x.village === 'home' && x.maxLevel > 0)
+    .map(x => ({ lvl: x.level || 0, cap: window.getApiItemThCap(x, th, bh, 'Troop') }));
+  const labRem = labItems.reduce((s, x) => s + Math.max(0, x.cap - x.lvl), 0);
+  const labMaxed = labItems.filter(x => x.lvl >= x.cap).length;
+  const eqItems = (pd.heroEquipment || []).filter(x => x.maxLevel > 0)
+    .map(x => ({ lvl: x.level || 0, cap: window.getApiItemThCap(x, th, bh, 'Equipment') }));
+  const eqRem = eqItems.reduce((s, x) => s + Math.max(0, x.cap - x.lvl), 0);
+  return { heroRem, rushPct, heroChips, labRem, labMaxed, labTotal: labItems.length, eqRem, eqMaxed: eqItems.filter(x => x.lvl >= x.cap).length, eqTotal: eqItems.length };
 }
 
 const V_NAMES = {
