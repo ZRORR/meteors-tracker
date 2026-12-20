@@ -195,8 +195,8 @@ function renderGuestHomeHub(animateBody = false) {
   if (typeof setHomeLoadingState === 'function') setHomeLoadingState(false, false);
   if (fb) fb.classList.add('hidden');
   revealSiteFooter(); hub.classList.remove('hidden');
-  const extTag = window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' ? window.viewedClanTag : (window._guestAllowOwnClan ? '#88Q2PUGL' : '');
-  const extClan = extTag === '#88Q2PUGL' ? window.clanInfoCache : (extTag ? window.viewedClanCache?.[extTag] : null);
+  const extTag = window.viewedClanTag || '';
+  const extClan = extTag === '#88Q2PUGL' ? (window.viewedClanCache?.['#88Q2PUGL'] || (window._guestAllowOwnClan ? window.clanInfoCache : null)) : (extTag ? window.viewedClanCache?.[extTag] : null);
   if (extClan || window.viewedProfileTag) { renderClanHomeHub(extClan || { name: 'ClashFlare', tag: '#88Q2PUGL', memberList: [] }, animateBody); return; }
   if (!/[?&](clan|profile)=/i.test(window.location.search) && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'login', replace: true });
 
@@ -240,7 +240,8 @@ function syncAuthGateUI() {
   document.getElementById('footerClanLink')?.classList.toggle('hidden', locked);
   document.getElementById('footerClanDot')?.classList.toggle('hidden', locked);
   const hb = document.getElementById('headerBrandText'), hbi = document.getElementById('headerBrandLink')?.querySelector('svg');
-  if (hb) hb.textContent = locked ? 'Sign in to ClashFlare' : 'ClashFlare';
+  const browsingGuest = locked && Boolean(window.viewedProfileTag || window.viewedClanCache?.[window.viewedClanTag] || window._guestAllowOwnClan);
+  if (hb) hb.textContent = (locked && !browsingGuest) ? 'Sign in to ClashFlare' : 'ClashFlare';
   if (hbi) hbi.classList.toggle('hidden', locked);
   const hs = document.getElementById('headerSubtitle'), fc = document.getElementById('footerClanName');
   if (hs) hs.textContent = (!locked && currentMainView === 'tracker') ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
@@ -1131,32 +1132,21 @@ function openClanboardTab(tab, opts = {}) {
   switchMainView('clanboard', opts);
 }
 async function viewClanInHome(tag, opts = {}) {
-  const _tgt = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
-  if (opts.subTab) homeSubTab = opts.subTab;
-  else if (_tgt.length >= 4) homeSubTab = _tgt === '#88Q2PUGL' ? 'home' : 'clan';
   const norm = '#' + String(tag || '').replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
-  if (norm.length < 4 || (norm === '#88Q2PUGL' && !(isAuthGateActive() && opts.subTab === 'clan'))) {
-    window.viewedClanTag = '#88Q2PUGL'; window.viewedClanName = '';
-    if (isAuthGateActive()) { if (window._guestAllowOwnClan && window.clanInfoCache) { homeSubTab = 'clan'; renderClanHomeHub(window.clanInfoCache, true); } else renderGuestHomeHub(true); return; }
-    if (currentMainView !== 'home') return switchMainView('home', opts);
-    if (window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); else loadClanHomeInfo();
-    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: '', replace: Boolean(opts.replaceHistory) });
-    if (typeof syncDrawerControls === 'function') syncDrawerControls();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-  window.viewedClanTag = norm;
+  if (norm.length < 4) { if (isAuthGateActive()) guestBackToLogin(); return; }
+  const isGuest = isAuthGateActive() || isCocVerificationPending();
+  homeSubTab = opts.subTab || (isGuest || norm !== '#88Q2PUGL' ? 'clan' : 'home');
   window.viewedProfileTag = ''; window.viewedProfileName = '';
-  if (currentMainView !== 'home' && !isAuthGateActive()) switchMainView('home', { skipHistory: true });
-  if (window.viewedClanCache[norm]) {
-    const d = window.viewedClanCache[norm];
-    window.viewedClanName = d.name || norm;
-    renderClanHomeHub(d);
-        if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators();
-    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: norm, replace: Boolean(opts.replaceHistory) });
+  window.viewedClanTag = norm;
+  if (currentMainView !== 'home' && !isGuest) switchMainView('home', { skipHistory: true });
+  const cached = (norm === '#88Q2PUGL' && window.clanInfoCache?.name) ? window.clanInfoCache : (window.viewedClanCache?.[norm] || null);
+  if (cached) {
+    window.viewedClanName = cached.name || norm;
+    renderClanHomeHub(cached, true);
+    if (typeof syncUnreadIndicators === 'function') syncUnreadIndicators();
+    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: norm, homeTab: homeSubTab, replace: Boolean(opts.replaceHistory) });
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
+    window.scrollTo(0, 0); return;
   }
   if (typeof showToast === 'function') showToast(`Loading ${norm}...`);
   try {
@@ -1164,12 +1154,13 @@ async function viewClanInHome(tag, opts = {}) {
     const d = await r.json();
     if (!r.ok || !d?.name) { if (typeof showToast === 'function') showToast('Could not load clan'); return; }
     window.viewedClanCache[norm] = d;
+    if (norm === '#88Q2PUGL') window.clanInfoCache = d;
     window.viewedClanName = d.name;
     if (typeof saveRecentClan === 'function') saveRecentClan(d);
-    renderClanHomeHub(d);
-    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: norm, replace: Boolean(opts.replaceHistory) });
+    renderClanHomeHub(d, true);
+    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', clanTag: norm, homeTab: homeSubTab, replace: Boolean(opts.replaceHistory) });
     if (typeof syncDrawerControls === 'function') syncDrawerControls();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   } catch (e) { if (typeof showToast === 'function') showToast('Could not load clan'); }
 }
 window.viewedProfileTag = ''; window.viewedProfileName = '';
@@ -1343,10 +1334,11 @@ function renderClanHomeHub(d, animateBody = false) {
   const showClansSide = (homeSubTab === 'home' || homeSubTab === 'clan') && !(isAuthGateActive() || isCocVerificationPending());
   const bodyHtml = showClansSide
     ? `<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start"><div class="lg:col-span-7 space-y-4 sm:space-y-5">${rawBody}</div>${buildClansSidePanelHtml(d)}</div>${clanMem}`
-    : rawBody;
+    : (rawBody + (homeSubTab === 'clan' ? clanMem : ''));
   const _pChipScr = document.getElementById('homeProfChips')?.scrollLeft || 0;
-  const topTabsHtml = (isAuthGateActive() || isCocVerificationPending()) ? `<button type="button" onclick="guestBackToLogin()" class="px-0.5 py-0.5 text-xs font-semibold text-blue-600 dark:text-white">← Sign In</button>${(!isOwn || window._guestAllowOwnClan) ? `<button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${escapeHtml(d.name)}</button>` : ''}${window.viewedProfileTag ? `<button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${profTabLabel}</button>` : ''}` : `<button type="button" onclick="setHomeSubTab('home')" class="${tabCls('home')}">Home</button><button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${profTabLabel}</button><button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${isOwn ? 'Clan' : escapeHtml(d.name)}</button><button type="button" onclick="setHomeSubTab('events')" class="${tabCls('events')}">Events</button>`;
-  hub.innerHTML = `<div class="flex items-center gap-4 px-1">${topTabsHtml}</div><div id="homeTabBody" class="space-y-4 sm:space-y-5">${bodyHtml}</div>`;
+  const topTabsHtml = isGuest ? `<button type="button" onclick="guestBackToLogin()" class="px-0.5 py-0.5 text-xs font-medium text-zinc-400 hover:text-ink dark:hover:text-white">Sign In</button>${(d?.name && (d.tag !== '#88Q2PUGL' || window.viewedClanCache?.['#88Q2PUGL'] || window._guestAllowOwnClan)) ? `<span class="text-xs text-zinc-300 dark:text-zinc-700">/</span><button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${escapeHtml(d.name)}</button>` : ''}${window.viewedProfileTag ? `<span class="text-xs text-zinc-300 dark:text-zinc-700">/</span><button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${escapeHtml(targetProfPd?.name || window.viewedProfileName || targetProfTag)}</button>` : ''}` : `<button type="button" onclick="setHomeSubTab('home')" class="${tabCls('home')}">Home</button><button type="button" onclick="setHomeSubTab('profile')" class="${tabCls('profile')}">${profTabLabel}</button><button type="button" onclick="setHomeSubTab('clan')" class="${tabCls('clan')}">${isOwn ? 'Clan' : escapeHtml(d.name)}</button><button type="button" onclick="setHomeSubTab('events')" class="${tabCls('events')}">Events</button>`;
+  if (isGuest) { const hb = document.getElementById('headerBrandText'); if (hb) hb.textContent = 'ClashFlare'; }
+  hub.innerHTML = `<div class="flex items-center ${isGuest ? 'gap-2' : 'gap-4'} px-1">${topTabsHtml}</div><div id="homeTabBody" class="space-y-4 sm:space-y-5">${bodyHtml}</div>`;
   const _hpc = document.getElementById('homeProfChips'); if (_hpc && _pChipScr > 0) _hpc.scrollLeft = _pChipScr;
   if (animateBody) { const el = document.getElementById('homeTabBody'); if (el?.animate) try { el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 200, easing: 'cubic-bezier(0.22,1,0.36,1)' }); } catch (e) {} }
 }
