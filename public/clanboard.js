@@ -253,7 +253,7 @@ function ensureWarRushData(members) {
 function rushToneCls(v) {
   return v > 15 ? 'text-rose-600 dark:text-rose-400'
     : (v > 0 ? 'text-amber-600 dark:text-amber-400'
-    : 'text-emerald-600 dark:text-emerald-400');
+    : 'text-zinc-400 dark:text-zinc-500');
 }
 window.warOppPending = window.warOppPending || new Set();
 function ensureWarOppDetails(members) {
@@ -299,7 +299,7 @@ function renderWarBoard(d, canCopy) {
 
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
-    const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="" class="w-6 h-6 object-contain shrink-0 hidden sm:block" />` : '';
+    const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="TH${mTh}" class="w-7 h-7 object-contain shrink-0" />` : '';
     const posBadge = `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-600 dark:text-zinc-300">${m.pos}</span>`;
 
     if (isPrep) {
@@ -308,23 +308,27 @@ function renderWarBoard(d, canCopy) {
       const mPwr = mTh > 0 && rv !== undefined ? (mTh * 100 - rv * 1.2) : null;
       const oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
       const pwrDiff = mPwr !== null && oPwr !== null ? Math.round(mPwr - oPwr) : null;
-      const pwrPill = pwrDiff !== null
-        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff >= 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}">${pwrDiff >= 0 ? '+' : ''}${pwrDiff}</span>`
+      const pwrPill = (pwrDiff !== null && pwrDiff !== 0)
+        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}">${pwrDiff > 0 ? '+' : ''}${pwrDiff}</span>`
         : '';
       const oppT = String(m.oppTag || '').trim().toUpperCase();
       const oppPd = oppT ? window.cocPlayerDetailsCache?.[oppT]?.data : null;
       const oppNm = m.oppName || oppPd?.name || '';
-      const oppThImg = m.oppTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${m.oppTh}.webp" alt="" class="w-5 h-5 object-contain shrink-0 hidden sm:inline-block" />` : '';
+      const oppThImg = m.oppTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${m.oppTh}.webp" alt="TH${m.oppTh}" class="w-7 h-7 object-contain shrink-0" />` : '';
+      const oppSub = [orv !== undefined ? `<span class="text-[10px] font-mono ${rushToneCls(orv)}">${orv === 0 ? 'Maxed' : orv + '%'}</span>` : '', pwrPill].filter(Boolean).join('');
       const oppInner = m.oppTh
-        ? `<div class="inline-flex items-center gap-1.5 justify-end">${oppThImg}<div class="text-right min-w-0">${oppNm ? `<div class="text-[11px] font-bold text-ink dark:text-zinc-200 truncate max-w-[110px] sm:max-w-[140px]">${escapeHtml(oppNm)}</div>` : ''}<div class="inline-flex items-center gap-1 justify-end"><span class="font-mono text-[10.5px] font-bold text-zinc-500 dark:text-zinc-400">TH${m.oppTh}</span>${orv !== undefined ? `<span class="text-[10px] font-mono ${rushToneCls(orv)}">${orv}%</span>` : ''}${pwrPill}</div></div></div>`
+        ? `<div class="inline-flex items-center gap-2 justify-end"><div class="text-right min-w-0">${oppNm ? `<div class="text-xs font-bold text-ink dark:text-zinc-200 truncate max-w-[110px] sm:max-w-[140px]">${escapeHtml(oppNm)}</div>` : ''}${oppSub ? `<div class="inline-flex items-center gap-1 justify-end mt-0.5">${oppSub}</div>` : ''}</div>${oppThImg}</div>`
         : `<span class="text-xs font-mono text-zinc-400">#${m.pos}</span>`;
       const oppCol = oppT
         ? `<button type="button" data-ptag="${escapeHtml(oppT)}" data-pname="${escapeHtml(oppNm || oppT)}" onclick="openProfileFromEl(this)" class="inline-flex items-center justify-end text-right hover:opacity-75 active:scale-95 transition-opacity">${oppInner}</button>`
         : oppInner;
+      const ourSub = rv !== undefined
+        ? `<div class="text-[10px] font-mono mt-0.5"><span class="${rushToneCls(rv)}">${rv === 0 ? 'Maxed' : rv + '% rushed'}</span></div>`
+        : (mTh <= 0 ? `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">TH—</div>` : '');
 
       return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
         `<td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td>` +
-        `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="text-[10px] font-mono text-zinc-400 mt-0.5">TH${mTh || '—'}${rv !== undefined ? ` • <span class="${rushToneCls(rv)}">${rv === 0 ? 'Maxed' : rv + '% rushed'}</span>` : ''}</div></div></button></td>` +
+        `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[125px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div>${ourSub}</div></button></td>` +
         `<td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${oppCol}</td></tr>`;
     }
 
@@ -362,20 +366,32 @@ function renderWarBoard(d, canCopy) {
 
   let extraStatHtml = '';
   if (isPrep && all.length) {
-    let ourSum = 0, oppSum = 0, rushReady = 0;
+    let ourSum = 0, oppSum = 0, rushReady = 0, ourRushSum = 0, ourRushCnt = 0, oppRushSum = 0, oppRushCnt = 0, oppThSum = 0, oppThCnt = 0;
     all.forEach(m => {
       const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0, ot = m.oppTh || 0;
       const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
       const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
       if (mt > 0) ourSum += Math.max(0, mt * 100 - (rv ?? 0) * 1.2);
-      if (ot > 0) oppSum += Math.max(0, ot * 100 - (orv ?? 0) * 1.2);
+      if (ot > 0) { oppSum += Math.max(0, ot * 100 - (orv ?? 0) * 1.2); oppThSum += ot; oppThCnt++; }
+      if (rv !== undefined) { ourRushSum += rv; ourRushCnt++; }
+      if (orv !== undefined) { oppRushSum += orv; oppRushCnt++; }
       if (rv !== undefined && (!m.oppTag || orv !== undefined)) rushReady++;
     });
     const totP = ourSum + oppSum, ourPct = totP > 0 ? (ourSum / totP) * 100 : 50, oppPct = 100 - ourPct;
     const edge = Number((ourPct - oppPct).toFixed(1));
     const edgeTxt = rushReady < all.length ? `Scouting ${rushReady}/${all.length}` : (Math.abs(edge) < 0.2 ? 'Even' : (edge > 0 ? `+${edge.toFixed(1)}% Edge` : `${edge.toFixed(1)}%`));
     const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
-    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3.5 py-3 shadow-apple space-y-2"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div><div class="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div></div><div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>Us: ${ourPct.toFixed(1)}% (${Math.round(ourSum/all.length)})</span><span>Opp: ${oppPct.toFixed(1)}% (${Math.round(oppSum/all.length)})</span></div></div>`;
+    const ourAvg = Math.round(ourSum / all.length), oppAvg = Math.round(oppSum / all.length);
+    const ourSub = [avgTh !== '—' ? `TH${avgTh}` : '', ourRushCnt ? `${Math.round(ourRushSum / ourRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
+    const oppSub = [oppThCnt ? `TH${(oppThSum / oppThCnt).toFixed(1)}` : '', oppRushCnt ? `${Math.round(oppRushSum / oppRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
+    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
+      `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div>` +
+      `<div class="grid grid-cols-2 gap-2 tabular-nums">` +
+      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5"><div class="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100"></span>Us</span><span class="font-mono font-bold text-ink dark:text-zinc-200">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div>` +
+      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5"><div class="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold">Opp<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div>` +
+      `</div>` +
+      `<div class="relative h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div><span aria-hidden="true" class="absolute bg-white dark:bg-zinc-900" style="left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);"></span></div>` +
+      `</div>`;
   }
   const body = tbl;
   return { title: 'War Board', bar, tbl: body, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
