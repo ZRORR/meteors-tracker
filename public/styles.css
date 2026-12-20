@@ -245,8 +245,8 @@ button:focus:not(:focus-visible) { outline: none; }
 #mainContainer { min-height: calc(100vh - 4rem); }
 
 #drawerClanboardSub .accordion-inner {
-  margin: 0.1rem 0 0.25rem 0.95rem !important;
-  padding-left: 0.65rem !important;
+  margin: 0.1rem 0 0.25rem 0.83rem !important;
+  padding-left: 0.72rem !important;
   border-left: none !important;
 }
 #drawerClanboardSub .accordion-inner > div {
@@ -256,15 +256,16 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 #drawerClanboardSub [data-cb-nav] { position: relative; }
 #drawerClanboardSub [data-cb-nav]::before {
-  content: ""; position: absolute; left: -0.65rem; top: -0.125rem; bottom: -0.125rem;
+  content: ""; position: absolute; left: -0.72rem; top: -0.125rem; bottom: -0.125rem;
   border-left: 1.5px solid #e4e4e7; pointer-events: none;
 }
 #drawerClanboardSub [data-cb-nav]::after {
-  content: ""; position: absolute; left: -0.65rem; top: 0; height: 52%; width: 0.42rem;
+  content: ""; position: absolute; left: -0.72rem; top: 0; height: 52%; width: 0.45rem;
   border-left: 1.5px solid #e4e4e7; border-bottom: 1.5px solid #e4e4e7;
   border-bottom-left-radius: 6px; pointer-events: none;
 }
-#drawerClanboardSub [data-cb-nav]:last-child::before { display: none; }
+#drawerClanboardSub [data-cb-nav]:last-child::before,
+#drawerClanboardSub [data-cb-nav]:nth-last-child(1 of :not(.hidden))::before { display: none; }
 .dark #drawerClanboardSub [data-cb-nav]::before,
 .dark #drawerClanboardSub [data-cb-nav]::after { border-color: #3f3f46; }
 .hero-rush-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; }
