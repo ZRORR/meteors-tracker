@@ -234,5 +234,5 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 
 @media (max-width: 639px) {
-  #mainContainer { padding-bottom: 3.75rem; }
+  #mainContainer.has-visible-footer { padding-bottom: 3.75rem; }
 }
