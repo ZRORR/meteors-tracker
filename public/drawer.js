@@ -1660,7 +1660,7 @@ function syncDrawerClanboardMenu(isBoard, isMeteors = true) {
     if (el.dataset.cbNav === 'cg') el.classList.toggle('hidden', !isMeteors);
     const on = isBoard && el.dataset.cbNav === curCb;
     el.className = (el.dataset.cbNav === 'cg' && !isMeteors ? 'hidden ' : '') +
-      'w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-left text-[11.5px] font-semibold transition-colors ' +
+      'w-full px-2 py-1 rounded-xl flex items-center justify-between text-left text-[11.5px] font-semibold transition-colors ' +
       (on ? 'bg-blue-50/90 dark:bg-zinc-800 text-blue-600 dark:text-white' : 'text-zinc-500 dark:text-zinc-400 hover:text-ink dark:hover:text-zinc-200');
     el.querySelector('.cb-sub-dot')?.classList.toggle('hidden', !on);
   });
