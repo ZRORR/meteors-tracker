@@ -241,3 +241,5 @@ button:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 639px) {
   #siteFooter { margin-top: 3.75rem !important; }
 }
+
+#mainContainer { min-height: calc(100vh - 4rem); }

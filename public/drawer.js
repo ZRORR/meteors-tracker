@@ -814,6 +814,22 @@ function fmtRem(ms) {
   return d > 0 ? `${d}d ${h}h` : (h > 0 ? `${h}h ${mn}m` : `${mn}m`);
 }
 let _vdCat = 'All', _vdOpen = false, _vdLay = (() => { try { return localStorage.getItem('meteors_vd_layout_v1') || 'tiles'; } catch (e) { return 'grid'; } })();
+function openProfileProgressFromDrawer() {
+  window.viewedProfileTag = ''; window.viewedProfileName = '';
+  window._profSubTab = 'progress';
+  homeSubTab = 'profile';
+  if (typeof closeSideDrawer === 'function') closeSideDrawer();
+  if (typeof currentMainView !== 'undefined' && currentMainView !== 'home' && typeof switchMainView === 'function') {
+    switchMainView('home');
+  } else if (typeof renderClanHomeHub === 'function') {
+    if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', homeTab: 'profile', profileTag: '' });
+    const d = (window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag])
+      ? window.viewedClanCache[window.viewedClanTag]
+      : (window.clanInfoCache || { name: 'mEtEorsClashed5', tag: '#88Q2PUGL', memberList: [] });
+    renderClanHomeHub(d, true);
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 function toggleVillageDetails() { _vdOpen = !_vdOpen; renderDrawerAccountPane(false); }
 function setVillageDetailCat(cat) { _vdCat = cat; renderDrawerAccountPane(false); }
 function setVillageDetailLayout(lay) { _vdLay = lay; try { localStorage.setItem('meteors_vd_layout_v1', lay); } catch (e) {} renderDrawerAccountPane(false); }
@@ -1200,9 +1216,8 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         <div class="space-y-2">${vGroupedHtml}</div>
         <div class="flex items-center justify-between gap-2 pt-1 border-t border-line/60 dark:border-zinc-800 text-[9.5px] font-mono text-zinc-400">
           <span class="truncate">${[vData.th ? `TH${vData.th}` : '', vData.bh ? `BH${vData.bh}` : '', vData.counts?.buildings ? `Bldgs ${vData.counts.buildings}` : '', vData.walls ? `Walls ${vData.walls}` : ''].filter(Boolean).join(' • ')}</span>
-          ${vData.items?.length ? `<button type="button" onclick="toggleVillageDetails()" class="font-sans font-bold text-blue-600 dark:text-white shrink-0 hover:underline">${_vdOpen ? 'Hide Details' : `Full Details (${vData.items.length})`}</button>` : ''}
+          ${vData.items?.length ? `<button type="button" onclick="openProfileProgressFromDrawer()" class="font-sans font-bold text-blue-600 dark:text-white shrink-0 hover:underline">Full Details (${vData.items.length}) ›</button>` : ''}
         </div>
-        ${_vdOpen ? window.getVillageDetailsHtml(vData, 'setVillageDetailCat', false, pd) : ''}
       </div>` : `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2 space-y-1.5">
         <div class="flex items-center justify-between gap-2 text-[10px]">
