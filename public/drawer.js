@@ -1347,11 +1347,56 @@ function _searchLocalPlayers(q) {
     map.set(t, { tag: t, name: name || prev.name || t, th: th || prev.th || 0 });
   };
   (window.clanInfoCache?.memberList || []).forEach(m => add(m.tag, m.name, m.th));
+  Object.values(window.viewedClanCache || {}).forEach(c => (c?.memberList || []).forEach(m => add(m.tag, m.name, m.th)));
+  Object.values(window.cocPlayerDetailsCache || {}).forEach(e => { if (e?.data?.tag) add(e.data.tag, e.data.name, e.data.townHallLevel); });
   (typeof currentRows !== 'undefined' ? currentRows : []).forEach(r => add(r.tag, r.name, 0));
   (typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : []).forEach(a => add(a.tag, a.name, a.th));
+  getRecentClans().filter(x => x.type === 'player').forEach(x => add(x.tag, x.name, 0));
   return Array.from(map.values()).filter(p => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)).slice(0, 5);
 }
-let _drawerSearchActive = false;
+let _drawerSearchActive = false, _smartSearchBusy = false;
+async function smartSearchTag(rawTag, btnEl = null) {
+  const tag = '#' + String(rawTag || '').replace(/^#+/, '').replace(/[^0-9A-Z]/gi, '').toUpperCase();
+  if (tag.length < 4 || _smartSearchBusy) return;
+  if (tag === '#88Q2PUGL' || window.viewedClanCache?.[tag]) {
+    const i = document.getElementById('drawerClanSearchInput'); if (i) i.value = '';
+    openClanFromSearch(tag);
+    return;
+  }
+  const localExact = _searchLocalPlayers(tag.toLowerCase()).find(p => p.tag === tag);
+  if (localExact || window.cocPlayerDetailsCache?.[tag]?.data) {
+    openPlayerFromSearch(tag, localExact?.name || window.cocPlayerDetailsCache?.[tag]?.data?.name || tag);
+    return;
+  }
+  _smartSearchBusy = true;
+  const orig = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) btnEl.innerHTML = `<span class="font-bold text-blue-600 dark:text-white">Searching ${escapeHtml(tag)}...</span>`;
+  else if (typeof showToast === 'function') showToast(`Searching ${tag}...`);
+  try {
+    const cr = await fetch(`${COC_VERIFY_URL}?clanTag=${encodeURIComponent(tag)}`, { cache: 'no-store' });
+    const cd = cr.ok ? await cr.json().catch(() => null) : null;
+    if (cd?.name) {
+      window.viewedClanCache = window.viewedClanCache || {};
+      window.viewedClanCache[tag] = cd;
+      window.viewedClanName = cd.name;
+      saveRecentClan(cd);
+      const i = document.getElementById('drawerClanSearchInput'); if (i) i.value = '';
+      if (typeof closeSideDrawer === 'function') closeSideDrawer();
+      if (typeof viewClanInHome === 'function') viewClanInHome(tag);
+      return;
+    }
+    if (typeof fetchCocPlayerDetails === 'function') {
+      const pd = await fetchCocPlayerDetails(tag);
+      if (pd?.tag) { openPlayerFromSearch(pd.tag, pd.name || pd.tag); return; }
+    }
+    if (typeof showToast === 'function') showToast(`No clan or player found for ${tag}`);
+  } catch (e) {
+    if (typeof showToast === 'function') showToast(`Could not search ${tag}`);
+  } finally {
+    _smartSearchBusy = false;
+    if (btnEl && btnEl.isConnected) btnEl.innerHTML = orig;
+  }
+}
 function renderDrawerSearchMode() {
   const panel = document.getElementById('drawerSearchModePanel'), mainSecs = document.getElementById('drawerMainSections'), cancelBtn = document.getElementById('drawerSearchCancelBtn');
   if (mainSecs) mainSecs.classList.toggle('hidden', _drawerSearchActive);
@@ -1360,14 +1405,12 @@ function renderDrawerSearchMode() {
   panel.classList.toggle('hidden', !_drawerSearchActive);
   if (!_drawerSearchActive) return;
   const raw = document.getElementById('drawerClanSearchInput')?.value.trim() || '', m = raw.match(/tag=([0-9A-Z]+)/i);
-  const isPlayerUrl = /OpenPlayerProfile/i.test(raw);
   const tagCandidate = m ? m[1] : (!/\s/.test(raw) ? raw.replace(/^#+/, '').replace(/[^0-9A-Z]/gi, '') : '');
-  const tag = tagCandidate.length >= 3 ? ('#' + tagCandidate.toUpperCase()) : '';
+  const tag = (raw.startsWith('#') ? tagCandidate.length >= 3 : tagCandidate.length >= 4) ? ('#' + tagCandidate.toUpperCase()) : '';
   const list = getRecentClans();
   const localMatches = _searchLocalPlayers(raw.toLowerCase());
-  const clanBtn = `<button type="button" onclick="openClanFromSearch('${escapeHtml(tag)}')" class="rounded-2xl bg-blue-50/80 dark:bg-zinc-800/80 px-3 py-2.5 flex items-center justify-between gap-1 text-left text-xs active:scale-[0.99]"><div class="min-w-0"><div class="text-[10px] font-semibold text-blue-600 dark:text-zinc-400">Clan</div><div class="font-mono font-bold text-ink dark:text-white truncate">${escapeHtml(tag)}</div></div><span class="text-blue-500 dark:text-white text-sm shrink-0">›</span></button>`;
-  const playerBtn = `<button type="button" onclick="openPlayerFromSearch('${escapeHtml(tag)}')" class="rounded-2xl bg-zinc-100/90 dark:bg-zinc-800/80 px-3 py-2.5 flex items-center justify-between gap-1 text-left text-xs active:scale-[0.99]"><div class="min-w-0"><div class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Player</div><div class="font-mono font-bold text-ink dark:text-white truncate">${escapeHtml(tag)}</div></div><span class="text-zinc-400 dark:text-white text-sm shrink-0">›</span></button>`;
-  const quick = tag ? `<div class="grid grid-cols-2 gap-2">${isPlayerUrl ? (playerBtn + clanBtn) : (clanBtn + playerBtn)}</div>` : '';
+  const quickFn = /OpenPlayerProfile/i.test(raw) ? `openPlayerFromSearch('${escapeHtml(tag)}')` : (/OpenClanProfile/i.test(raw) ? `openClanFromSearch('${escapeHtml(tag)}')` : `smartSearchTag('${escapeHtml(tag)}', this)`);
+  const quick = tag ? `<button type="button" onclick="${quickFn}" class="w-full rounded-2xl bg-blue-50/80 dark:bg-zinc-800/80 px-3.5 py-3 flex items-center justify-between gap-2 text-left text-xs active:scale-[0.99]"><span class="min-w-0 truncate"><span class="font-bold text-blue-600 dark:text-white">Search ${escapeHtml(tag)}</span> <span class="text-[11px] text-zinc-500 dark:text-zinc-400">• Clan or Player</span></span><span class="text-blue-500 dark:text-white text-sm shrink-0">›</span></button>` : '';
   const matchesHtml = localMatches.length
     ? `<div class="space-y-1.5"><div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Players</div><div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${localMatches.map(p => `<button type="button" onclick="openPlayerFromSearch('${escapeHtml(p.tag)}', '${escapeHtml(p.name)}')" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-zinc-100/70 dark:hover:bg-zinc-800"><span class="inline-flex items-center gap-2 min-w-0">${p.th > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${p.th}.webp" alt="" class="w-6 h-6 object-contain shrink-0" />` : ''}<span class="font-semibold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}</span></span><span class="font-mono text-[10.5px] text-zinc-400 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('')}</div></div>`
     : '';
@@ -1411,8 +1454,7 @@ function submitDrawerClanSearch(e) {
   if (exact) { openPlayerFromSearch(exact.tag, exact.name); return; }
   if (/\s/.test(raw) && matches.length) { openPlayerFromSearch(matches[0].tag, matches[0].name); return; }
   if (tag.length < 4) { if (typeof showToast === 'function') showToast('Enter a valid #Tag or Player name'); return; }
-  if (inp) inp.value = '';
-  openClanFromSearch(tag);
+  smartSearchTag(tag);
 }
 function openClanSearchInDrawer() {
   openSideDrawer();
