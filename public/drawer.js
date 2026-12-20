@@ -1259,14 +1259,14 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
     }).join('') : '';
     const heroHtml = prog ? `
       <div class="rounded-xl bg-white dark:bg-zinc-900 p-2.5 space-y-2">
-        <div class="flex items-center justify-between text-[10px] font-semibold">
-          <span class="text-muted dark:text-zinc-400">Hero Rush <span class="font-mono font-extrabold ${prog.rushPct > 15 ? 'text-rose-600 dark:text-rose-400' : (prog.rushPct > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500')}">${prog.rushPct}%</span></span>
-          <span class="font-mono text-zinc-500 dark:text-zinc-400">${prog.heroRem} lvls left</span>
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <span class="font-bold text-ink dark:text-zinc-100">Hero Rush</span>
+          <div class="flex items-center gap-1.5 shrink-0"><span class="px-1.5 py-0.5 rounded-full font-mono font-bold ${prog.rushPct > 15 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : (prog.rushPct > 0 ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500')}">${prog.rushPct}% Rush</span><span class="font-mono text-zinc-400">${prog.heroRem} left</span></div>
         </div>
         <div class="grid grid-cols-3 gap-1.5">${heroChipsHtml}</div>
-        <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400 pt-1 border-t border-line/60 dark:border-zinc-800">
-          <span>Lab ${prog.labMaxed}/${prog.labTotal} (${prog.labRem} left)</span>
-          <span>Equip ${prog.eqRem} left</span>
+        <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+          <div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/70 px-2 py-1 flex items-center justify-between gap-1"><span class="text-muted dark:text-zinc-400">Lab ${prog.labMaxed}/${prog.labTotal}</span><span class="font-mono font-bold text-ink dark:text-zinc-100">${prog.labRem} left</span></div>
+          <div class="rounded-lg bg-zinc-50 dark:bg-zinc-800/70 px-2 py-1 flex items-center justify-between gap-1"><span class="text-muted dark:text-zinc-400">Equip</span><span class="font-mono font-bold text-ink dark:text-zinc-100">${prog.eqRem} left</span></div>
         </div>
       </div>` : `<div class="rounded-xl bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] text-muted dark:text-zinc-400">Loading player stats...</div>`;
     const curCnt = typeof getUnreadCountForAccount === 'function' ? getUnreadCountForAccount(curTag, typeof isAcctInClan === 'function' ? isAcctInClan(curTag) : true) : 0;

@@ -243,3 +243,12 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 
 #mainContainer { min-height: calc(100vh - 4rem); }
+
+#drawerClanboardSub .accordion-inner {
+  margin-left: 1.05rem;
+  padding-left: 0.65rem;
+  border-left: 1.5px solid #e4e4e7;
+}
+.dark #drawerClanboardSub .accordion-inner {
+  border-left-color: #3f3f46;
+}
