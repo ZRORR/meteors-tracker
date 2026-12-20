@@ -206,11 +206,13 @@ function syncNotifControls(animateCd = false) {
   ['pinnedFirst','pinnedRise','pinnedDrop'].forEach(k => { const lb = document.querySelector(`[data-notif-key="${k}"]`)?.closest('label'); if (lb) { lb.classList.remove('opacity-50'); lb.classList.toggle('opacity-35', !_pin); lb.classList.toggle('pointer-events-none', !_pin); lb.classList.toggle('cursor-not-allowed', !_pin); } });
   syncNotifCountdowns(animateCd);
   if (badge) {
-    badge.textContent = perm === 'denied' ? 'Blocked' : (on && hasTok ? 'Active' : (on ? 'Ready' : 'Off'));
-    badge.className = perm === 'denied' ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400'
-      : (on && hasTok ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-      : (on ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300'
-      : 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'));
+    const [lbl, cls, dot] = perm === 'denied'
+      ? ['Blocked', 'bg-rose-500/10 text-rose-600 dark:text-rose-400', 'bg-rose-500']
+      : (on && hasTok ? ['Active', 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', 'bg-emerald-500']
+      : (on ? ['Ready', 'bg-amber-500/10 text-amber-700 dark:text-amber-300', 'bg-amber-500']
+      : ['Off', 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300', 'bg-zinc-400']));
+    badge.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${cls}`;
+    badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dot}"></span><span>${lbl}</span>`;
   }
 }
 
@@ -1537,8 +1539,6 @@ function injectDrawerBrand() {
   }
   const cp = document.getElementById('drawerAcctCountPill');
   if (cp) cp.className = cp.classList.contains('hidden') ? 'hidden' : 'text-[11px] font-semibold text-zinc-400 shrink-0';
-  const stBadge = document.getElementById('notifStatusBadge');
-  if (stBadge) stBadge.className = 'text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0';
   const dSlot = document.getElementById('drawerDiscordSlot');
   if (dSlot) dSlot.className = 'mt-1.5 flex items-center justify-between gap-2 text-[11px]';
 }

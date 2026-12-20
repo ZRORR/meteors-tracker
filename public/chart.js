@@ -37,19 +37,19 @@ function ensureChartCardLayout() {
     '    <button id="chartScopeAllBtn" type="button" onclick="setChartScope(\'all\')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold">All</button>',
     '    <button id="chartScopeTop10Btn" type="button" onclick="setChartScope(\'top10\')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold">Top 10</button>',
     '  </div>',
-    '  <div class="flex items-center gap-1.5 min-w-0">',
-    '    <div id="chartPotentialToggleWrap" class="grid items-center transition-all duration-200 overflow-hidden" style="grid-template-columns:0fr;opacity:0;pointer-events:none;">',
-    '      <div class="min-w-0 flex items-center gap-1.5 pr-1">',
-    '        <svg id="chartPotentialFlag" class="w-3 h-3 shrink-0 text-zinc-400" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2 4 2 4H5"/></svg>',
+    '  <div class="flex items-center justify-end gap-1.5 ml-auto min-w-0">',
+    '    <button id="chartPotentialBadge" type="button" onclick="togglePotentialPlan()" aria-expanded="false" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-500/10 text-rose-600 dark:text-rose-400">',
+    '      <span id="chartPotentialBadgeText">Potential</span>',
+    '      <svg id="chartPotentialBadgeChevron" class="w-3 h-3 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>',
+    '    </button>',
+    '    <div id="chartPotentialToggleWrap" class="grid items-center transition-all duration-200 overflow-hidden shrink-0" style="grid-template-columns:0fr;opacity:0;pointer-events:none;">',
+    '      <div class="min-w-0 flex items-center gap-1.5 pl-1">',
+    '        <svg id="chartPotentialFlag" class="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3v18M5 4h11l-2 4 2 4H5"/></svg>',
     '        <button id="chartPotentialToggleBtn" type="button" role="switch" aria-checked="true" onclick="toggleShowPotential()" class="relative inline-flex items-center w-8 h-[18px] rounded-full bg-rose-600 shrink-0">',
     '          <span id="chartPotentialKnob" class="inline-block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform translate-x-[16px]"></span>',
     '        </button>',
     '      </div>',
     '    </div>',
-    '    <button id="chartPotentialBadge" type="button" onclick="togglePotentialPlan()" aria-expanded="false" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-500/10 text-rose-600 dark:text-rose-400">',
-    '      <span id="chartPotentialBadgeText">Potential</span>',
-    '      <svg id="chartPotentialBadgeChevron" class="w-3 h-3 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>',
-    '    </button>',
     '  </div>',
     '</div>',
     '<div id="chartPotentialPlan" class="accordion-panel"><div class="accordion-inner">',
@@ -413,7 +413,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
       borderColor: blue, backgroundColor: dark ? 'rgba(56,189,248,0.14)' : 'rgba(37,99,235,0.12)',
       pointBackgroundColor: blue, borderWidth: 2.4, tension: 0.32,
       pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3.5 : 0), pointHoverRadius: 5.5,
-      segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 1
+      segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 0
     },
     {
       label: 'Clan Avg', isAvg: true, fill: false, data: avgSeries.map((y, i) => ({ x: i, y })),
@@ -426,7 +426,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
       label: `#1 ${leaderItem.pl.name}`, isLeader: true, fill: false, data: leaderSeries.map((y, i) => ({ x: i, y })),
       borderColor: amber, backgroundColor: amber, pointBackgroundColor: amber, borderWidth: 2, tension: 0.32,
       pointRadius: pts.map((p, i) => (i === todayIdx || p.day === lastDay) ? 3 : 0), pointHoverRadius: 5,
-      segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 2
+      segment: { borderDash: ctx => (pts[ctx.p1DataIndex]?.isEstPt ? [5, 4] : undefined) }, order: 1
     });
   }
 
@@ -445,7 +445,7 @@ function _buildTowerChartData(players, searchQuery, dark, canEst, isEst, scope) 
     datasets.push({
       label: `Potential (#${potInfo.rank})`, isPotential: true, fill: false, data: potData,
       borderColor: red, backgroundColor: red, pointBackgroundColor: red, borderWidth: 1.8, borderDash: [4, 4],
-      tension: 0.32, pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4 : 0), pointHoverRadius: 5.5, order: 0
+      tension: 0.32, pointRadius: pts.map((_, i) => i === pts.length - 1 ? 4 : 0), pointHoverRadius: 5.5, order: 2
     });
     setPotBadgeVisible(true, potInfo, youItem.est);
   } else setPotBadgeVisible(false);
@@ -507,7 +507,7 @@ function renderActivityChart(players, searchQuery, opts = {}) {
     activityChartInstance = new Chart(canvas.getContext('2d'), {
       type: 'line', data: { labels: built.labels, datasets: built.datasets }, plugins: [trajectoryGuidePlugin],
       options: {
-        responsive: true, maintainAspectRatio: false, animation: { duration: opts.animate ? 350 : 0 },
+        responsive: true, maintainAspectRatio: false, layout: { padding: { right: 8, top: 10 } }, animation: { duration: opts.animate ? 350 : 0 },
         interaction: { mode: 'index', intersect: false },
         scales: {
           x: {
