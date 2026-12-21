@@ -257,7 +257,7 @@ function syncDrawerAccount() {
   if (!outEl || !inEl) return;
   outEl.classList.toggle('hidden', Boolean(pin)); inEl.classList.toggle('hidden', !pin);
   if (pin) {
-    document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked());
+    document.getElementById('drawerAcctVerifiedIcon')?.classList.toggle('hidden', !isCocAccountLocked() || (typeof getVerifiedCocAccount==='function' && getVerifiedCocAccount()?.verified === false));
     const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === (pin.tag || '').toUpperCase());
     const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
     const pt = String(pin.tag || '').toUpperCase();
@@ -607,15 +607,18 @@ function getVerifiedAccountsList() {
 function saveVerifiedAccountsList(list) { try { localStorage.setItem(COC_ACCOUNTS_KEY, JSON.stringify(list)); } catch (e) {} }
 function applyVerifiedCocAccount(acc) {
   if (!acc || !acc.tag) return;
-  const norm = { tag: acc.tag.toUpperCase(), name: acc.name || acc.tag, xp: acc.xp || 0, th: acc.th || 0, verifiedAt: acc.verifiedAt || Date.now() };
+  const isVer = acc.verified !== false;
+  const norm = { tag: acc.tag.toUpperCase(), name: acc.name || acc.tag, xp: acc.xp || 0, th: acc.th || 0, verified: isVer, verifiedAt: acc.verifiedAt || Date.now() };
   const list = getVerifiedAccountsList(), ex = list.findIndex(x => x.tag.toUpperCase() === norm.tag);
   if (ex >= 0) list[ex] = { ...list[ex], ...norm }; else list.unshift(norm);
   saveVerifiedAccountsList(list);
   localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(norm));
   localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: norm.tag, name: norm.name }));
-  if (window.verifiedTagsSet) window.verifiedTagsSet.add(norm.tag);
-  const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
-  if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(norm.tag)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm.tag, name: norm.name, verifiedAt: norm.verifiedAt }) }).catch(() => {});
+  if (isVer) {
+    if (window.verifiedTagsSet) window.verifiedTagsSet.add(norm.tag);
+    const _b = String(FIREBASE_RTDB_URL || '').trim().replace(/\/+$/, '');
+    if (_b) fetch(`${_b}/verifiedAccounts/${tokenKey(norm.tag)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: norm.tag, name: norm.name, verifiedAt: norm.verifiedAt }) }).catch(() => {});
+  }
   toggleDrawerSignupForm(false);
   ['drawerCocInput','drawerCocApiToken','addCocInput','addCocApiToken'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(true);
@@ -625,7 +628,7 @@ function applyVerifiedCocAccount(acc) {
   if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
   else syncDrawerControls();
   syncPushSubscription(false); renderDrawerAccountPane(false, true);
-  if (typeof showToast === 'function') showToast(`Verified & linked ${norm.name}`);
+  if (typeof showToast === 'function') showToast(isVer ? `Verified & linked ${norm.name}` : `Added ${norm.name} (unverified)`);
 }
 function setActiveCocAccount(tag) {
   const acc = getVerifiedAccountsList().find(x => x.tag.toUpperCase() === String(tag || '').toUpperCase());
@@ -690,6 +693,17 @@ function onAddCocInput(val) {
   if (!matches.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   box.classList.remove('hidden');
   box.innerHTML = matches.map(p => `<button type="button" onclick="document.getElementById('addCocInput').value='${escapeHtml(p.tag)}'; document.getElementById('addCocSuggestions').classList.add('hidden'); document.getElementById('addCocApiToken').focus();" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between text-left text-[11px]"><span class="font-semibold text-ink dark:text-zinc-100 truncate">${escapeHtml(p.name)}</span><span class="font-mono text-zinc-400 ml-2 shrink-0">${escapeHtml(p.tag)}</span></button>`).join('');
+}
+async function addUnverifiedCocAccount(inputId = 'addCocInput', errId = 'addCocError') {
+  const errEl = document.getElementById(errId), raw = document.getElementById(inputId)?.value.trim() || '';
+  const showErr = m => { if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); } };
+  if (errEl) errEl.classList.add('hidden');
+  const norm = '#' + raw.replace(/^#+/, '').replace(/\s+/g, '').toUpperCase();
+  if (norm.length < 4) { showErr('Enter a valid Player #Tag.'); return; }
+  if (typeof showToast === 'function') showToast(`Looking up ${norm}...`);
+  const pd = typeof fetchCocPlayerDetails === 'function' ? await fetchCocPlayerDetails(norm, true) : null;
+  if (!pd?.tag) { showErr(`Player ${norm} not found.`); return; }
+  applyVerifiedCocAccount({ tag: pd.tag, name: pd.name || pd.tag, xp: pd.expLevel || 0, th: pd.townHallLevel || 0, verified: false });
 }
 async function submitAddCocAccount(e) {
   e.preventDefault();
@@ -1290,7 +1304,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
         <div class="flex items-start gap-3 min-w-0">
           ${th > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${th}.webp" alt="TH${th}" class="w-10 h-10 object-contain shrink-0" />` : `<div class="w-11 h-11 rounded-2xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 flex flex-col items-center justify-center shrink-0"><span class="text-[8px] font-bold uppercase opacity-75 leading-none">XP</span><span class="text-xs font-extrabold leading-tight">${xp > 0 ? xp : '—'}</span></div>`}
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="flex items-center gap-1 min-w-0"><span class="text-sm font-extrabold text-ink dark:text-zinc-100 truncate">${escapeHtml(pd?.name || cur.name || cur.tag)}</span>${cur.verified !== false ? '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path class="text-blue-600 dark:text-zinc-100" fill="currentColor" d="M19.95 8.71 Q23.4 12 19.95 15.29 Q20.06 20.06 15.29 19.95 Q12 23.4 8.71 19.95 Q3.94 20.06 4.05 15.29 Q0.6 12 4.05 8.71 Q3.94 3.94 8.71 4.05 Q12 0.6 15.29 4.05 Q20.06 3.94 19.95 8.71 Z"/><path d="M8.8 12.2l2.1 2.1 4.4-4.6" fill="none" stroke="currentColor" class="text-white dark:text-zinc-900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : `<button type="button" onclick="document.getElementById('addAcctForm')?.classList.remove('hidden');const inp=document.getElementById('addCocInput');if(inp)inp.value='${escapeHtml(curTag)}';document.getElementById('addCocApiToken')?.focus();" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">Verify ›</button>`}</div>
             <div class="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]">
               <button type="button" onclick="copyText('${escapeHtml(cur.tag)}')" class="font-mono text-muted dark:text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95 transition-transform">${escapeHtml(cur.tag)}</button>
               ${cocUrl ? `<a href="${cocUrl}" target="_blank" rel="noopener noreferrer" title="Open in Clash of Clans" aria-label="Open in Clash of Clans" class="inline-flex items-center justify-center text-zinc-400 hover:text-amber-600 dark:hover:text-amber-300"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>` : ''}<button type="button" onclick="closeSideDrawer(); viewPlayerInProfile('${escapeHtml(curTag)}', '${escapeHtml(pd?.name || cur.name || curTag)}');" class="font-semibold text-blue-600 dark:text-white hover:underline">Profile ›</button>
@@ -1323,6 +1337,7 @@ function renderDrawerAccountPane(forceFetch = false, gentle = false) {
           <div class="px-0.5 text-[10px] text-muted dark:text-zinc-400">Settings → More Settings → API Token</div>
           <div id="addCocError" class="hidden text-[11px] font-medium text-rose-600 dark:text-rose-400"></div>
           <button id="addCocSubmitBtn" type="submit" class="w-full py-2 rounded-xl bg-blue-600 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold active:scale-[0.98]">Verify &amp; Link Account</button>
+          <button type="button" onclick="addUnverifiedCocAccount('addCocInput', 'addCocError')" class="w-full py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold active:scale-[0.98]">Add #Tag Only (Verify Later)</button>
           <button type="button" onclick="startNotifCocVerify('addCocInput', 'addCocError')" class="w-full py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold active:scale-[0.98]">Open CoC &amp; Verify via Notification</button>
         </form>
         <div id="drawerAcctsList" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">${acctsHtml}</div>

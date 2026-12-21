@@ -80,7 +80,7 @@ function canCopyClanboard() {
   if (typeof isSelectedClanMeteors === 'function' && !isSelectedClanMeteors()) return false;
   if (typeof isCocAccountLocked !== 'function' || !isCocAccountLocked()) return false;
   const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
-  if (!v?.tag) return false;
+  if (!v?.tag || v.verified === false) return false;
   const m = (window.clanInfoCache?.memberList || []).find(x => x.tag.toUpperCase() === v.tag.toUpperCase());
   return Boolean(m && (m.role === 'coLeader' || m.role === 'leader'));
 }
