@@ -79,6 +79,7 @@ function isCocVerificationPending() {
   return hasDis && !hasCoc;
 }
 function guestBackToLogin() {
+  if (typeof getDiscordUser === 'function' && getDiscordUser()?.id) { window.viewedClanTag = ''; window.viewedClanName = ''; window.viewedProfileTag = ''; window.viewedProfileName = ''; homeSubTab = 'home'; renderClanHomeHub(null, true); window.scrollTo(0, 0); return; }
   window._guestAllowOwnClan = false; window.viewedClanTag = '#88Q2PUGL'; window.viewedClanName = '';
   window.viewedProfileTag = ''; window.viewedProfileName = ''; homeSubTab = 'home';
   if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'login' });
@@ -218,6 +219,7 @@ function renderGuestHomeHub(animateBody = false) {
   const extTag = window.viewedClanTag || '';
   const extClan = extTag === '#88Q2PUGL' ? (window.viewedClanCache?.['#88Q2PUGL'] || (window._guestAllowOwnClan ? window.clanInfoCache : null)) : (extTag ? window.viewedClanCache?.[extTag] : null);
   if (extClan || window.viewedProfileTag) { renderClanHomeHub(extClan || { name: 'ClashFlare', tag: '#88Q2PUGL', memberList: [] }, animateBody); return; }
+  if (typeof getDiscordUser === 'function' && getDiscordUser()?.id) { renderClanHomeHub(null, animateBody); return; }
   if (!/[?&](clan|profile)=/i.test(window.location.search) && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'login', replace: true });
 
   const du = typeof getDiscordUser === 'function' ? getDiscordUser() : null;
@@ -1138,9 +1140,9 @@ function openPendingUrlPlayer() {
   openPlayerModal(matched, eligibleRank);
 }
 
-var currentMainView = 'tracker';
-  const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = 'Monthly Gold Pass Tracker';
-  document.getElementById('headerTagMobile')?.classList.remove('hidden');
+var currentMainView = 'home';
+  const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = 'Clash of Clans Companion';
+  document.getElementById('headerTagMobile')?.classList.add('hidden');
 window.clanInfoCache = null;
 function fmtIsoCd(isoStr) {
   if (!isoStr) return '';
