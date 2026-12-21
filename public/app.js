@@ -233,7 +233,9 @@ function renderGuestHomeHub(animateBody = false) {
     `<button type="submit" class="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0">View</button>` +
     `</form></div></div></div></div>`;
 }
+function isDirectTrackerRoute() { return window.location.pathname.indexOf('/giveaway-tracker') === 0 || /[?&](month|player)=/i.test(window.location.search); }
 function syncAuthGateUI() {
+  if (currentMainView === 'tracker' || isDirectTrackerRoute()) return;
   const locked = isAuthGateActive(), hasCoc = hasLinkedCoc();
   const td = document.getElementById('headerTagDesktop'), sb = document.getElementById('syncStatusBadge');
   if (td) { td.classList.add('hidden'); td.classList.toggle('sm:inline-flex', !locked); }
@@ -740,6 +742,7 @@ function refreshPinnedUiOnly() {
 
 function togglePinPlayer(player) {
   if (!player) return;
+  if (isAuthGateActive()) { showToast('Sign in to pin an account'); return; }
   if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const prev = getPinnedPlayer();
   const isUnpin = prev && isSamePlayer(prev, player);
@@ -1420,7 +1423,7 @@ async function loadClanHomeInfo(force = false) {
   setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
-  if ((isAuthGateActive() || !hasLinkedCoc()) && view !== 'home') { syncAuthGateUI(); return; }
+  if ((isAuthGateActive() || !hasLinkedCoc()) && view !== 'home' && !(view === 'tracker' && (opts.allowDirect || isDirectTrackerRoute()))) { syncAuthGateUI(); return; }
   currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
   if (!opts.skipHistory) window.scrollTo(0, 0);
   const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = currentMainView === 'tracker' ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
@@ -1448,7 +1451,7 @@ async function switchMainView(view, opts = {}) {
   }
 }
 async function switchTab(tabName, opts = {}) {
-  if (isAuthGateActive() || !hasLinkedCoc()) { syncAuthGateUI(); return; }
+  if ((isAuthGateActive() || !hasLinkedCoc()) && !(opts.allowDirect || currentMainView === 'tracker' || isDirectTrackerRoute())) { syncAuthGateUI(); return; }
   hasResolvedDefaultTab = true;
   currentMainView = 'tracker';
   if (!opts.skipHistory) window.scrollTo(0, 0);
@@ -1839,10 +1842,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     else switchMainView(route.view === 'clanboard' ? 'clanboard' : 'home', { replaceHistory: true });
   }
 
-  if (isAuthGateActive() || !hasLinkedCoc()) { syncAuthGateUI(); }
-  else { loadClanHomeInfo(); loadVerifiedAccounts(); }
+  const isDirectTrk = route.view === 'tracker';
+  if (!isDirectTrk && (isAuthGateActive() || !hasLinkedCoc())) { syncAuthGateUI(); }
+  else if (hasLinkedCoc()) { loadClanHomeInfo(); loadVerifiedAccounts(); }
   if (hasLinkedCoc() && typeof loadNotifHistory === 'function') loadNotifHistory();
-  window._overviewPreload = !hasLinkedCoc() ? Promise.resolve() : (async () => {
+  window._overviewPreload = (!hasLinkedCoc() && !isDirectTrk) ? Promise.resolve() : (async () => {
     try {
       const overviewTable = await fetchGoogleSheetTab('Overview');
       const summaries = parseOverviewStandings(overviewTable);
@@ -1866,7 +1870,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (route.view === 'tracker') {
     hasResolvedDefaultTab = true;
-    switchTab(resolveTab(route.monthSlug), { replaceHistory: true });
+    switchTab(resolveTab(route.monthSlug), { replaceHistory: true, allowDirect: true });
   } else {
     if (!hasResolvedDefaultTab) {
       currentTab = getDefaultMonth();

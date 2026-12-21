@@ -381,7 +381,8 @@ function syncDrawerControls() {
   const isMeteors = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : !(typeof window.viewedClanTag === 'string' && window.viewedClanTag.toUpperCase() !== '#88Q2PUGL');
   ['drawerSyncCard','drawerSearchWrap','drawerMenuSection'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
   document.getElementById('drawerClansSection')?.classList.toggle('hidden', !isAuthed);
-  ['drawerArchiveBtn','drawerSheetLink'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !isAuthed || !isMeteors));
+  document.getElementById('drawerArchiveBtn')?.classList.toggle('hidden', !((isAuthed && isMeteors) || isTrk));
+  document.getElementById('drawerSheetLink')?.classList.toggle('hidden', !isAuthed || !isMeteors);
   document.querySelector('#drawerSyncCard button')?.classList.toggle('hidden', !isAuthed);
   if (nt) nt.classList.toggle('hidden', !isAuthed || !isMeteors);
   const cbWrap = document.getElementById('drawerClanboardWrap');
@@ -1495,6 +1496,7 @@ function openClanSearchInDrawer() {
 }
 const DISCORD_CLIENT_ID = '1582732508900892806';
 const DISCORD_USER_KEY = 'meteors_discord_user_v1';
+const DISCORD_OWNER_KEY = 'meteors_discord_owner_v1';
 function getDiscordUser() { try { return JSON.parse(localStorage.getItem(DISCORD_USER_KEY) || 'null'); } catch (e) { return null; } }
 function saveDiscordUser(u) { try { if (u) localStorage.setItem(DISCORD_USER_KEY, JSON.stringify(u)); else localStorage.removeItem(DISCORD_USER_KEY); } catch (e) {} }
 function startDiscordOAuth() {
@@ -1555,6 +1557,7 @@ async function syncWithDiscord(opts = {}) {
     const d = await r.json();
     if (!r.ok || !d?.ok) return null;
     saveDiscordUser({ ...d.user, syncToken: d.syncToken, syncedAt: Date.now() });
+    try { localStorage.setItem(DISCORD_OWNER_KEY, d.user.id); } catch (e) {}
     if (Array.isArray(d.accounts)) {
       const clean = d.accounts.filter(x => x && x.tag).map(x => ({ tag: x.tag.toUpperCase(), name: x.name || x.tag, xp: x.xp || 0, th: x.th || 0, verifiedAt: x.verifiedAt || Date.now() }));
       saveVerifiedAccountsList(clean);
@@ -1564,8 +1567,8 @@ async function syncWithDiscord(opts = {}) {
         localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(pick));
         localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: pick.tag, name: pick.name }));
         if (window.verifiedTagsSet) clean.forEach(a => window.verifiedTagsSet.add(a.tag));
-      } else if (!opts.merge && cur && !clean.length) {
-        localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY);
+      } else if (!opts.merge && !clean.length) {
+        localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); localStorage.removeItem(COC_ACCOUNTS_KEY); setDrawerPage('main');
       }
       if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
       if (typeof updatePinnedPlayerCard === 'function') updatePinnedPlayerCard(false);
@@ -1583,11 +1586,14 @@ async function handleDiscordOAuthCallback() {
   const p = new URLSearchParams(h.slice(1)), tok = p.get('access_token');
   try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
   if (!tok) return false;
-  await syncWithDiscord({ accessToken: tok, merge: true, silent: false });
+  const prevOwner = localStorage.getItem(DISCORD_OWNER_KEY) || '';
+  await syncWithDiscord({ accessToken: tok, merge: !prevOwner, silent: false });
   return true;
 }
 function disconnectDiscord() {
   saveDiscordUser(null);
+  try { localStorage.removeItem(DISCORD_OWNER_KEY); localStorage.removeItem(COC_ACCOUNTS_KEY); localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); } catch (e) {}
+  if (typeof syncAuthGateUI === 'function') syncAuthGateUI();
   syncDrawerControls();
   if (!document.getElementById('drawerAccountPane')?.classList.contains('hidden')) renderDrawerAccountPane(false);
   if (typeof showToast === 'function') showToast('Disconnected Discord sync');
