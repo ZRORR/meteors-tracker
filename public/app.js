@@ -247,9 +247,8 @@ function renderGuestHomeHub(animateBody = false) {
   const dIco = '<svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M20.32 4.37a19.8 19.8 0 00-4.89-1.52.08.08 0 00-.08.04c-.21.38-.44.86-.61 1.25a18.3 18.3 0 00-5.48 0 12.6 12.6 0 00-.62-1.25.08.08 0 00-.08-.04A19.7 19.7 0 003.68 4.37a.07.07 0 00-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 00.03.06 19.9 19.9 0 005.99 3.03.08.08 0 00.08-.03c.46-.63.87-1.3 1.23-2a.08.08 0 00-.04-.1 13.1 13.1 0 01-1.87-.89.08.08 0 01-.01-.13l.37-.29a.08.08 0 01.08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 01.08.01l.37.29a.08.08 0 010 .13c-.6.35-1.22.65-1.87.89a.08.08 0 00-.04.1c.36.7.77 1.37 1.23 2a.08.08 0 00.08.03 19.8 19.8 0 006-3.03.08.08 0 00.03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 00-.03-.03zM8.42 10.7a2.12 2.35 0 100 4.7 2.12 2.35 0 100-4.7zm7.16 0a2.12 2.35 0 100 4.7 2.12 2.35 0 100-4.7z"/></svg>';
 
   hub.innerHTML =
-    `<div class="min-h-[68dvh] w-full flex items-center py-4 sm:py-6">` +
-    `<div class="auth-split-grid">` +
-    `<div class="auth-split-signin w-full max-w-md mx-auto min-w-0 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 auth-gate-card space-y-4 overflow-hidden">` +
+    `<div class="min-h-[68dvh] w-full flex flex-col items-center justify-center py-4">` +
+    `<div class="w-full max-w-sm min-w-0 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 auth-gate-card space-y-4 overflow-hidden">` +
     `<div class="text-center space-y-1.5">` +
     `<span role="img" aria-label="ClashFlare" style="background-image:url('/icon-192.png?v=2');" class="w-12 h-12 mx-auto rounded-2xl border border-black/5 dark:border-white/10 shadow-xs bg-cover bg-center block"></span>` +
     `<h2 class="text-xl font-extrabold tracking-tight text-ink dark:text-zinc-100 pt-1">${stepTwo ? 'Link your CoC account' : 'Welcome to ClashFlare'}</h2>` +
@@ -272,7 +271,7 @@ function renderGuestHomeHub(animateBody = false) {
     `<div id="gateClanSearchPanel" class="hidden"><form onsubmit="submitGuestClanSearch(event)" class="flex gap-2 min-w-0">` +
     `<input id="guestClanInput" type="text" placeholder="Clan or Player #Tag" autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 focus:outline-none" />` +
     `<button type="submit" class="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0">View</button>` +
-    `</form></div></div></div></div></div>`;
+    `</form></div></div></div></div>`;
 }
 function isDirectTrackerRoute() { return window.location.pathname.indexOf('/giveaway-tracker') === 0 || /[?&](month|player)=/i.test(window.location.search); }
 function syncAuthGateUI() {
