@@ -133,20 +133,32 @@ async function initClanboardView(force = false) {
       await Promise.race([window._overviewPreload, new Promise(r => setTimeout(r, 3500))]);
     }
     const m = getClanboardMonth();
-    const hasClan = Boolean(window.clanInfoCache && window.clanInfoCache.name);
-    const needApi = force || !hasClan || !window.clanInfoCache.raidSeasons;
+    const isMeteors = typeof isSelectedClanMeteors === 'function' ? isSelectedClanMeteors() : true;
+    const actTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
+    const hasClan = isMeteors ? Boolean(window.clanInfoCache && window.clanInfoCache.name) : Boolean(window.viewedClanCache?.[actTag]?.name);
+    const needApi = force || !hasClan || (isMeteors && !window.clanInfoCache?.raidSeasons);
     if (!hasClan) showClanboardSkeleton();
     else renderClanboard();
 
     const bgTasks = [];
     if (needApi) {
-      bgTasks.push(
-        Promise.race([loadClanHomeInfo(force), new Promise(r => setTimeout(r, 7000))])
-          .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
-          .catch(() => {})
-      );
+      if (isMeteors) {
+        bgTasks.push(
+          Promise.race([loadClanHomeInfo(force), new Promise(r => setTimeout(r, 7000))])
+            .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
+            .catch(() => {})
+        );
+      } else if (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL) {
+        bgTasks.push(
+          fetch(`${COC_VERIFY_URL}?clanTag=${encodeURIComponent(actTag)}${force ? '&fresh=1' : ''}`, { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d?.name) { window.viewedClanCache = window.viewedClanCache || {}; window.viewedClanCache[actTag] = d; } })
+            .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
+            .catch(() => {})
+        );
+      }
     }
-    if (m && (force || !sheetCache[m])) {
+    if (isMeteors && m && (force || !sheetCache[m])) {
       bgTasks.push(
         fetchGoogleSheetTab(m).then(tbl => {
           const players = parseLeaderboardTable(tbl);
@@ -157,7 +169,7 @@ async function initClanboardView(force = false) {
         }).then(() => { if (currentMainView === 'clanboard') renderClanboard(); }).catch(() => {})
       );
     }
-    if (m) {
+    if (isMeteors && m) {
       const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
       window.raidHistoryCache = window.raidHistoryCache || {};
       if (force || !window.raidHistoryCache[node]) {
@@ -167,6 +179,21 @@ async function initClanboardView(force = false) {
         bgTasks.push(
           fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
             .then(d => { if (d) window.raidHistoryCache[node] = d; })
+            .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
+            .catch(() => {})
+        );
+      }
+    }
+    if (isMeteors && m) {
+      const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
+      window.cgHistoryCache = window.cgHistoryCache || {};
+      if (force || !window.cgHistoryCache[node]) {
+        const cgUrl = (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL)
+          ? `${COC_VERIFY_URL}?cgHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`
+          : `${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/cgHistory/${encodeURIComponent(node)}.json`;
+        bgTasks.push(
+          fetch(cgUrl, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+            .then(d => { if (d) window.cgHistoryCache[node] = d; })
             .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
             .catch(() => {})
         );
@@ -540,23 +567,27 @@ function isCgBoardActive(monthStr, sheetRows) {
 }
 
 function renderCgBoard(month, sheetRows, canCopy) {
+  const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const liveMap = (window.cgHistoryCache && window.cgHistoryCache[mNode]?.live) || {};
+  const effOf = p => Math.max(p.cgRaw || 0, Number(liveMap[cbFbK(p.tag)]?.gain || 0));
   const gate = isCgBoardActive(month, sheetRows);
-  if (!gate.active) {
+  if (!gate.active && !Object.values(liveMap).some(x => (x?.gain || 0) > 0)) {
     const bar = `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Upcoming</span>${gate.startAt ? `<span class="font-mono text-[11px] text-zinc-500">Starts ${escapeHtml(gate.startAt)}</span>` : ''}</div>`;
     const tbl = `<div class="px-6 py-12 text-center space-y-1.5"><div class="text-sm font-extrabold text-ink dark:text-zinc-100">Clan Games Coming Soon</div><p class="text-xs text-muted dark:text-zinc-400">${gate.prepAt ? `Prep opens ${escapeHtml(gate.prepAt)}` : 'Clan Games opens on the 22nd.'}</p></div>`;
     return { title: 'CG Board', bar, tbl, stats: [['Status', 'Soon', 'text-ink dark:text-zinc-100'], ['Roster', String(sheetRows.length), 'text-ink dark:text-zinc-100'], ['Min / Max', '4k / 10k', 'text-emerald-600 dark:text-emerald-400']], footer: 'Clan Games opens on the 22nd' };
   }
   const drafts = getCgDrafts(), list = sheetRows.filter(p => !clanboardSearch || p.name.toLowerCase().includes(clanboardSearch) || p.tag.toLowerCase().includes(clanboardSearch));
-  const stats = [['4k+ Min', String(sheetRows.filter(p => p.cgRaw >= 4000).length), 'text-ink dark:text-zinc-100'], ['Maxed 10k', String(sheetRows.filter(p => p.cgRaw >= 10000).length), 'text-emerald-600 dark:text-emerald-400'], ['Total CG', `${(sheetRows.reduce((s, p) => s + p.cgRaw, 0) / 1000).toFixed(0)}k`, 'text-ink dark:text-zinc-100']];
+  const stats = [['4k+ Min', String(sheetRows.filter(p => effOf(p) >= 4000).length), 'text-ink dark:text-zinc-100'], ['Maxed 10k', String(sheetRows.filter(p => effOf(p) >= 10000).length), 'text-emerald-600 dark:text-emerald-400'], ['Total CG', `${(sheetRows.reduce((s, p) => s + effOf(p), 0) / 1000).toFixed(0)}k`, 'text-ink dark:text-zinc-100']];
   const trs = list.length ? list.map((p, idx) => {
-    const k = p.tag.toUpperCase(), dv = drafts[k] !== undefined ? drafts[k] : '', val = dv !== '' ? Math.min(10000, Math.max(0, parseInt(dv, 10) || 0)) : p.cgRaw;
+    const k = p.tag.toUpperCase(), liveGain = Number(liveMap[cbFbK(p.tag)]?.gain || 0), eff = Math.max(p.cgRaw || 0, liveGain);
+    const dv = drafts[k] !== undefined ? drafts[k] : '', val = dv !== '' ? Math.min(10000, Math.max(0, parseInt(dv, 10) || 0)) : eff;
     const pct = Math.min(100, Math.round((val / 4000) * 100));
     const right = canCopy
-      ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="10000" step="50" value="${escapeHtml(dv)}" placeholder="${p.cgRaw}" oninput="onCgDraftInput(this, '${escapeHtml(k)}', ${p.cgRaw})" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="${val <= 0 ? 'hidden ' : ''}px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 active:scale-95 whitespace-nowrap">${val.toLocaleString()} (${(val / 100).toFixed(2)})${CB_COPY_SVG}</button></div>`
-      : `<div class="text-right"><span class="font-mono text-xs sm:text-sm font-bold ${p.cgRaw <= 0 ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${p.cgRaw.toLocaleString()}</span><div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">${p.cgPts.toFixed(2)} pts</div></div>`;
+      ? `<div class="flex items-center justify-end gap-2"><input type="number" min="0" max="10000" step="50" value="${escapeHtml(dv)}" placeholder="${eff}" oninput="onCgDraftInput(this, '${escapeHtml(k)}', ${eff})" class="w-20 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs text-ink dark:text-zinc-100 focus:outline-none" /><button type="button" data-copy-val="${val}" onclick="copyText(this.dataset.copyVal, 'Copied CG score')" class="${val <= 0 ? 'hidden ' : ''}px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 active:scale-95 whitespace-nowrap">${val.toLocaleString()} (${(val / 100).toFixed(2)})${CB_COPY_SVG}</button></div>`
+      : `<div class="text-right"><span class="font-mono text-xs sm:text-sm font-bold ${eff <= 0 ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${eff.toLocaleString()}</span><div class="text-[10px] font-mono ${liveGain > p.cgRaw ? 'text-blue-600 dark:text-sky-300' : 'text-emerald-600 dark:text-emerald-400'}">${(eff / 100).toFixed(2)} pts${liveGain > p.cgRaw ? ' • Live' : ''}</div></div>`;
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
       `<td class="py-1.5 pl-3.5 pr-1 w-9"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${idx + 1}</span></td>` +
-      `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="mt-1 flex items-center gap-2"><div class="w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${val >= 4000 ? 'bg-emerald-500' : 'bg-blue-500'}" style="width:${pct}%"></div></div><span class="text-[10px] font-mono text-zinc-400">Sheet ${p.cgRaw.toLocaleString()}</span></div></button></td>` +
+      `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}</div><div class="mt-1 flex items-center gap-2"><div class="w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${val >= 4000 ? 'bg-emerald-500' : 'bg-blue-500'}" style="width:${pct}%"></div></div><span class="text-[10px] font-mono text-zinc-400">${liveGain > p.cgRaw ? `Live ${liveGain.toLocaleString()} • ` : ''}Sheet ${p.cgRaw.toLocaleString()}</span></div></button></td>` +
       `<td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${right}</td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No sheet members loaded.</td></tr>`;
 
@@ -574,7 +605,7 @@ function renderClanboard(opts = {}) {
   const actTag = typeof getActiveClanTag === 'function' ? getActiveClanTag() : '#88Q2PUGL';
   const d = (!isMeteors && window.viewedClanCache?.[actTag]) ? window.viewedClanCache[actTag] : (window.clanInfoCache || {});
   if (!isMeteors && clanboardTab === 'cg') clanboardTab = 'war';
-  const { month, rows: rawRows, map } = isMeteors ? getSheetMapForBoard() : { month: d.name || actTag, rows: [], map: new Map() };
+  const { month, rows: rawRows, map } = isMeteors ? getSheetMapForBoard() : { month: getClanboardMonth(), rows: [], map: new Map() };
   const rows = rawRows, canCopy = canCopyClanboard();
   const view = clanboardTab === 'war' ? renderWarBoard(d, canCopy) : (clanboardTab === 'raid' ? renderRaidBoard(d, month, rows, map, canCopy) : renderCgBoard(month, rows, canCopy));
   const mTabCls = id => `flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-colors ${clanboardTab === id ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400'}`;
@@ -602,7 +633,7 @@ function renderClanboard(opts = {}) {
   }
   document.getElementById('cbSearchClearBtn')?.classList.toggle('hidden', !clanboardSearch);
   titleEl.textContent = view.title || 'Clanboard';
-  monthEl.textContent = month || 'Sheet';
+  monthEl.textContent = (isMeteors ? month : (d.name || actTag)) || 'Sheet';
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
   initWarMarkerDrag();
