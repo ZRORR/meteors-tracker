@@ -187,13 +187,14 @@ async function initClanboardView(force = false) {
     if (isMeteors && m) {
       const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
       window.cgHistoryCache = window.cgHistoryCache || {};
-      if (force || !window.cgHistoryCache[node]) {
+      window._cgHistAt = window._cgHistAt || {};
+      if (force || !window.cgHistoryCache[node] || (Date.now() - (window._cgHistAt[node] || 0) > 60000)) {
         const cgUrl = (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL)
           ? `${COC_VERIFY_URL}?cgHistory=${encodeURIComponent(node)}${force ? '&fresh=1' : ''}`
           : `${FIREBASE_RTDB_URL.replace(/\/+$/,'')}/cgHistory/${encodeURIComponent(node)}.json`;
         bgTasks.push(
           fetch(cgUrl, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
-            .then(d => { if (d) window.cgHistoryCache[node] = d; })
+            .then(d => { if (d) { window.cgHistoryCache[node] = d; window._cgHistAt[node] = Date.now(); } })
             .then(() => { if (currentMainView === 'clanboard') renderClanboard(); })
             .catch(() => {})
         );
@@ -587,7 +588,7 @@ async function takeCgSnapshot() {
     if (data.history) window.cgHistoryCache[node] = data.history; else await initClanboardView(true);
     renderClanboard();
     if (!document.getElementById('cbCgSnapshotsModal')?.classList.contains('hidden')) renderCgSnapshotsModal();
-    if (typeof showToast === 'function') showToast(`Synced ${m} CG!`);
+    if (typeof showToast === 'function') showToast(`Synced ${Object.keys(data.history?.live || {}).length} CG players!`);
   } catch (e) { if (typeof showToast === 'function') showToast('CG sync error'); }
 }
 function ensureCgSnapshotsModal() {
