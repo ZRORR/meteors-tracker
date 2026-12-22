@@ -572,12 +572,16 @@ async function takeCgSnapshot() {
   const v = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null, m = getClanboardMonth();
   if (typeof showToast === 'function') showToast('Syncing live CG achievements...');
   try {
-    const res = await fetch(COC_VERIFY_URL, {
+    const runPass = () => fetch(COC_VERIFY_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'cgSnapshot', month: m, tag: v?.tag || '' })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) { if (typeof showToast === 'function') showToast(data.error || 'Sync failed'); return; }
+    }).then(async r => ({ ok: r.ok, d: await r.json().catch(() => ({})) }));
+    let { ok, d: data } = await runPass();
+    if (!ok || !data.ok) { if (typeof showToast === 'function') showToast(data.error || 'Sync failed'); return; }
+    if (data.remaining > 0) {
+      const p2 = await runPass();
+      if (p2.ok && p2.d?.ok) data = p2.d;
+    }
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     window.cgHistoryCache = window.cgHistoryCache || {};
     if (data.history) window.cgHistoryCache[node] = data.history; else await initClanboardView(true);
