@@ -1581,7 +1581,7 @@ async function syncWithDiscord(opts = {}) {
       if (pick) {
         localStorage.setItem(VERIFIED_COC_KEY, JSON.stringify(pick));
         localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ tag: pick.tag, name: pick.name }));
-        if (window.verifiedTagsSet) clean.forEach(a => window.verifiedTagsSet.add(a.tag));
+        if (window.verifiedTagsSet) clean.forEach(a => { if (a.verified !== false) window.verifiedTagsSet.add(a.tag); });
       } else if (!opts.merge && !clean.length) {
         localStorage.removeItem(VERIFIED_COC_KEY); localStorage.removeItem(PIN_STORAGE_KEY); localStorage.removeItem(COC_ACCOUNTS_KEY); setDrawerPage('main');
       }

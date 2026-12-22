@@ -150,6 +150,7 @@ async function submitGateCocSignup(e) {
   }
 }
 function syncAppNavigation() {
+  document.body?.classList.toggle('no-pin-access', !hasLinkedCoc());
   const locked = isAuthGateActive();
   const deskSide = !locked;
   document.documentElement.classList.toggle('has-desktop-sidebar', deskSide);
@@ -762,7 +763,7 @@ function refreshPinnedUiOnly() {
 
 function togglePinPlayer(player) {
   if (!player) return;
-  if (isAuthGateActive()) { showToast('Sign in to pin an account'); return; }
+  if (!hasLinkedCoc()) { showToast('Link a Clash of Clans account to pin'); return; }
   if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const prev = getPinnedPlayer();
   const isUnpin = prev && isSamePlayer(prev, player);
@@ -786,6 +787,7 @@ function togglePinPlayer(player) {
 }
 
 function unpinPlayer() {
+  if (!hasLinkedCoc()) return;
   if (typeof isCocAccountLocked === 'function' && isCocAccountLocked()) { showToast(`Locked to ${getVerifiedCocAccount().name} — Sign out in menu to switch`); return; }
   const cur = getPinnedPlayer();
   localStorage.removeItem(PIN_STORAGE_KEY);
@@ -1864,8 +1866,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   const isDirectTrk = route.view === 'tracker';
+  loadVerifiedAccounts();
   if (!isDirectTrk && (isAuthGateActive() || !hasLinkedCoc())) { syncAuthGateUI(); }
-  else if (hasLinkedCoc()) { loadClanHomeInfo(); loadVerifiedAccounts(); }
+  else if (hasLinkedCoc()) { loadClanHomeInfo(); }
   if (hasLinkedCoc() && typeof loadNotifHistory === 'function') loadNotifHistory();
   window._overviewPreload = (!hasLinkedCoc() && !isDirectTrk) ? Promise.resolve() : (async () => {
     try {
