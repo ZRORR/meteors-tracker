@@ -716,7 +716,7 @@ function renderCgRewardsModal() {
   if (subEl) subEl.textContent = month + ' • ' + unlockedCnt + '/6 Tiers Unlocked' + (meTag ? (myScore >= 4000 ? ' • +1 Bonus Pick Unlocked' : ' • ' + (4000 - myScore).toLocaleString() + ' pts to Bonus Pick') : ' • +1 Bonus Pick at 4,000 pts');
   if (!bodyEl) return;
   if (!tiers) {
-    bodyEl.innerHTML = '<div class="py-10 text-center space-y-1.5"><div class="text-sm font-bold text-ink dark:text-zinc-100">Rewards Not Published Yet</div><p class="text-xs text-muted dark:text-zinc-400">Supercell's API does not publish Clan Games reward tiers automatically.</p></div>';
+    bodyEl.innerHTML = '<div class="py-10 text-center space-y-1.5"><div class="text-sm font-bold text-ink dark:text-zinc-100">Rewards Not Published Yet</div><p class="text-xs text-muted dark:text-zinc-400">The Clash of Clans API does not publish Clan Games reward tiers automatically.</p></div>';
     return;
   }
 
@@ -837,7 +837,7 @@ function renderCgBoard(month, sheetRows, canCopy) {
   const previewItems = mRewards ? [mRewards[5].items[0], mRewards[5].items[1], mRewards[4].items[1], mRewards[4].items[2]] : [];
   const rewBtnHtml = `<button type="button" onclick="openCgRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-2 flex items-center justify-between gap-2 active:scale-[0.99] transition-all">` +
     `<div class="flex items-center gap-1.5 min-w-0">${previewItems.length ? previewItems.map(it => cgRewardImgHtml(it, 'w-5 h-5')).join('') : ''}<span class="text-[11px] font-semibold text-ink dark:text-zinc-100 truncate">${mRewards ? 'View &amp; Plan Rewards' : 'Rewards Info'}</span></div>` +
-    `<span class="text-[11px] font-bold text-blue-600 dark:text-sky-400 shrink-0">Rewards ›</span></button>`;
+    `<span class="text-[11px] font-bold text-blue-600 dark:text-white shrink-0">Rewards ›</span></button>`;
   const extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
     `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge} • ${overallPct.toFixed(0)}%</span></div>` +
     `<div class="flex items-center gap-1">${tierSegs}</div>` +
