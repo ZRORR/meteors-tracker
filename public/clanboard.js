@@ -579,9 +579,12 @@ async function takeCgSnapshot() {
     }).then(async r => ({ ok: r.ok, d: await r.json().catch(() => ({})) }));
     let { ok, d: data } = await runPass();
     if (!ok || !data.ok) { if (typeof showToast === 'function') showToast(data.error || 'Sync failed'); return; }
-    if (data.remaining > 0) {
-      const p2 = await runPass();
-      if (p2.ok && p2.d?.ok) data = p2.d;
+    let passes = 0;
+    while (data.remaining > 0 && passes < 4) {
+      passes++;
+      const pn = await runPass();
+      if (!pn.ok || !pn.d?.ok) break;
+      data = pn.d;
     }
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     window.cgHistoryCache = window.cgHistoryCache || {};
@@ -669,23 +672,25 @@ function renderCgBoard(month, sheetRows, canCopy) {
     if (totalCg >= req) curTier = n;
     else { nextReq = req; break; }
   }
-  const tierPct = Math.min(100, (totalCg / 50000) * 100);
   const tierBadge = curTier >= 6 ? 'Tier VI Max' : (curTier > 0 ? `Tier ${TIERS[curTier - 1][1]} / VI` : 'Tier 0 / VI');
   const tierSub = curTier >= 6 ? 'All 6 tiers unlocked!' : `${(nextReq - totalCg).toLocaleString()} to Tier ${TIERS[curTier][1]} (${nextReq.toLocaleString()})`;
-  const tierSegs = TIERS.map(([n, rom, prev, req]) => {
-    const segW = ((req - prev) / 50000) * 100;
-    const hit = totalCg >= req, mid = totalCg > prev && totalCg < req;
-    const txtCls = hit ? 'text-white dark:text-zinc-900' : (mid ? 'text-ink dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400');
-    return `<div style="width:${segW}%;${n < 6 ? 'border-right:1.5px solid rgba(255,255,255,0.65);' : ''}" class="relative z-10 h-full flex items-center justify-center text-[9px] font-extrabold ${txtCls}">${rom}</div>`;
-  }).join('');
-  const tierPills = TIERS.map(([, rom, , req, lbl]) => {
+  const tierCols = TIERS.map(([, rom, prev, req, lbl]) => {
     const hit = totalCg >= req;
-    return `<div class="rounded-lg px-1 py-1 text-center font-mono text-[9.5px] font-bold ${hit ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}">${rom}·${lbl}</div>`;
+    const segPct = Math.max(0, Math.min(100, ((totalCg - prev) / (req - prev)) * 100));
+    const active = !hit && segPct > 0;
+    const cardCls = hit
+      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+      : (active ? 'bg-blue-500/10 text-blue-600 dark:bg-zinc-800 dark:text-zinc-100' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400');
+    const barCls = hit ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-white';
+    return `<div class="rounded-xl px-1 py-1.5 text-center space-y-1 ${cardCls}">` +
+      `<div class="text-[10px] font-extrabold leading-none">${rom}${hit ? ' ✓' : ''}</div>` +
+      `<div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${barCls}" style="width:${segPct.toFixed(0)}%"></div></div>` +
+      `<div class="font-mono text-[9px] font-bold leading-none opacity-85">${lbl}</div></div>`;
   }).join('');
-  const extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2">` +
-    `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge}</span></div>` +
-    `<div class="relative h-5 w-full rounded-lg bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="absolute inset-0 h-full ${curTier >= 6 ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-zinc-100'}" style="width:${tierPct.toFixed(1)}%"></div>${tierSegs}</div>` +
-    `<div class="grid gap-1" style="grid-template-columns:repeat(6,minmax(0,1fr))">${tierPills}</div>` +
+  const overallPct = Math.min(100, (totalCg / 50000) * 100);
+  const extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
+    `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge} • ${overallPct.toFixed(0)}%</span></div>` +
+    `<div class="grid gap-1.5" style="grid-template-columns:repeat(6,minmax(0,1fr))">${tierCols}</div>` +
     `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${totalCg.toLocaleString()} / 50,000</span><span>${tierSub}</span></div></div>`;
 
   const trs = list.length ? list.map(({ p, liveGain, eff }, idx) => {
