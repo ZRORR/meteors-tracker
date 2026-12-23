@@ -436,11 +436,16 @@ function renderWarBoard(d, canCopy) {
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-2.5 pr-1 w-7">${posBadge}</td><td class="py-1.5 px-1.5 min-w-0"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-1.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[125px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div>${hitsHtml}${defLine}</div></button></td><td class="py-1.5 pl-1 pr-2.5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
   const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],...(canCopy?[['diff','Changes']]:[]),['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
+  const warLiveActive = wb.state === 'inWar' || isPrep;
+  window._cbActive = window._cbActive || {};
+  window._cbActive.war = warLiveActive;
+  window._cbSyncFn = window._cbSyncFn || {};
+  window._cbSyncFn.war = () => getBoardSyncLineText('war', d.updatedAt, warLiveActive, canCopy);
   const timeNote = isPrep ? (wb.startTime ? `Starts ${fmtRegionalTime(wb.startTime)}` : '') : (wb.endTime ? `Ends ${fmtRegionalTime(wb.endTime)}` : '');
   const getWarStatusHtml = () => { const cd = isPrep ? (wb.startTime ? fmtIsoCd(wb.startTime) : '') : (wb.endTime ? fmtIsoCd(wb.endTime) : ''); return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${cd ? ' • ' + cd : ''}</span>`; };
   window._cbWarStatusFn = getWarStatusHtml;
   const oppHdr = wb.oppName ? (w.opp?.tag ? `<button type="button" onclick="viewClanInHome('${escapeHtml(w.opp.tag)}')" class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 hover:opacity-75 active:scale-[0.98] transition-all min-w-0 flex-1 text-left"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span><span class="text-zinc-400 shrink-0">›</span></button>` : `<span class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 min-w-0 flex-1"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span></span>`) : '<span class="font-bold text-ink dark:text-zinc-100">No Active War</span>';
-  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5">${oppHdr}<div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div>${timeNote ? `<div class="text-[10.5px] font-mono text-zinc-400">${escapeHtml(timeNote)}</div>` : ''}<div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5">${oppHdr}<div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div><div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono text-zinc-400">${timeNote ? `<span>${escapeHtml(timeNote)}</span>` : '<span></span>'}<span id="cbWarSyncLine">${getBoardSyncLineText('war', d.updatedAt, warLiveActive, canCopy)}</span></div><div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-2.5 pr-1 w-7">#</th><th class="py-2 px-1.5">${isPrep ? 'Player' : 'Player, Hits &amp; Def'}</th><th class="py-2 pl-1 pr-2.5 text-right">${isPrep ? 'Matchup' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   let extraStatHtml = '';
   if (isPrep && all.length) {
@@ -589,7 +594,13 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
     return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${curS.state === 'ended' ? 'Ended' : 'Idle'}${nextCd ? ' • Next ' + nextCd : ''}</span>`;
   };
   window._cbRaidStatusFn = getRaidStatusHtml;
-  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">${monthSeasons.length} Weekend${monthSeasons.length===1?'':'s'}</span><span id="cbRaidStatusPill">${getRaidStatusHtml()}</span></div><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
+  const raidCds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+  const raidLiveActive = curS.state === 'ongoing' || Boolean(raidCds?.raidStarted?.live);
+  window._cbActive = window._cbActive || {};
+  window._cbActive.raid = raidLiveActive;
+  window._cbSyncFn = window._cbSyncFn || {};
+  window._cbSyncFn.raid = () => getBoardSyncLineText('raid', d.updatedAt, raidLiveActive, canCopy);
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">${monthSeasons.length} Weekend${monthSeasons.length===1?'':'s'}</span><span id="cbRaidStatusPill">${getRaidStatusHtml()}</span></div><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div id="cbRaidSyncLine" class="text-[10.5px] font-mono text-zinc-400">${getBoardSyncLineText('raid', d.updatedAt, raidLiveActive, canCopy)}</div><div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
   return { title: 'Raid Board', bar, tbl, stats, footer: `Showing ${list.length} of ${full.length} raiders` };
 }
 
@@ -810,39 +821,59 @@ function renderCgSnapshotsModal() {
   if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbCgSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">${x.val.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No snapshot data yet. Tap Sync to capture.</div>';
 }
 
-function getCgSyncLineText(updatedAt, canCopy) {
+window._cbNextRefreshAt = window._cbNextRefreshAt || {};
+function getBoardSyncLineText(tab, updatedAt, isActive, canCopy) {
   const t = updatedAt ? new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const baseTxt = t ? `Synced ${t}` : 'Syncing...';
-  if (!canCopy) return baseTxt;
-  const rem = Math.max(0, Math.ceil(((window._cbCgNextRefreshAt || (Date.now() + 60000)) - Date.now()) / 1000));
+  if (!isActive || !canCopy) return baseTxt;
+  if (!window._cbNextRefreshAt[tab]) window._cbNextRefreshAt[tab] = Date.now() + 60000;
+  const rem = Math.max(0, Math.ceil((window._cbNextRefreshAt[tab] - Date.now()) / 1000));
   return `${baseTxt} • Auto ${rem}s`;
 }
-async function refreshCgBoardOnly() {
-  if (window._cbCgRefreshing || typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
-  window._cbCgRefreshing = true;
+async function refreshActiveBoardOnly(tab) {
+  window._cbBoardRefreshing = window._cbBoardRefreshing || {};
+  if (window._cbBoardRefreshing[tab] || typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
+  window._cbBoardRefreshing[tab] = true;
   try {
     const m = getClanboardMonth(), node = String(m || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const r = await fetch(`${COC_VERIFY_URL}?cgHistory=${encodeURIComponent(node)}&fresh=1`, { cache: 'no-store' });
-    const d = r.ok ? await r.json() : null;
-    if (d) {
-      window.cgHistoryCache = window.cgHistoryCache || {};
-      window.cgHistoryCache[node] = d;
-      window._cgHistAt = window._cgHistAt || {};
-      window._cgHistAt[node] = Date.now();
+    if (tab === 'cg') {
+      const r = await fetch(`${COC_VERIFY_URL}?cgHistory=${encodeURIComponent(node)}&fresh=1`, { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      if (d) {
+        window.cgHistoryCache = window.cgHistoryCache || {};
+        window.cgHistoryCache[node] = d;
+        window._cgHistAt = window._cgHistAt || {};
+        window._cgHistAt[node] = Date.now();
+      }
+    } else {
+      const tasks = [loadClanHomeInfo(true).catch(() => {})];
+      if (tab === 'raid') {
+        tasks.push(
+          fetch(`${COC_VERIFY_URL}?raidHistory=${encodeURIComponent(node)}&fresh=1`, { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d) { window.raidHistoryCache = window.raidHistoryCache || {}; window.raidHistoryCache[node] = d; } })
+            .catch(() => {})
+        );
+      }
+      await Promise.all(tasks);
     }
   } catch (e) {
   } finally {
-    window._cbCgRefreshing = false;
-    window._cbCgNextRefreshAt = Date.now() + 60000;
-    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'cg') renderClanboard();
+    window._cbBoardRefreshing[tab] = false;
+    window._cbNextRefreshAt[tab] = Date.now() + 60000;
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === tab) renderClanboard();
   }
 }
 function renderCgBoard(month, sheetRows, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
   const liveMap = cgHist.live || {};
-  if (canCopy && !window._cbCgNextRefreshAt) window._cbCgNextRefreshAt = Date.now() + 60000;
-  window._cbCgSyncFn = () => getCgSyncLineText(cgHist.updatedAt, canCopy);
+  const cgCds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
+  const cgLiveActive = Boolean(cgCds?.cgStarted?.live);
+  window._cbActive = window._cbActive || {};
+  window._cbActive.cg = cgLiveActive;
+  window._cbSyncFn = window._cbSyncFn || {};
+  window._cbSyncFn.cg = () => getBoardSyncLineText('cg', cgHist.updatedAt, cgLiveActive, canCopy);
   const getCgStatusHtml = () => {
     const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
     const fCd = ms => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '';
@@ -939,7 +970,7 @@ function renderCgBoard(month, sheetRows, canCopy) {
   const fBtns = [['all', 'All'], ['bonus', '4k+ Bonus'], ['todo', 'Needs 4k'], ...(canCopy ? [['diff', 'Changes']] : [])].map(([k, l]) =>
     `<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter === k ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`
   ).join('');
-  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100 truncate">4k Bonus • 10k Cap</span><span id="cbCgStatusPill" class="shrink-0">${getCgStatusHtml()}</span></div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div id="cbCgSyncLine" class="text-[10.5px] font-mono text-zinc-400">${getCgSyncLineText(cgHist.updatedAt, canCopy)}</div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100 truncate">4k Bonus • 10k Cap</span><span id="cbCgStatusPill" class="shrink-0">${getCgStatusHtml()}</span></div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div id="cbCgSyncLine" class="text-[10.5px] font-mono text-zinc-400">${getBoardSyncLineText('cg', cgHist.updatedAt, cgLiveActive, canCopy)}</div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-2.5 pr-1 w-7">#</th><th class="py-2 px-1.5">Player</th><th class="py-2 pl-1 pr-2.5 text-right whitespace-nowrap">Score / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { title: 'CG Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${sheetRows.length} members` };
 }
@@ -998,11 +1029,13 @@ window._cbRaidTimer = window._cbRaidTimer || setInterval(() => {
   }
 }, 30000);
 window._cbCgTickTimer = window._cbCgTickTimer || setInterval(() => {
-  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'cg' && document.visibilityState === 'visible') {
-    const line = document.getElementById('cbCgSyncLine');
-    if (line && window._cbCgSyncFn) line.textContent = window._cbCgSyncFn();
-    if (canCopyClanboard() && window._cbCgNextRefreshAt && Date.now() >= window._cbCgNextRefreshAt) {
-      refreshCgBoardOnly();
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && document.visibilityState === 'visible') {
+    const tab = clanboardTab;
+    const id = tab === 'war' ? 'cbWarSyncLine' : (tab === 'raid' ? 'cbRaidSyncLine' : 'cbCgSyncLine');
+    const line = document.getElementById(id);
+    if (line && window._cbSyncFn?.[tab]) line.textContent = window._cbSyncFn[tab]();
+    if (canCopyClanboard() && window._cbActive?.[tab] && window._cbNextRefreshAt?.[tab] && Date.now() >= window._cbNextRefreshAt[tab]) {
+      refreshActiveBoardOnly(tab);
     }
   }
 }, 1000);

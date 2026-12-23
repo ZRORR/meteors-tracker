@@ -1,4 +1,4 @@
-// sw-v=20261223z164806
+// sw-v=20261223z165402
 try {
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-app-compat.js');
   importScripts('https://www.gstatic.com/firebasejs/13.0.0/firebase-messaging-compat.js');
