@@ -602,6 +602,154 @@ function ensureCgSnapshotsModal() {
 }
 function setCgSnapTab(id) { cbCgSnapTab = id; renderCgSnapshotsModal(); }
 function openCgSnapshotsModal() { ensureCgSnapshotsModal(); renderCgSnapshotsModal(); openModalEl('cbCgSnapshotsModal'); }
+
+const CG_PICKS_KEY = 'meteors_cg_picks_v1';
+const CG_REWARDS_BY_MONTH = {
+  'December 2026': [
+    { tier: 1, rom: 'I', req: 3000, items: [
+      { id: 'gold30', name: '30% Gold', kind: 'gold', icon: 'other/gold' },
+      { id: 'ctpot', name: 'Clock Tower Potion', kind: 'magic', icon: 'clock_tower_potion' },
+      { id: 'gems20', name: '20 Gems', kind: 'gems', icon: 'other/gems' }
+    ]},
+    { tier: 2, rom: 'II', req: 7500, items: [
+      { id: 'de40', name: '40% Dark Elixir', kind: 'de', icon: 'other/dark_elixir', note: 'TH6: Resource Potion' },
+      { id: 'heropot', name: 'Hero Potion', kind: 'magic', icon: 'hero_potion', note: 'or Builder Star Jar' },
+      { id: 'respot', name: 'Resource Potion', kind: 'magic', icon: 'resource_potion' }
+    ]},
+    { tier: 3, rom: 'III', req: 12000, items: [
+      { id: 'shovel', name: 'Shovel of Obstacles', kind: 'magic', icon: 'shovel_of_obstacles' },
+      { id: 'labpot', name: 'Research Potion', kind: 'magic', icon: 'research_potion' },
+      { id: 'gems50', name: '50 Gems', kind: 'gems', icon: 'other/gems' }
+    ]},
+    { tier: 4, rom: 'IV', req: 18000, items: [
+      { id: 'gold70', name: '70% Gold', kind: 'gold', icon: 'other/gold' },
+      { id: 'suppot', name: 'Super Potion', kind: 'magic', icon: 'super_potion' },
+      { id: 'rings6', name: '6× Wall Rings', kind: 'magic', icon: 'wall_ring' }
+    ]},
+    { tier: 5, rom: 'V', req: 30000, items: [
+      { id: 'elix90', name: '90% Elixir', kind: 'elixir', icon: 'other/elixir' },
+      { id: 'runebb', name: 'Rune of Builder Elixir', kind: 'magic', icon: 'rune_of_builder_elixir' },
+      { id: 'bldpot2', name: '2× Builder Potions', kind: 'magic', icon: 'builder_potion' }
+    ]},
+    { tier: 6, rom: 'VI', req: 50000, items: [
+      { id: 'boh', name: 'Book of Heroes', kind: 'magic', icon: 'book_of_heroes' },
+      { id: 'runeg', name: 'Rune of Gold', kind: 'magic', icon: 'rune_of_gold' },
+      { id: 'gems100', name: '100 Gems', kind: 'gems', icon: 'other/gems' }
+    ]}
+  ]
+};
+
+function cgRewardUrls(it) {
+  const base = 'https://assets.clashk.ing/';
+  if (it.kind === 'magic') {
+    const k = it.icon;
+    return [base + 'magic_items/' + k + '.webp', base + 'magic_items/' + k + '.png', base + 'magic_items/' + k + 's.webp'];
+  }
+  const n = it.icon.replace('other/', '');
+  return [base + 'resources/' + n + '.webp', base + 'other/' + n + '.webp', base + 'magic_items/' + n + '.webp'];
+}
+
+function cgRewardBadgeMeta(it) {
+  if (it.kind === 'gold') return ['Au', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'];
+  if (it.kind === 'elixir') return ['El', 'bg-rose-500/15 text-rose-600 dark:text-rose-300'];
+  if (it.kind === 'de') return ['DE', 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'];
+  if (it.kind === 'gems') return ['◆', 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'];
+  return [it.name.slice(0, 2).toUpperCase(), 'bg-blue-500/10 text-blue-600 dark:text-sky-300'];
+}
+
+function cgRewardImgHtml(it, sizeCls = 'w-8 h-8') {
+  const urls = cgRewardUrls(it);
+  const [abbr, bCls] = cgRewardBadgeMeta(it);
+  const fb = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.classList.add('hidden');if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');}";
+  return '<img src="' + escapeHtml(urls[0]) + '" data-fb="' + escapeHtml(urls.slice(1).join('|')) + '" alt="' + escapeHtml(it.name) + '" onerror="' + fb + '" class="' + sizeCls + ' object-contain shrink-0" />' +
+    '<span class="hidden ' + sizeCls + ' rounded-xl flex items-center justify-center text-[10px] font-extrabold shrink-0 ' + bCls + '">' + escapeHtml(abbr) + '</span>';
+}
+
+function getCgPicks(month) {
+  try { return (JSON.parse(localStorage.getItem(CG_PICKS_KEY) || '{}') || {})[month] || {}; }
+  catch (e) { return {}; }
+}
+
+function toggleCgRewardPick(month, tier, itemId, hasBonus) {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(CG_PICKS_KEY) || '{}') || {}; } catch (e) {}
+  const mPicks = all[month] || {};
+  const arr = Array.isArray(mPicks[tier]) ? [...mPicks[tier]] : [];
+  const idx = arr.indexOf(itemId);
+  if (idx >= 0) {
+    arr.splice(idx, 1);
+  } else {
+    const bonusUsedElsewhere = Object.entries(mPicks).some(([t, a]) => Number(t) !== tier && Array.isArray(a) && a.length > 1);
+    const maxForTier = (hasBonus && !bonusUsedElsewhere) ? 2 : 1;
+    if (arr.length >= maxForTier) arr.shift();
+    arr.push(itemId);
+  }
+  mPicks[tier] = arr;
+  all[month] = mPicks;
+  try { localStorage.setItem(CG_PICKS_KEY, JSON.stringify(all)); } catch (e) {}
+  renderCgRewardsModal();
+}
+
+function ensureCgRewardsModal() {
+  if (document.getElementById('cbCgRewardsModal')) return;
+  const div = document.createElement('div');
+  div.innerHTML = `<div id="cbCgRewardsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbCgRewardsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbCgRewardsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">Clan Games Rewards</h3><p id="cbCgRewSubtitle" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><button type="button" onclick="closeModal('cbCgRewardsModal')" aria-label="Close rewards" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0">✕</button></div><div id="cbCgRewBody" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1 space-y-3"></div></div></div>`;
+  document.body.appendChild(div.firstElementChild);
+}
+
+function openCgRewardsModal() { ensureCgRewardsModal(); renderCgRewardsModal(); openModalEl('cbCgRewardsModal'); }
+
+function renderCgRewardsModal() {
+  const { month, rows } = getSheetMapForBoard();
+  const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const liveMap = (window.cgHistoryCache && window.cgHistoryCache[mNode]?.live) || {};
+  const totalCg = rows.reduce((s, p) => s + Math.max(p.cgRaw || 0, Number(liveMap[cbFbK(p.tag)]?.gain || 0)), 0);
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
+  const meRow = meTag ? rows.find(r => r.tag.toUpperCase() === meTag) : null;
+  const myScore = meTag ? Math.max(meRow?.cgRaw || 0, Number(liveMap[cbFbK(meTag)]?.gain || 0)) : 0;
+  const hasBonus = myScore >= 4000 || !meTag;
+  const tiers = CG_REWARDS_BY_MONTH[month] || null;
+  const unlockedCnt = tiers ? tiers.filter(t => totalCg >= t.req).length : 0;
+
+  const subEl = document.getElementById('cbCgRewSubtitle'), bodyEl = document.getElementById('cbCgRewBody');
+  if (subEl) subEl.textContent = month + ' • ' + unlockedCnt + '/6 Tiers Unlocked' + (meTag ? (myScore >= 4000 ? ' • +1 Bonus Pick Unlocked' : ' • ' + (4000 - myScore).toLocaleString() + ' pts to Bonus Pick') : ' • +1 Bonus Pick at 4,000 pts');
+  if (!bodyEl) return;
+  if (!tiers) {
+    bodyEl.innerHTML = '<div class="py-10 text-center space-y-1.5"><div class="text-sm font-bold text-ink dark:text-zinc-100">Rewards Not Published Yet</div><p class="text-xs text-muted dark:text-zinc-400">Supercell's API does not publish Clan Games reward tiers automatically.</p></div>';
+    return;
+  }
+
+  const picks = getCgPicks(month);
+  const pickedNames = [];
+  const rowsHtml = tiers.map(t => {
+    const hit = totalCg >= t.req;
+    const tPicks = Array.isArray(picks[t.tier]) ? picks[t.tier] : [];
+    const cards = t.items.map(it => {
+      const sel = tPicks.includes(it.id);
+      if (sel && hit) pickedNames.push(it.name);
+      const cls = sel
+        ? 'border-ink dark:border-zinc-100 bg-blue-50/70 dark:bg-zinc-800'
+        : 'border-line/70 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/45 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/75';
+      return '<button type="button" onclick="toggleCgRewardPick(\'' + escapeHtml(month) + '\', ' + t.tier + ', \'' + it.id + '\', ' + (hasBonus ? 'true' : 'false') + ')" class="rounded-2xl border p-2.5 flex flex-col items-center text-center gap-1.5 active:scale-[0.97] transition-all ' + cls + '">' +
+        cgRewardImgHtml(it, 'w-9 h-9') +
+        '<div class="text-[10.5px] font-bold text-ink dark:text-zinc-100 leading-tight">' + escapeHtml(it.name) + '</div>' +
+        (it.note ? '<div class="text-[9px] text-muted dark:text-zinc-400 leading-none">' + escapeHtml(it.note) + '</div>' : '') +
+        (sel ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">Selected</span>' : '') +
+      '</button>';
+    }).join('');
+    return '<div class="rounded-2xl border ' + (hit ? 'border-emerald-500/20 bg-white dark:bg-zinc-900' : 'border-line/60 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/60 opacity-75') + ' p-3 space-y-2">' +
+      '<div class="flex items-center justify-between gap-2 text-xs">' +
+      '<div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-lg font-mono text-[11px] font-extrabold ' + (hit ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500') + '">Tier ' + t.rom + '</span><span class="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">' + t.req.toLocaleString() + ' pts</span></div>' +
+      '<span class="text-[10.5px] font-semibold ' + (hit ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400') + '">' + (hit ? 'Unlocked ✓' : (t.req - totalCg).toLocaleString() + ' needed') + '</span></div>' +
+      '<div class="grid grid-cols-3 gap-2">' + cards + '</div></div>';
+  }).join('');
+
+  const summary = '<div class="rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">' +
+    '<div><span class="font-bold text-ink dark:text-zinc-100">Your Reward Planner:</span> <span class="text-muted dark:text-zinc-400">' + (pickedNames.length ? escapeHtml(pickedNames.join(', ')) : 'Tap rewards above to plan your picks') + '</span></div>' +
+    '<span class="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">' + pickedNames.length + '/' + (unlockedCnt + (hasBonus && unlockedCnt > 0 ? 1 : 0)) + ' picks</span></div>';
+  bodyEl.innerHTML = summary + rowsHtml + '<p class="text-[10px] text-center text-zinc-400 pt-1">Assets via ClashKing • Tap items to plan your 1-per-tier' + (hasBonus ? ' + 1 bonus pick' : '') + '.</p>';
+}
 function renderCgSnapshotsModal() {
   const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
@@ -674,24 +822,28 @@ function renderCgBoard(month, sheetRows, canCopy) {
   }
   const tierBadge = curTier >= 6 ? 'Tier VI Max' : (curTier > 0 ? `Tier ${TIERS[curTier - 1][1]} / VI` : 'Tier 0 / VI');
   const tierSub = curTier >= 6 ? 'All 6 tiers unlocked!' : `${(nextReq - totalCg).toLocaleString()} to Tier ${TIERS[curTier][1]} (${nextReq.toLocaleString()})`;
-  const tierCols = TIERS.map(([, rom, prev, req, lbl]) => {
-    const hit = totalCg >= req;
-    const segPct = Math.max(0, Math.min(100, ((totalCg - prev) / (req - prev)) * 100));
-    const active = !hit && segPct > 0;
-    const cardCls = hit
-      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-      : (active ? 'bg-blue-500/10 text-blue-600 dark:bg-zinc-800 dark:text-zinc-100' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400');
-    const barCls = hit ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-white';
-    return `<div class="rounded-xl px-1 py-1.5 text-center space-y-1 ${cardCls}">` +
-      `<div class="text-[10px] font-extrabold leading-none">${rom}${hit ? ' ✓' : ''}</div>` +
-      `<div class="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden"><div class="h-full rounded-full ${barCls}" style="width:${segPct.toFixed(0)}%"></div></div>` +
-      `<div class="font-mono text-[9px] font-bold leading-none opacity-85">${lbl}</div></div>`;
-  }).join('');
   const overallPct = Math.min(100, (totalCg / 50000) * 100);
+  const tierSegs = TIERS.map(([, rom, prev, req]) => {
+    const segPct = Math.max(0, Math.min(100, ((totalCg - prev) / (req - prev)) * 100));
+    const hit = totalCg >= req;
+    return `<div class="flex-1 h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full ${hit ? 'bg-emerald-500' : 'bg-blue-600 dark:bg-white'}" style="width:${segPct.toFixed(0)}%"></div></div>`;
+  }).join('');
+  const tierChips = TIERS.map(([, rom, prev, req, lbl]) => {
+    const hit = totalCg >= req, act = !hit && totalCg > prev;
+    const cls = hit ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : (act ? 'bg-blue-500/10 text-blue-600 dark:bg-zinc-800 dark:text-zinc-100' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400');
+    return `<button type="button" onclick="openCgRewardsModal()" class="rounded-lg px-1 py-1 text-center font-mono text-[9.5px] font-bold active:scale-95 transition-transform ${cls}">${rom}·${lbl}</button>`;
+  }).join('');
+  const mRewards = CG_REWARDS_BY_MONTH[month];
+  const previewItems = mRewards ? [mRewards[5].items[0], mRewards[5].items[1], mRewards[4].items[1], mRewards[4].items[2]] : [];
+  const rewBtnHtml = `<button type="button" onclick="openCgRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-2 flex items-center justify-between gap-2 active:scale-[0.99] transition-all">` +
+    `<div class="flex items-center gap-1.5 min-w-0">${previewItems.length ? previewItems.map(it => cgRewardImgHtml(it, 'w-5 h-5')).join('') : ''}<span class="text-[11px] font-semibold text-ink dark:text-zinc-100 truncate">${mRewards ? 'View &amp; Plan Rewards' : 'Rewards Info'}</span></div>` +
+    `<span class="text-[11px] font-bold text-blue-600 dark:text-sky-400 shrink-0">Rewards ›</span></button>`;
   const extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
     `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge} • ${overallPct.toFixed(0)}%</span></div>` +
-    `<div class="grid gap-1.5" style="grid-template-columns:repeat(6,minmax(0,1fr))">${tierCols}</div>` +
-    `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${totalCg.toLocaleString()} / 50,000</span><span>${tierSub}</span></div></div>`;
+    `<div class="flex items-center gap-1">${tierSegs}</div>` +
+    `<div class="grid gap-1" style="grid-template-columns:repeat(6,minmax(0,1fr))">${tierChips}</div>` +
+    `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${totalCg.toLocaleString()} / 50,000</span><span>${tierSub}</span></div>` +
+    rewBtnHtml + `</div>`;
 
   const trs = list.length ? list.map(({ p, liveGain, eff }, idx) => {
     const fillCls = eff >= 10000 ? 'bg-amber-500' : (eff >= 4000 ? 'bg-emerald-500' : 'bg-blue-500');
