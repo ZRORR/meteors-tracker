@@ -467,7 +467,142 @@ function renderWarBoard(d, canCopy) {
     const oppSub = [oppThCnt ? `TH${(oppThSum / oppThCnt).toFixed(1)}` : '', oppRushCnt ? `${Math.round(oppRushSum / oppRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div><div class="grid grid-cols-2 gap-2 tabular-nums"><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold min-w-0"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span><span class="truncate">${escapeHtml(d.name || 'Our Clan')}</span></span><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold min-w-0 justify-end"><span class="truncate">${escapeHtml(wb.oppName || w.opp?.name || 'Opponent')}</span><span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div></div><div class="relative h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div><span aria-hidden="true" class="absolute bg-white dark:bg-zinc-900" style="left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);"></span></div></div>`;
   }
+  if (!isPrep && wt !== 'friendly' && all.length) {
+    const wx = calcWarXpAndOres(d);
+    const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+    const meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
+    const meOre = meTag ? wx.memberOres.find(x => x.tag.toUpperCase() === meTag) : null;
+    const clanWin = wx.memberOres.reduce((a, x) => [a[0] + x.win[0], a[1] + x.win[1], a[2] + x.win[2]], [0, 0, 0]);
+    const showOre = meOre || { name: 'Clan Total', win: clanWin, draw: scaleOres(clanWin, 4 / 7), loss: scaleOres(clanWin, 3 / 7), hits: [] };
+    const oreTitle = meOre ? `${meOre.name} Ores` : 'Clan Total Ores';
+    const xpBadge = wx.isEnded
+      ? `${wx.curXp} XP Earned`
+      : `${wx.curXp} XP${wx.curIfWinXp > wx.curXp ? ` • ${wx.curIfWinXp} if Win` : ''}`;
+    const chip = (lbl, done) => `<span class="rounded-lg px-1.5 py-1 text-center font-mono text-[9.5px] font-bold ${done ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}">${lbl}</span>`;
+    const oreRow = (lbl, o, cls) => `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1.5 text-center"><div class="text-[9px] font-bold uppercase ${cls}">${lbl}</div><div class="mt-0.5 font-mono text-[10px] font-extrabold text-ink dark:text-zinc-100 tabular-nums">${o[0].toLocaleString()}</div><div class="font-mono text-[9px] text-zinc-500 dark:text-zinc-400 tabular-nums">${o[1]}G • ${o[2]}S</div></div>`;
+    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2">` +
+      `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">War XP &amp; Ores</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">${xpBadge}</span></div>` +
+      `<div class="grid grid-cols-4 gap-1">${chip(`Bases +${wx.baseXp}`, wx.clearedCount > 0)}${chip(`40% +10`, wx.xp40 > 0)}${chip(`60% +25`, wx.xp60 > 0)}${chip(`Win +50`, wx.didWin)}</div>` +
+      `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${escapeHtml(oreTitle)} (Est.)</span><span>Max ${wx.maxWinXp} XP</span></div>` +
+      `<div class="grid grid-cols-3 gap-1.5">${oreRow('Win 100%', showOre.win, 'text-emerald-600 dark:text-emerald-400')}${oreRow('Draw 57%', showOre.draw, 'text-amber-600 dark:text-amber-400')}${oreRow('Loss 43%', showOre.loss, 'text-rose-500 dark:text-rose-400')}</div>` +
+      `<button type="button" onclick="openWarRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-ink dark:text-zinc-100 active:scale-[0.99] transition-all"><span>Clan XP &amp; Roster Ore Details</span><span class="font-bold text-blue-600 dark:text-white">Details ›</span></button>` +
+    `</div>`;
+  }
   return { title: 'War Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
+}
+
+const WAR_ORE_BY_TH = {
+  8: [380, 15, 0], 9: [410, 18, 0], 10: [460, 21, 3], 11: [560, 24, 3],
+  12: [610, 27, 4], 13: [710, 30, 4], 14: [810, 33, 4], 15: [960, 36, 5],
+  16: [1110, 39, 6], 17: [1110, 39, 6], 18: [1110, 39, 6], 19: [1110, 39, 6]
+};
+function getWarBaseXpByTh(th) {
+  if (!th || th < 1) return 0;
+  if (th <= 5) return 1;
+  if (th >= 15) return 11;
+  return th - 4;
+}
+function calcAttackOre(defTh, stars, dest) {
+  const row = WAR_ORE_BY_TH[Math.min(19, Math.max(8, defTh || 0))];
+  if (!row || !defTh || (stars <= 0 && dest <= 0)) return [0, 0, 0];
+  const f = stars >= 1 ? 1 : Math.max(0, Math.min(1, (dest || 0) / 100));
+  return [Math.round(row[0] * f), Math.round(row[1] * f), Math.round(row[2] * f)];
+}
+function scaleOres(ores, mult) {
+  return [Math.round(ores[0] * mult), Math.round(ores[1] * mult), Math.round(ores[2] * mult)];
+}
+function calcWarXpAndOres(d) {
+  const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
+  const teamSize = wb.teamSize || all.length || 0;
+  const oppThByPos = {};
+  all.forEach(m => { if (m.pos && m.oppTh) oppThByPos[m.pos] = m.oppTh; });
+
+  const cleared = new Set();
+  const memberOres = all.map(m => {
+    let win = [0, 0, 0];
+    const atkDetails = (m.attacks || []).map(a => {
+      if ((a.stars || 0) >= 1 && a.defPos) cleared.add(a.defPos);
+      const dTh = oppThByPos[a.defPos] || 0;
+      const o = calcAttackOre(dTh, a.stars || 0, a.dest || 0);
+      win = [win[0] + o[0], win[1] + o[1], win[2] + o[2]];
+      return { ...a, defTh: dTh, win: o };
+    });
+    return {
+      tag: m.tag, name: m.name, pos: m.pos,
+      th: m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0,
+      hits: m.attacks || [],
+      win, draw: scaleOres(win, 4 / 7), loss: scaleOres(win, 3 / 7),
+      atkDetails
+    };
+  });
+
+  let baseXp = 0, maxBaseXp = 0;
+  for (let pos = 1; pos <= teamSize; pos++) {
+    const xp = getWarBaseXpByTh(oppThByPos[pos] || 0);
+    maxBaseXp += xp;
+    if (cleared.has(pos)) baseXp += xp;
+  }
+  const clanStars = w.clan?.stars ?? 0, maxStars = teamSize * 3;
+  const star40Req = Math.ceil(maxStars * 0.4), star60Req = Math.ceil(maxStars * 0.6);
+  const xp40 = maxStars > 0 && clanStars >= maxStars * 0.4 ? 10 : 0;
+  const xp60 = maxStars > 0 && clanStars >= maxStars * 0.6 ? 25 : 0;
+  const oppStars = w.opp?.stars ?? 0;
+  const isEnded = wb.state === 'warEnded';
+  const didWin = isEnded && (clanStars > oppStars || (clanStars === oppStars && (w.clan?.dest ?? 0) > (w.opp?.dest ?? 0)));
+  const curXp = baseXp + xp40 + xp60 + (didWin ? 50 : 0);
+  const curIfWinXp = baseXp + xp40 + xp60 + 50;
+  const maxWinXp = maxBaseXp + 10 + 25 + 50;
+
+  return {
+    teamSize, clearedCount: cleared.size, baseXp, maxBaseXp, xp40, xp60,
+    star40Req, star60Req, clanStars, maxStars, curXp, curIfWinXp, maxWinXp, didWin, isEnded, memberOres
+  };
+}
+function ensureWarRewardsModal() {
+  if (document.getElementById('cbWarRewardsModal')) return;
+  const div = document.createElement('div');
+  div.innerHTML = `<div id="cbWarRewardsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbWarRewardsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbWarRewardsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">War Clan XP &amp; Ore Details</h3><p id="cbWarRewSub" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><button type="button" onclick="closeModal('cbWarRewardsModal')" aria-label="Close war details" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0">✕</button></div><div id="cbWarRewBody" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1 space-y-3"></div></div></div>`;
+  document.body.appendChild(div.firstElementChild);
+}
+function openWarRewardsModal() {
+  ensureWarRewardsModal();
+  const d = window.clanInfoCache || {}, wx = calcWarXpAndOres(d), wb = d.warBoard || {};
+  const subEl = document.getElementById('cbWarRewSub'), bodyEl = document.getElementById('cbWarRewBody');
+  if (subEl) subEl.textContent = `${wb.oppName ? 'vs ' + wb.oppName + ' • ' : ''}${wx.teamSize}v${wx.teamSize} • ${wx.clanStars}/${wx.maxStars} ★`;
+  if (!bodyEl) return;
+
+  const clanWin = wx.memberOres.reduce((a, x) => [a[0] + x.win[0], a[1] + x.win[1], a[2] + x.win[2]], [0, 0, 0]);
+  const fmtO = o => `${o[0].toLocaleString()} / ${o[1]} / ${o[2]}`;
+  const xpRows = [
+    ['Enemy Bases Cleared (1+★)', `${wx.clearedCount}/${wx.teamSize}`, `+${wx.baseXp} / ${wx.maxBaseXp} XP`],
+    [`40% Stars (${wx.star40Req} ★)`, `${wx.clanStars}/${wx.star40Req}`, wx.xp40 ? '+10 XP ✓' : '0 / +10 XP'],
+    [`60% Stars (${wx.star60Req} ★)`, `${wx.clanStars}/${wx.star60Req}`, wx.xp60 ? '+25 XP ✓' : '0 / +25 XP'],
+    ['War Win Bonus', wx.didWin ? 'Won ✓' : (wx.isEnded ? 'Not Won' : 'If Win'), wx.didWin ? '+50 XP ✓' : '+50 XP']
+  ].map(([l, p, v]) => `<div class="flex items-center justify-between text-xs py-1"><span class="text-zinc-600 dark:text-zinc-300">${l}</span><span class="font-mono text-[11px] text-zinc-400">${p}</span><span class="font-mono font-bold text-ink dark:text-zinc-100">${v}</span></div>`).join('');
+
+  const xpCard = `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-1.5">` +
+    `<div class="flex items-center justify-between text-xs font-bold text-ink dark:text-zinc-100 pb-1 border-b border-line/60 dark:border-zinc-700/60"><span>Clan XP Breakdown</span><span class="font-mono text-emerald-600 dark:text-emerald-400">${wx.curXp} now • ${wx.curIfWinXp} if Win • ${wx.maxWinXp} max</span></div>` +
+    xpRows + `</div>`;
+
+  const mRows = wx.memberOres.map(m => {
+    const targets = m.atkDetails.length
+      ? m.atkDetails.map(a => `#${a.defPos}(TH${a.defTh || '?'})`).join(', ')
+      : 'No hits yet';
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45">` +
+      `<td class="py-1.5 pl-3 pr-1 font-mono text-[10px] text-zinc-500">${m.pos}</td>` +
+      `<td class="py-1.5 px-1.5 min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate max-w-[110px] sm:max-w-none">${escapeHtml(m.name)}</div><div class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(targets)}</div></td>` +
+      `<td class="py-1.5 px-1.5 text-right font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">${fmtO(m.win)}</td>` +
+      `<td class="py-1.5 px-1.5 text-right font-mono text-[10px] text-amber-600 dark:text-amber-400 whitespace-nowrap">${fmtO(m.draw)}</td>` +
+      `<td class="py-1.5 pl-1.5 pr-3 text-right font-mono text-[10px] text-rose-500 dark:text-rose-400 whitespace-nowrap">${fmtO(m.loss)}</td>` +
+    `</tr>`;
+  }).join('');
+
+  const oreCard = `<div class="rounded-2xl border border-line dark:border-zinc-800 overflow-hidden">` +
+    `<div class="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 flex items-center justify-between text-[11px]"><span class="font-bold text-ink dark:text-zinc-100">Roster Ores (Shiny / Glowy / Starry)</span><span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">Win: ${fmtO(clanWin)}</span></div>` +
+    `<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 text-[9.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-1.5 pl-3 pr-1">#</th><th class="py-1.5 px-1.5">Player &amp; Targets</th><th class="py-1.5 px-1.5 text-right">Win</th><th class="py-1.5 px-1.5 text-right">Draw</th><th class="py-1.5 pl-1.5 pr-3 text-right">Loss</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${mRows}</tbody></table></div></div>`;
+
+  bodyEl.innerHTML = xpCard + oreCard + `<p class="text-[9.5px] text-center text-zinc-400">Est. from enemy TH max war weight (0★ hits scale by destruction %; rushed enemy weight may yield slightly less).</p>`;
+  openModalEl('cbWarRewardsModal');
 }
 const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
 let cbSnapTab = '';
@@ -890,11 +1025,8 @@ function renderCgSnapshotsModal() {
 window._cbNextRefreshAt = window._cbNextRefreshAt || {};
 function getBoardSyncLineText(tab, updatedAt, isActive, canCopy) {
   const t = updatedAt ? new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-  const baseTxt = t ? `Synced ${t}` : 'Syncing...';
-  if (!isActive || !canCopy) return baseTxt;
-  if (!window._cbNextRefreshAt[tab]) window._cbNextRefreshAt[tab] = Date.now() + 60000;
-  const rem = Math.max(0, Math.ceil((window._cbNextRefreshAt[tab] - Date.now()) / 1000));
-  return `${baseTxt} • Auto ${rem}s`;
+  if (isActive && canCopy && !window._cbNextRefreshAt[tab]) window._cbNextRefreshAt[tab] = Date.now() + 60000;
+  return t ? `Synced ${t}` : 'Syncing...';
 }
 async function refreshActiveBoardOnly(tab) {
   window._cbBoardRefreshing = window._cbBoardRefreshing || {};

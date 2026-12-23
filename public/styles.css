@@ -299,3 +299,35 @@ button:focus:not(:focus-visible) { outline: none; }
     padding: 0.75rem 1rem !important;
   }
 }
+
+/* header-soft-fade-start */
+.header-soft-fade {
+  height: 5.5rem;
+  background: linear-gradient(
+    to bottom,
+    rgb(250 250 250 / 0.88) 0%,
+    rgb(250 250 250 / 0.68) 18%,
+    rgb(250 250 250 / 0.44) 38%,
+    rgb(250 250 250 / 0.24) 58%,
+    rgb(250 250 250 / 0.10) 76%,
+    rgb(250 250 250 / 0.03) 90%,
+    rgb(250 250 250 / 0) 100%
+  );
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 40%, rgba(0, 0, 0, 0.15) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 40%, rgba(0, 0, 0, 0.15) 72%, transparent 100%);
+}
+.dark .header-soft-fade {
+  background: linear-gradient(
+    to bottom,
+    rgb(9 9 11 / 0.88) 0%,
+    rgb(9 9 11 / 0.68) 18%,
+    rgb(9 9 11 / 0.44) 38%,
+    rgb(9 9 11 / 0.24) 58%,
+    rgb(9 9 11 / 0.10) 76%,
+    rgb(9 9 11 / 0.03) 90%,
+    rgb(9 9 11 / 0) 100%
+  );
+}
+/* header-soft-fade-end */
