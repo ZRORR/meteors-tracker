@@ -474,6 +474,7 @@
                   <div class="space-y-2">
                     <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Tools &amp; Info</div>
                     <div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 divide-y divide-line/60 dark:divide-zinc-700/60 overflow-hidden">
+                      <button id="drawerBreakCalcBtn" type="button" onclick="setDrawerPage('calc')" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span class="flex items-center gap-2"><span>Break Calc</span><span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/10 text-blue-600 dark:text-sky-300">Zap &amp; Gear</span></span><span class="text-zinc-400">›</span></button>
                       <button id="drawerStandingsBtn" type="button" onclick="closeSideDrawer(); setTimeout(openStandingsCardModal, 140);" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Standings PNG Card</span><span class="text-zinc-400">›</span></button>
                       <button type="button" onclick="closeSideDrawer(); setTimeout(openRulesModal, 140);" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Rules &amp; Formulas</span><span class="text-zinc-400">›</span></button>
                       <button id="drawerArchiveBtn" type="button" onclick="closeSideDrawer(); setTimeout(openArchiveModal, 140);" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-ink dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"><span>Season Archive</span><span class="text-zinc-400">›</span></button>
@@ -515,6 +516,7 @@
                 </div>
                 <div id="drawerAccountPane" class="hidden space-y-4"></div>
                 <div id="drawerNotifPane" class="hidden space-y-3"></div>
+                <div id="drawerCalcPane" class="hidden space-y-3"></div>
               </div>
             </div>
           </div>
