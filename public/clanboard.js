@@ -289,8 +289,12 @@ function getPrevWarStarsMap(month, wb, sheetMap) {
   });
   const warKey = curPrefix ? curPrefix + '_' + cbFbK(wb?.oppName || 'cur').slice(0, 10) : '';
   const baseSh = (warKey && wh._baseline?.[warKey]) || null;
+  const baseDerived = Boolean(warKey && wh._baselineMeta?.[warKey]?.derived);
   if (baseSh) {
-    Object.entries(baseSh).forEach(([pk, v]) => out.set(pk, Math.max(out.get(pk) || 0, Number(v) || 0)));
+    Object.entries(baseSh).forEach(([pk, v]) => {
+      const nv = Number(v) || 0;
+      out.set(pk, baseDerived ? nv : Math.max(out.get(pk) || 0, nv));
+    });
   } else if (!hasHist && warKey && sheetMap?.size) {
     let loc = {};
     try { loc = JSON.parse(localStorage.getItem('meteors_war_pre_v1') || '{}') || {}; } catch (e) {}
