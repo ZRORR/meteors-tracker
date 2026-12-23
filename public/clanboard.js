@@ -5,52 +5,6 @@ let clanboardTab = (() => {
 })();
 let clanboardFilter = 'all', clanboardSearch = '', prevCbTab = clanboardTab;
 
-const CB_WAR_MARK_KEY = 'meteors_war_marker_v1';
-const CB_COPY_SVG = '<svg class="w-3.5 h-3.5 inline-block ml-1 text-zinc-400 align-text-bottom" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>';
-
-function getWarMarkerScope(wb) { return `war|${wb?.startTime || wb?.oppName || 'cur'}`; }
-function getWarMarkerOrder(wb) {
-  try {
-    const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {};
-    const v = a[getWarMarkerScope(wb)];
-    return typeof v === 'number' ? v : null;
-  } catch (e) { return null; }
-}
-function setWarMarkerOrder(wb, ord) {
-  try {
-    const a = JSON.parse(localStorage.getItem(CB_WAR_MARK_KEY) || '{}') || {};
-    a[getWarMarkerScope(wb)] = ord;
-    localStorage.setItem(CB_WAR_MARK_KEY, JSON.stringify(a));
-  } catch (e) {}
-}
-function initWarMarkerDrag() {
-  const row = document.getElementById('cbWarMarkerRow');
-  const handle = document.getElementById('cbWarMarkerHandle');
-  const tbody = row?.parentElement;
-  if (!row || !handle || !tbody) return;
-  handle.onpointerdown = (e) => {
-    e.preventDefault(); handle.setPointerCapture(e.pointerId);
-    handle.classList.add('scale-105', 'shadow-md');
-    const move = (ev) => {
-      const rows = Array.from(tbody.querySelectorAll('tr[data-war-ord]'));
-      const target = rows.find(r => ev.clientY < r.getBoundingClientRect().top + r.getBoundingClientRect().height / 2);
-      if (target) tbody.insertBefore(row, target); else tbody.appendChild(row);
-    };
-    const up = () => {
-      try { handle.releasePointerCapture(e.pointerId); } catch (er) {}
-      handle.classList.remove('scale-105', 'shadow-md');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      const nxt = row.nextElementSibling;
-      const ord = (nxt && nxt.dataset.warOrd !== undefined) ? (parseInt(nxt.dataset.warOrd, 10) || 0) : 0;
-      setWarMarkerOrder(window.clanInfoCache?.warBoard || {}, ord);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-  };
-}
 
 function getCgDrafts() {
   try { return JSON.parse(localStorage.getItem(CG_DRAFTS_KEY) || '{}') || {}; }
@@ -322,11 +276,6 @@ function fmtRegionalTime(isoStr) {
   try { return dt.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); }
   catch (e) { return dt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
 }
-function setWarBaselineNow(ord) {
-  setWarMarkerOrder(window.clanInfoCache?.warBoard || {}, ord);
-  if (typeof showToast === 'function') showToast('Baseline updated to latest hit');
-  renderClanboard();
-}
 function getPrevWarStarsMap(month, wb) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const wh = (window.warHistoryCache && window.warHistoryCache[mNode]) || {};
@@ -335,6 +284,9 @@ function getPrevWarStarsMap(month, wb) {
     if (curPrefix && String(w.startTime || '').slice(0, 10) === curPrefix && (!wb.oppName || w.oppName === wb.oppName)) return;
     Object.entries(w.members || {}).forEach(([pk, m]) => out.set(pk, Number(((out.get(pk) || 0) + (Number(m.validStars) || 0)).toFixed(2))));
   });
+  const warKey = curPrefix ? curPrefix + '_' + cbFbK(wb?.oppName || 'cur').slice(0, 10) : '';
+  const baseSh = (warKey && wh._baseline?.[warKey]) || null;
+  if (baseSh) Object.entries(baseSh).forEach(([pk, v]) => out.set(pk, Math.max(out.get(pk) || 0, Number(v) || 0)));
   return out;
 }
 let cbWarSnapTab = 'season';
@@ -389,115 +341,75 @@ function renderWarBoard(d, canCopy) {
   if (all.length) { if (isPrep) ensureWarRushData(all); ensureWarOppDetails(all); }
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:text-sky-300'] : ['Regular', 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300']);
-  const maxOrd = m => Math.max(0, ...(m.attacks || []).map(a => a.order || 0));
-  const curFilter = isPrep && ['hits','nohits','recent'].includes(clanboardFilter) ? 'all' : clanboardFilter;
-  let list = all.filter(m =>
-    (!clanboardSearch || m.name.toLowerCase().includes(clanboardSearch) || m.tag.toLowerCase().includes(clanboardSearch)) &&
-    (curFilter !== 'hits' && curFilter !== 'recent' || (m.attacks || []).length) &&
-    (curFilter !== 'nohits' || !(m.attacks || []).length)
-  );
-  if (curFilter === 'recent') list = [...list].sort((a, b) => maxOrd(b) - maxOrd(a) || a.pos - b.pos);
+  const curFilter = (!canCopy && clanboardFilter === 'diff') || (isPrep && ['hits','nohits','diff'].includes(clanboardFilter)) ? 'all' : clanboardFilter;
+  const calcMap = new Map(all.map(m => [m.tag, calcWarMemberPts(m, all)]));
+  let list = all.filter(m => {
+    if (clanboardSearch && !m.name.toLowerCase().includes(clanboardSearch) && !m.tag.toLowerCase().includes(clanboardSearch)) return false;
+    if (curFilter === 'hits') return (m.attacks || []).length > 0;
+    if (curFilter === 'nohits') return !(m.attacks || []).length;
+    if (curFilter === 'diff') {
+      const c = calcMap.get(m.tag), prev = prevWarMap.get(cbFbK(m.tag)) || 0, rec = Number((prev + (c?.validStars || 0)).toFixed(2));
+      const sh = sheetMap.get(String(m.tag || '').toUpperCase())?.warStars || 0;
+      return wt === 'regular' && rec > 0 && rec !== sh;
+    }
+    return true;
+  });
 
   const totalHits = all.reduce((sum, m) => sum + (m.attacks || []).length, 0);
   const thList = all.map(m => m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0).filter(Boolean);
   const avgTh = thList.length ? (thList.reduce((a, b) => a + b, 0) / thList.length).toFixed(1) : '—';
   const stats = isPrep
     ? [['War Size', `${wb.teamSize || all.length}v${wb.teamSize || all.length}`, 'text-ink dark:text-zinc-100'], ['Battle Starts', wb.startTime ? fmtIsoCd(wb.startTime) : 'Soon', 'text-ink dark:text-zinc-100'], ['Avg TH', avgTh === '—' ? '—' : `TH${avgTh}`, 'text-ink dark:text-zinc-100']]
-    : [['Clan Stars', `<span class="inline-flex items-center gap-1">${w.clan?.stars ?? 0}${warStarImg(true, 'w-3.5 h-3.5')}</span>`, 'text-emerald-600 dark:text-emerald-400'], ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}`, 'text-ink dark:text-zinc-100'], ['Destruction', `${w.clan?.dest ?? 0}%`, 'text-ink dark:text-zinc-100']];
-
-  const showMark = canCopy && !isPrep && curFilter === 'recent' && list.length > 0;
-  const savedMark = showMark ? getWarMarkerOrder(wb) : null;
-  const effMark = showMark ? (savedMark !== null ? savedMark : maxOrd(list[0])) : null;
-  const gMax = all.reduce((mx, x) => Math.max(mx, maxOrd(x)), 0);
-  const markRow = `<tr id="cbWarMarkerRow" class="select-none"><td colspan="4" class="p-0"><div class="flex items-center px-4 py-1.5 bg-rose-500/5 dark:bg-rose-500/10 gap-2"><div class="h-[2px] flex-1 bg-rose-500 rounded-full"></div><button type="button" onclick="setWarBaselineNow(${gMax})" class="px-2 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-[10px] font-bold text-ink dark:text-zinc-200 shrink-0">Check All</button><button type="button" id="cbWarMarkerHandle" style="touch-action:none" class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-grab shrink-0"><span>Last Checked</span></button></div></td></tr>`;
-  let markPlaced = false;
+    : [['Clan Stars', `<span class="inline-flex items-center gap-1">${w.clan?.stars ?? 0}${warStarImg(true, 'w-3.5 h-3.5')}</span>`, 'text-ink dark:text-zinc-100'], ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}`, 'text-ink dark:text-zinc-100'], ['Destruction', `${w.clan?.dest ?? 0}%`, 'text-ink dark:text-zinc-100']];
 
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
     const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="TH${mTh}" class="w-7 h-7 object-contain shrink-0" />` : '';
     const posBadge = `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-600 dark:text-zinc-300">${m.pos}</span>`;
-
     if (isPrep) {
-      const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
-      const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
-      const mPwr = mTh > 0 && rv !== undefined ? (mTh * 100 - rv * 1.2) : null;
-      const oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
+      const rv = window.warRushCache[String(m.tag || '').toUpperCase()], orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
+      const mPwr = mTh > 0 && rv !== undefined ? (mTh * 100 - rv * 1.2) : null, oPwr = m.oppTh > 0 && orv !== undefined ? (m.oppTh * 100 - orv * 1.2) : null;
       const pwrDiff = mPwr !== null && oPwr !== null ? Math.round(mPwr - oPwr) : null;
-      const pwrPill = (pwrDiff !== null && pwrDiff !== 0)
-        ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${pwrDiff > 0 ? 'bg-zinc-100 dark:bg-zinc-800 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-rose-500 dark:text-rose-400'}">${pwrDiff > 0 ? '+' : ''}${pwrDiff}</span>`
-        : '';
-      const oppT = String(m.oppTag || '').trim().toUpperCase();
-      const oppPd = oppT ? window.cocPlayerDetailsCache?.[oppT]?.data : null;
-      const oppNm = m.oppName || oppPd?.name || '';
+      const pwrPill = (pwrDiff !== null && pwrDiff !== 0) ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 ${pwrDiff > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'}">${pwrDiff > 0 ? '+' : ''}${pwrDiff}</span>` : '';
+      const oppT = String(m.oppTag || '').trim().toUpperCase(), oppNm = m.oppName || (oppT ? window.cocPlayerDetailsCache?.[oppT]?.data?.name : '') || '';
       const oppThImg = m.oppTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${m.oppTh}.webp" alt="TH${m.oppTh}" class="w-7 h-7 object-contain shrink-0" />` : '';
       const oppSub = [orv !== undefined ? `<span class="text-[10px] font-mono ${rushToneCls(orv)}">${orv === 0 ? 'Maxed' : orv + '%'}</span>` : '', pwrPill].filter(Boolean).join('');
-      const oppInner = m.oppTh
-        ? `<div class="inline-flex items-center gap-2 justify-end"><div class="text-right min-w-0">${oppNm ? `<div class="text-xs font-bold text-ink dark:text-zinc-200 truncate max-w-[110px] sm:max-w-[140px]">${escapeHtml(oppNm)}</div>` : ''}${oppSub ? `<div class="inline-flex items-center gap-1 justify-end mt-0.5">${oppSub}</div>` : ''}</div>${oppThImg}</div>`
-        : `<span class="text-xs font-mono text-zinc-400">#${m.pos}</span>`;
-      const oppCol = oppT
-        ? `<button type="button" data-ptag="${escapeHtml(oppT)}" data-pname="${escapeHtml(oppNm || oppT)}" onclick="openProfileFromEl(this)" class="inline-flex items-center justify-end text-right hover:opacity-75 active:scale-95 transition-opacity">${oppInner}</button>`
-        : oppInner;
-      const ourSub = rv !== undefined
-        ? `<div class="text-[10px] font-mono mt-0.5"><span class="${rushToneCls(rv)}">${rv === 0 ? 'Maxed' : rv + '% rushed'}</span></div>`
-        : (mTh <= 0 ? `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">TH—</div>` : '');
-
-      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
-        `<td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td>` +
-        `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[125px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div>${ourSub}</div></button></td>` +
-        `<td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${oppCol}</td></tr>`;
+      const oppInner = m.oppTh ? `<div class="inline-flex items-center gap-2 justify-end"><div class="text-right min-w-0">${oppNm ? `<div class="text-xs font-bold text-ink dark:text-zinc-200 truncate max-w-[110px] sm:max-w-[140px]">${escapeHtml(oppNm)}</div>` : ''}${oppSub ? `<div class="inline-flex items-center gap-1 justify-end mt-0.5">${oppSub}</div>` : ''}</div>${oppThImg}</div>` : `<span class="text-xs font-mono text-zinc-400">#${m.pos}</span>`;
+      const oppCol = oppT ? `<button type="button" data-ptag="${escapeHtml(oppT)}" data-pname="${escapeHtml(oppNm || oppT)}" onclick="openProfileFromEl(this)" class="inline-flex items-center justify-end text-right hover:opacity-75">${oppInner}</button>` : oppInner;
+      const ourSub = rv !== undefined ? `<div class="text-[10px] font-mono mt-0.5"><span class="${rushToneCls(rv)}">${rv === 0 ? 'Maxed' : rv + '% rushed'}</span></div>` : '';
+      return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td><td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[125px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div>${ourSub}</div></button></td><td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${oppCol}</td></tr>`;
     }
-
-    const c = calcWarMemberPts(m, all), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
-    const oh = curFilter === 'recent' ? [...c.hits].sort((a, b) => (b.order || 0) - (a.order || 0)) : c.hits;
-    const hitsHtml = oh.length
-      ? oh.map(h => {
-          const isNew = showMark && (h.order || 0) > effMark;
-          const cls = isNew ? 'bg-blue-500/10 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300' : (wt !== 'regular' || h.mult === 1 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400');
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-semibold ${cls}">${h.order ? `#${h.order} ` : ''}#${h.defPos} • ${warStarsHtml(h.stars, 3, 'w-2.5 h-2.5')} ${Math.round(h.dest || 0)}%</span>`;
-        }).join(' ')
+    const c = calcMap.get(m.tag), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
+    const hitsHtml = c.hits.length
+      ? c.hits.map(h => `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 ${wt !== 'regular' || h.mult === 1 ? 'text-zinc-700 dark:text-zinc-200' : 'text-zinc-400'}">#${h.defPos} • ${warStarsHtml(h.stars, 3, 'w-2.5 h-2.5')} ${Math.round(h.dest || 0)}%</span>`).join(' ')
       : `<span class="text-[11px] font-mono text-zinc-400">0/${lim} hits${wt === 'regular' ? ` • target ≤#${c.maxAllowed}` : ''}</span>`;
     const defs = Array.isArray(m.defenses) ? m.defenses : [];
     const bestD = defs.length ? defs.reduce((b, x) => (x.stars > b.stars || (x.stars === b.stars && x.dest > b.dest)) ? x : b, defs[0]) : null;
     const defLine = defs.length
-      ? `<div class="flex flex-wrap items-center gap-1 mt-1 text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400"><span class="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold">Def ${defs.length}×</span><span class="inline-flex items-center gap-1">Best #${bestD.attPos || '?'} ${warStarsHtml(bestD.stars, 3, 'w-2.5 h-2.5')} ${Math.round(bestD.dest || 0)}%</span></div>`
+      ? `<div class="flex flex-wrap items-center gap-1.5 mt-1 text-[9.5px] font-mono text-zinc-400"><span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-semibold">Def ${defs.length}×</span><span class="inline-flex items-center gap-1">Best #${bestD.attPos || '?'} ${warStarsHtml(bestD.stars, 3, 'w-2.5 h-2.5')} ${Math.round(bestD.dest || 0)}%</span></div>`
       : `<div class="mt-1 text-[9.5px] font-mono text-zinc-400">Unattacked (0 hits)</div>`;
     const shStars = sheetMap.get(String(m.tag || '').toUpperCase())?.warStars || 0;
     const prevStars = prevWarMap.get(cbFbK(m.tag)) || 0;
-    const newValid = showMark ? Number((c.hits.filter(h => (h.order || 0) > effMark).reduce((s, h) => s + h.pts, 0) / 2).toFixed(2)) : 0;
-    let copyCol = '', subCol = '';
-    if (wt !== 'regular') {
-      copyCol = `<span class="inline-flex items-center gap-0.5 font-mono text-xs sm:text-sm font-bold ${z ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${c.rawStars}${warStarImg(!z, 'w-3 h-3')}</span>`;
-      subCol = `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${(m.attacks || []).length}/${lim} hits</div>`;
-    } else if (showMark && newValid > 0) {
-      const nextTot = Number((shStars + newValid).toFixed(2));
-      copyCol = `<button type="button" onclick="copyText('${nextTot}', 'Copied ${nextTot} (${shStars} + ${newValid})')" class="px-2 py-0.5 rounded-lg bg-blue-500/10 dark:bg-sky-500/15 font-mono text-xs font-extrabold text-blue-700 dark:text-sky-300 active:scale-95 inline-flex items-center gap-0.5">${nextTot}${warStarImg(true, 'w-3 h-3')}${CB_COPY_SVG}</button>`;
-      subCol = `<div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">+${newValid} new${shStars > 0 ? ` • Sh ${shStars}` : ''}</div>`;
-    } else if (z) {
-      copyCol = `<span class="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-zinc-400">0${warStarImg(false, 'w-3 h-3')}</span>`;
-      subCol = `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">+0 pts</div>`;
-    } else {
-      const copyVal = prevStars > 0 ? Number((prevStars + c.validStars).toFixed(2)) : c.validStars;
-      copyCol = canCopy
-        ? `<button type="button" onclick="copyText('${copyVal}', 'Copied ${copyVal} stars')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 inline-flex items-center gap-0.5">${copyVal}${warStarImg(true, 'w-3 h-3')}${CB_COPY_SVG}</button>`
-        : `<span class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-bold text-ink dark:text-zinc-100 inline-flex items-center gap-0.5">${copyVal}${warStarImg(true, 'w-3 h-3')}</span>`;
-      subCol = prevStars > 0
-        ? `<div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Prev ${prevStars} + War ${c.validStars}</div>`
-        : `<div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">+${c.pts} pts</div>`;
-    }
-    const ordVal = maxOrd(m); let pre = '';
-    if (showMark && !markPlaced && ordVal <= effMark) { pre = markRow; markPlaced = true; }
-    return `${pre}<tr data-war-ord="${ordVal}" class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
-      `<td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td>` +
-      `<td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="flex flex-wrap gap-1 mt-1">${hitsHtml}</div>${defLine}</div></button></td>` +
-      `<td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
-  }).join('') + (showMark && !markPlaced ? markRow : '') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
+    const recStars = Number((prevStars + c.validStars).toFixed(2)), starDiff = Number((recStars - shStars).toFixed(2));
+    const diffBadge = canCopy && Math.abs(starDiff) >= 0.01 ? `<span class="font-mono text-[10px] font-bold ${starDiff > 0 ? 'text-blue-600 dark:text-sky-300' : 'text-amber-600'}">${starDiff > 0 ? '+' : ''}${starDiff}</span>` : (recStars > 0 && recStars === shStars ? '<span class="text-[10px] font-bold text-emerald-600">✓</span>' : '');
+    const copyCol = wt !== 'regular'
+      ? `<span class="inline-flex items-center gap-0.5 font-mono text-xs sm:text-sm font-bold ${z ? 'text-zinc-400' : 'text-ink dark:text-zinc-100'}">${c.rawStars}${warStarImg(!z, 'w-3 h-3')}</span>`
+      : (recStars <= 0 ? `<span class="inline-flex items-center gap-0.5 font-mono text-xs text-zinc-400">0${warStarImg(false, 'w-3 h-3')}</span>`
+        : (canCopy && curFilter === 'diff'
+          ? `<button type="button" onclick="copyText('${recStars}', 'Copied ${recStars} stars')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 inline-flex items-center gap-0.5">${recStars}${warStarImg(true, 'w-3 h-3')}${CB_COPY_SVG}</button>`
+          : `<span class="inline-flex items-center gap-0.5 font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100">${recStars}${warStarImg(true, 'w-3 h-3')}</span>`));
+    const subCol = wt !== 'regular'
+      ? `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${(m.attacks || []).length}/${lim} hits</div>`
+      : `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${prevStars > 0 ? `Prev ${prevStars} + ${c.validStars}` : `+${c.pts} pts`} ${diffBadge}</div>`;
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td><td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="flex flex-wrap gap-1 mt-1">${hitsHtml}</div>${defLine}</div></button></td><td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
+  }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
 
-  const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],['recent','Recent'],['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
+  const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],...(canCopy?[['diff','Changes']]:[]),['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
   const timeNote = isPrep ? (wb.startTime ? `Starts ${fmtRegionalTime(wb.startTime)}` : '') : (wb.endTime ? `Ends ${fmtRegionalTime(wb.endTime)}` : '');
   const getWarStatusHtml = () => { const cd = isPrep ? (wb.startTime ? fmtIsoCd(wb.startTime) : '') : (wb.endTime ? fmtIsoCd(wb.endTime) : ''); return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${cd ? ' • ' + cd : ''}</span>`; };
   window._cbWarStatusFn = getWarStatusHtml;
-  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">${wb.oppName ? 'vs ' + escapeHtml(wb.oppName) : 'No Active War'}</span><div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div>${timeNote ? `<div class="text-[10.5px] font-mono text-zinc-400">${escapeHtml(timeNote)}</div>` : ''}<div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
-  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3.5 pr-1 w-9">#</th><th class="py-2 px-2">${isPrep ? 'Player' : 'Player, Hits &amp; Def'}</th><th class="py-2 pl-2 pr-3.5 text-right">${isPrep ? 'Matchup' : (showMark ? 'Sh + New' : 'War ★')}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5">${wb.oppName ? (w.opp?.tag ? `<button type="button" onclick="viewClanInHome('${escapeHtml(w.opp.tag)}')" class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 hover:opacity-75 active:scale-[0.98] transition-all min-w-0 flex-1 text-left"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span><span class="text-zinc-400 shrink-0">›</span></button>` : `<span class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 min-w-0 flex-1"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span></span>`) : '<span class="font-bold text-ink dark:text-zinc-100">No Active War</span>'}<div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div>${timeNote ? `<div class="text-[10.5px] font-mono text-zinc-400">${escapeHtml(timeNote)}</div>` : ''}<div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3.5 pr-1 w-9">#</th><th class="py-2 px-2">${isPrep ? 'Player' : 'Player, Hits &amp; Def'}</th><th class="py-2 pl-2 pr-3.5 text-right">${isPrep ? 'Matchup' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
 
   let extraStatHtml = '';
   if (isPrep && all.length) {
@@ -633,7 +545,7 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
 
   const trs = list.length ? list.map((p, idx) => {
     const recGold = p.recGold, z = recGold <= 0, pts = Number((recGold / 1250).toFixed(2)), ptsDiff = Number((pts - (p.sheetGold / 1250)).toFixed(2));
-    const goldEl = z ? `<span class="font-mono text-xs text-zinc-400">0</span>` : (canCopy ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 tabular-nums">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
+    const goldEl = z ? `<span class="font-mono text-xs text-zinc-400">0</span>` : (canCopy && curFilter === 'diff' ? `<button type="button" onclick="copyText('${recGold}', 'Copied ${recGold.toLocaleString()}')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 tabular-nums">${recGold.toLocaleString()}${CB_COPY_SVG}</button>` : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${recGold.toLocaleString()}</span>`);
     const hitsCls = p.hits >= p.limit && p.hits > 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400';
     const diffEl = canCopy && Math.abs(ptsDiff) >= 0.01 ? `<span class="font-mono text-[10px] font-bold ${ptsDiff > 0 ? 'text-emerald-600' : 'text-amber-600'}">${ptsDiff > 0 ? '+' : ''}${ptsDiff.toFixed(2)}</span>` : (recGold > 0 && recGold === p.sheetGold ? '<span class="text-[10px] font-bold text-emerald-600">✓</span>' : '');
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
@@ -965,7 +877,7 @@ function renderCgBoard(month, sheetRows, canCopy) {
     const pts = Number((eff / 100).toFixed(2)), ptsDiff = Number((pts - (p.cgRaw / 100)).toFixed(2));
     const diffEl = canCopy && Math.abs(ptsDiff) >= 0.01 ? `<span class="font-mono text-[10px] font-bold text-blue-600 dark:text-sky-300">+${ptsDiff.toFixed(2)}</span>` : (eff > 0 && eff === p.cgRaw ? '<span class="text-[10px] font-bold text-emerald-600">✓</span>' : '');
     const scoreEl = eff <= 0 ? `<span class="font-mono text-xs text-zinc-400">0</span>`
-      : (canCopy
+      : (canCopy && curFilter === 'diff'
         ? `<button type="button" onclick="copyText('${eff}', 'Copied ${eff.toLocaleString()}')" class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono text-xs font-extrabold text-ink dark:text-zinc-100 hover:text-blue-600 active:scale-95 tabular-nums">${eff.toLocaleString()}${CB_COPY_SVG}</button>`
         : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${eff.toLocaleString()}</span>`);
 
@@ -1022,7 +934,6 @@ function renderClanboard(opts = {}) {
   monthEl.textContent = (isMeteors ? month : (d.name || actTag)) || 'Sheet';
   barEl.innerHTML = view.bar;
   bodyEl.innerHTML = view.tbl;
-  initWarMarkerDrag();
   statsEl.innerHTML = (view.stats || []).map(([lbl, val, cls]) => `<div class="rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 px-3 py-2 shadow-apple"><div class="text-[10px] font-medium text-muted dark:text-zinc-400 truncate">${lbl}</div><div class="font-mono text-sm font-extrabold mt-0.5 tabular-nums ${cls}">${val}</div></div>`).join('') + (view.extraStatHtml || '');
   if (footEl) footEl.textContent = view.footer || '';
   if (opts.animateTab && bodyEl.animate) {
