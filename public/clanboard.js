@@ -810,19 +810,47 @@ function renderCgSnapshotsModal() {
   if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbCgSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">${x.val.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No snapshot data yet. Tap Sync to capture.</div>';
 }
 
+function getCgSyncLineText(updatedAt, canCopy) {
+  const t = updatedAt ? new Date(updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const baseTxt = t ? `Synced ${t}` : 'Syncing...';
+  if (!canCopy) return baseTxt;
+  const rem = Math.max(0, Math.ceil(((window._cbCgNextRefreshAt || (Date.now() + 60000)) - Date.now()) / 1000));
+  return `${baseTxt} • Auto ${rem}s`;
+}
+async function refreshCgBoardOnly() {
+  if (window._cbCgRefreshing || typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
+  window._cbCgRefreshing = true;
+  try {
+    const m = getClanboardMonth(), node = String(m || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const r = await fetch(`${COC_VERIFY_URL}?cgHistory=${encodeURIComponent(node)}&fresh=1`, { cache: 'no-store' });
+    const d = r.ok ? await r.json() : null;
+    if (d) {
+      window.cgHistoryCache = window.cgHistoryCache || {};
+      window.cgHistoryCache[node] = d;
+      window._cgHistAt = window._cgHistAt || {};
+      window._cgHistAt[node] = Date.now();
+    }
+  } catch (e) {
+  } finally {
+    window._cbCgRefreshing = false;
+    window._cbCgNextRefreshAt = Date.now() + 60000;
+    if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'cg') renderClanboard();
+  }
+}
 function renderCgBoard(month, sheetRows, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
   const liveMap = cgHist.live || {};
-  const cgSyncStr = cgHist.updatedAt ? new Date(cgHist.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  if (canCopy && !window._cbCgNextRefreshAt) window._cbCgNextRefreshAt = Date.now() + 60000;
+  window._cbCgSyncFn = () => getCgSyncLineText(cgHist.updatedAt, canCopy);
   const getCgStatusHtml = () => {
     const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
     const fCd = ms => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '';
     if (cds?.cgStarted?.live) {
-      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Live • ${fCd(cds.cgStarted.ms)}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Live • ${fCd(cds.cgStarted.ms)}</span>`;
     }
     const nextCd = cds?.cgStarted ? fCd(cds.cgStarted.ms) : '';
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${nextCd ? 'Next ' + nextCd : 'Idle'}</span>`;
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">${nextCd ? 'Next ' + nextCd : 'Idle'}</span>`;
   };
   window._cbCgStatusFn = getCgStatusHtml;
 
@@ -903,16 +931,16 @@ function renderCgBoard(month, sheetRows, canCopy) {
         : `<span class="font-mono text-xs sm:text-sm font-extrabold text-ink dark:text-zinc-100 tabular-nums">${eff.toLocaleString()}</span>`);
 
     return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45 transition-colors">` +
-      `<td class="py-1.5 pl-3.5 pr-1 w-9"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${idx + 1}</span></td>` +
-      `<td class="py-1.5 px-2 min-w-0"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center gap-1 min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}${bonusPill}</div><div class="mt-1 flex items-center gap-1.5"><div class="flex items-center w-24 shrink-0" style="gap:2px">${pipsHtml}</div><span class="text-[10px] font-mono text-zinc-400 whitespace-nowrap">${eff.toLocaleString()}/10k${p.cgRaw > 0 && p.cgRaw !== eff ? ` • Sh ${p.cgRaw.toLocaleString()}` : ''}</span></div></button></td>` +
-      `<td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${scoreEl}<div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">${pts.toFixed(2)} pts ${diffEl}</div></td></tr>`;
+      `<td class="py-1.5 pl-2.5 pr-1 w-7"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${idx + 1}</span></td>` +
+      `<td class="py-1.5 px-1.5 min-w-0"><button type="button" data-ptag="${escapeHtml(p.tag)}" data-pname="${escapeHtml(p.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="flex items-center gap-1 min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[125px] sm:max-w-none">${escapeHtml(p.name)}</span>${cbVerifiedBadge(p.tag)}${bonusPill}</div><div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><div class="flex items-center w-20 sm:w-24 shrink-0" style="gap:2px">${pipsHtml}</div><span class="text-[10px] font-mono text-zinc-400 whitespace-nowrap">${eff.toLocaleString()}/10k${p.cgRaw > 0 && p.cgRaw !== eff ? ` • Sh ${p.cgRaw.toLocaleString()}` : ''}</span></div></button></td>` +
+      `<td class="py-1.5 pl-1 pr-2.5 text-right whitespace-nowrap">${scoreEl}<div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">${pts.toFixed(2)} pts ${diffEl}</div></td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No matching members.</td></tr>`;
 
   const fBtns = [['all', 'All'], ['bonus', '4k+ Bonus'], ['todo', 'Needs 4k'], ...(canCopy ? [['diff', 'Changes']] : [])].map(([k, l]) =>
     `<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter === k ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`
   ).join('');
-  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">4k Bonus • 10k Cap</span><span id="cbCgStatusPill">${getCgStatusHtml()}</span>${cgSyncStr ? `<span class="text-[10px] font-mono text-zinc-400 shrink-0">• ${cgSyncStr}</span>` : ''}</div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
-  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3.5 pr-1 w-9">#</th><th class="py-2 px-2">Player</th><th class="py-2 pl-2 pr-3.5 text-right">Score / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100 truncate">4k Bonus • 10k Cap</span><span id="cbCgStatusPill" class="shrink-0">${getCgStatusHtml()}</span></div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div id="cbCgSyncLine" class="text-[10.5px] font-mono text-zinc-400">${getCgSyncLineText(cgHist.updatedAt, canCopy)}</div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
+  const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-2.5 pr-1 w-7">#</th><th class="py-2 px-1.5">Player</th><th class="py-2 pl-1 pr-2.5 text-right whitespace-nowrap">Score / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { title: 'CG Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${sheetRows.length} members` };
 }
 function renderClanboard(opts = {}) {
@@ -969,6 +997,15 @@ window._cbRaidTimer = window._cbRaidTimer || setInterval(() => {
     if (clanboardTab === 'cg') { const el = document.getElementById('cbCgStatusPill'); if (el && window._cbCgStatusFn) el.innerHTML = window._cbCgStatusFn(); }
   }
 }, 30000);
+window._cbCgTickTimer = window._cbCgTickTimer || setInterval(() => {
+  if (typeof currentMainView !== 'undefined' && currentMainView === 'clanboard' && clanboardTab === 'cg' && document.visibilityState === 'visible') {
+    const line = document.getElementById('cbCgSyncLine');
+    if (line && window._cbCgSyncFn) line.textContent = window._cbCgSyncFn();
+    if (canCopyClanboard() && window._cbCgNextRefreshAt && Date.now() >= window._cbCgNextRefreshAt) {
+      refreshCgBoardOnly();
+    }
+  }
+}, 1000);
 
 // ---- Startup probe: open the site once with ?perf=1 to see what is slow (?perf=0 turns it off) ----
 (function () {
