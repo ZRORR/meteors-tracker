@@ -318,6 +318,13 @@ async function takeWarSnapshot() {
     const node = m.replace(/[^a-zA-Z0-9_-]/g, '_');
     window.warHistoryCache = window.warHistoryCache || {};
     if (data.history) window.warHistoryCache[node] = data.history; else await initClanboardView(true);
+    if (m && typeof fetchGoogleSheetTab === 'function') {
+      try {
+        const tbl = await fetchGoogleSheetTab(m);
+        const players = parseLeaderboardTable(tbl);
+        sheetCache[m] = { type: 'leaderboard', players, isLive: true, emptySheet: !players.length };
+      } catch (e) {}
+    }
     renderClanboard();
     if (!document.getElementById('cbWarSnapshotsModal')?.classList.contains('hidden')) renderWarSnapshotsModal();
     if (typeof showToast === 'function') showToast(data.baselineSkipped ? `Synced ${m} war snapshot (baseline kept)` : `Synced ${m} war snapshot!`);
