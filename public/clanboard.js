@@ -693,6 +693,20 @@ function renderRaidSnapshotsModal() {
   if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span><span class="font-mono text-zinc-400">${(x.gold / 1250).toFixed(1)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300">${x.gold.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No gold recorded.</div>';
 }
 
+const CAPITAL_LEAGUE_XP = {
+  'bronze iii': 5, 'bronze ii': 10, 'bronze i': 15,
+  'silver iii': 20, 'silver ii': 25, 'silver i': 30,
+  'gold iii': 35, 'gold ii': 40, 'gold i': 45,
+  'crystal iii': 50, 'crystal ii': 60, 'crystal i': 70,
+  'master iii': 80, 'master ii': 90, 'master i': 100,
+  'champion iii': 110, 'champion ii': 120, 'champion i': 130,
+  'titan iii': 140, 'titan ii': 160, 'titan i': 180,
+  'legend': 200
+};
+function getCapitalLeagueXp(name) {
+  const k = String(name || '').toLowerCase().replace(/\bleague\b/g, '').replace(/\s+/g, ' ').trim();
+  return CAPITAL_LEAGUE_XP[k] || 0;
+}
 function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
@@ -768,7 +782,7 @@ function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
   window._cbActive.raid = raidLiveActive;
   window._cbSyncFn = window._cbSyncFn || {};
   window._cbSyncFn.raid = () => getBoardSyncLineText('raid', d.updatedAt, raidLiveActive, canCopy);
-  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">${monthSeasons.length} Weekend${monthSeasons.length===1?'':'s'}</span><span id="cbRaidStatusPill">${getRaidStatusHtml()}</span></div><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div id="cbRaidSyncLine" class="text-[10.5px] font-mono text-zinc-400">${getBoardSyncLineText('raid', d.updatedAt, raidLiveActive, canCopy)}</div><div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">${monthSeasons.length} Weekend${monthSeasons.length===1?'':'s'}</span><span id="cbRaidStatusPill">${getRaidStatusHtml()}</span></div><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div>${(() => { const capL = d.capitalLeague || '', capXp = getCapitalLeagueXp(capL); return `<div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-zinc-400"><span id="cbRaidSyncLine">${getBoardSyncLineText('raid', d.updatedAt, raidLiveActive, canCopy)}</span>${capXp > 0 ? `<span class="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-300 font-semibold">${escapeHtml(capL.replace(/\s+League/i, ''))} • ${xpIconHtml('w-3 h-3')}+${capXp}/wknd</span>` : ''}</div>`; })()}<div class="inline-flex flex-wrap gap-1">${rTabs.map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div></div>`;
   return { title: 'Raid Board', bar, tbl, stats, footer: `Showing ${list.length} of ${full.length} raiders` };
 }
 
@@ -1169,8 +1183,10 @@ function renderCgBoard(month, sheetRows, canCopy) {
   const rewBtnHtml = `<button type="button" onclick="openCgRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-2 flex items-center justify-between gap-2 active:scale-[0.99] transition-all">` +
     `<div class="flex items-center gap-1.5 min-w-0">${previewItems.length ? previewItems.map(it => cgRewardImgHtml(it, 'w-5 h-5')).join('') : ''}<span class="text-[11px] font-semibold text-ink dark:text-zinc-100 truncate">${mRewards ? 'View &amp; Plan Rewards' : 'Rewards Info'}</span></div>` +
     `<span class="text-[11px] font-bold text-blue-600 dark:text-white shrink-0">Rewards ›</span></button>`;
+  const CG_TIER_XP = [20, 40, 60, 80, 100, 120];
+  const cgXpEarned = TIERS.reduce((s, [, , , req], i) => s + (totalCg >= req ? CG_TIER_XP[i] : 0), 0);
   const extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
-    `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge} • ${overallPct.toFixed(0)}%</span></div>` +
+    `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Clan Games Tiers</span><div class="flex items-center gap-1.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-blue-500/10 text-blue-700 dark:text-sky-300 inline-flex items-center gap-1">${xpIconHtml('w-3 h-3')}+${cgXpEarned}/420</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${curTier >= 6 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${tierBadge} • ${overallPct.toFixed(0)}%</span></div></div>` +
     `<div class="flex items-center gap-1">${tierSegs}</div>` +
     `<div class="grid gap-1" style="grid-template-columns:repeat(6,minmax(0,1fr))">${tierChips}</div>` +
     `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${totalCg.toLocaleString()} / 50,000</span><span>${tierSub}</span></div>` +
