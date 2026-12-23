@@ -390,9 +390,18 @@ function renderWarBoard(d, canCopy) {
   const totalHits = all.reduce((sum, m) => sum + (m.attacks || []).length, 0);
   const thList = all.map(m => m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0).filter(Boolean);
   const avgTh = thList.length ? (thList.reduce((a, b) => a + b, 0) / thList.length).toFixed(1) : '—';
+  const oppStars = w.opp?.stars ?? 0, ourStars = w.clan?.stars ?? 0;
+  const oppDest = w.opp?.dest ?? 0, ourDest = w.clan?.dest ?? 0;
+  const leadCls = ourStars > oppStars || (ourStars === oppStars && ourDest > oppDest)
+    ? 'text-emerald-600 dark:text-emerald-400'
+    : (ourStars < oppStars || (ourStars === oppStars && ourDest < oppDest) ? 'text-rose-500 dark:text-rose-400' : 'text-zinc-400');
   const stats = isPrep
     ? [['War Size', `${wb.teamSize || all.length}v${wb.teamSize || all.length}`, 'text-ink dark:text-zinc-100'], ['Battle Starts', wb.startTime ? fmtIsoCd(wb.startTime) : 'Soon', 'text-ink dark:text-zinc-100'], ['Avg TH', avgTh === '—' ? '—' : `TH${avgTh}`, 'text-ink dark:text-zinc-100']]
-    : [['Clan Stars', `<span class="inline-flex items-center gap-1">${w.clan?.stars ?? 0}${warStarImg(true, 'w-3.5 h-3.5')}</span>`, 'text-ink dark:text-zinc-100'], ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}`, 'text-ink dark:text-zinc-100'], ['Destruction', `${w.clan?.dest ?? 0}%`, 'text-ink dark:text-zinc-100']];
+    : [
+        ['Clan Stars', `<span class="inline-flex items-center gap-1">${ourStars}${warStarImg(true, 'w-3.5 h-3.5')}</span><span class="block text-[10px] font-semibold mt-0.5 ${leadCls}">vs ${oppStars} ★</span>`, 'text-ink dark:text-zinc-100'],
+        ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}<span class="block text-[10px] font-normal text-zinc-400 mt-0.5">${wb.state === 'warEnded' ? 'Final' : 'Live'}</span>`, 'text-ink dark:text-zinc-100'],
+        ['Destruction', `${ourDest}%<span class="block text-[10px] font-semibold text-zinc-400 mt-0.5">vs ${oppDest}%</span>`, 'text-ink dark:text-zinc-100']
+      ];
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
     const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="TH${mTh}" class="w-6 h-6 object-contain shrink-0" />` : '';
@@ -473,18 +482,18 @@ function renderWarBoard(d, canCopy) {
     const meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
     const meOre = meTag ? wx.memberOres.find(x => x.tag.toUpperCase() === meTag) : null;
     const clanWin = wx.memberOres.reduce((a, x) => [a[0] + x.win[0], a[1] + x.win[1], a[2] + x.win[2]], [0, 0, 0]);
-    const showOre = meOre || { name: 'Clan Total', win: clanWin, draw: scaleOres(clanWin, 4 / 7), loss: scaleOres(clanWin, 3 / 7), hits: [] };
+    const showOre = meOre || { name: 'Clan Total', win: clanWin, draw: scaleOres(clanWin, 0.75), loss: scaleOres(clanWin, 0.5) };
     const oreTitle = meOre ? `${meOre.name} Ores` : 'Clan Total Ores';
     const xpBadge = wx.isEnded
       ? `${wx.curXp} XP Earned`
       : `${wx.curXp} XP${wx.curIfWinXp > wx.curXp ? ` • ${wx.curIfWinXp} if Win` : ''}`;
     const chip = (lbl, done) => `<span class="rounded-lg px-1.5 py-1 text-center font-mono text-[9.5px] font-bold ${done ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}">${lbl}</span>`;
-    const oreRow = (lbl, o, cls) => `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1.5 text-center"><div class="text-[9px] font-bold uppercase ${cls}">${lbl}</div><div class="mt-0.5 font-mono text-[10px] font-extrabold text-ink dark:text-zinc-100 tabular-nums">${o[0].toLocaleString()}</div><div class="font-mono text-[9px] text-zinc-500 dark:text-zinc-400 tabular-nums">${o[1]}G • ${o[2]}S</div></div>`;
+    const oreRow = (lbl, o, cls) => `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1.5 text-center space-y-0.5"><div class="text-[9px] font-bold uppercase ${cls}">${lbl}</div><div class="font-mono text-[10px] font-extrabold text-ink dark:text-zinc-100 tabular-nums inline-flex items-center justify-center gap-1">${oreIconHtml(0, 'w-3 h-3')}${o[0].toLocaleString()}</div><div class="font-mono text-[9px] text-zinc-500 dark:text-zinc-400 tabular-nums flex items-center justify-center gap-1.5"><span class="inline-flex items-center gap-0.5">${oreIconHtml(1, 'w-2.5 h-2.5')}${o[1]}</span><span class="inline-flex items-center gap-0.5">${oreIconHtml(2, 'w-2.5 h-2.5')}${o[2]}</span></div></div>`;
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2">` +
       `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">War XP &amp; Ores</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">${xpBadge}</span></div>` +
       `<div class="grid grid-cols-4 gap-1">${chip(`Bases +${wx.baseXp}`, wx.clearedCount > 0)}${chip(`40% +10`, wx.xp40 > 0)}${chip(`60% +25`, wx.xp60 > 0)}${chip(`Win +50`, wx.didWin)}</div>` +
       `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${escapeHtml(oreTitle)} (Est.)</span><span>Max ${wx.maxWinXp} XP</span></div>` +
-      `<div class="grid grid-cols-3 gap-1.5">${oreRow('Win 100%', showOre.win, 'text-emerald-600 dark:text-emerald-400')}${oreRow('Draw 57%', showOre.draw, 'text-amber-600 dark:text-amber-400')}${oreRow('Loss 43%', showOre.loss, 'text-rose-500 dark:text-rose-400')}</div>` +
+      `<div class="grid grid-cols-3 gap-1.5">${oreRow('Win 100%', showOre.win, 'text-emerald-600 dark:text-emerald-400')}${oreRow('Draw 75%', showOre.draw, 'text-amber-600 dark:text-amber-400')}${oreRow('Loss 50%', showOre.loss, 'text-rose-500 dark:text-rose-400')}</div>` +
       `<button type="button" onclick="openWarRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-ink dark:text-zinc-100 active:scale-[0.99] transition-all"><span>Clan XP &amp; Roster Ore Details</span><span class="font-bold text-blue-600 dark:text-white">Details ›</span></button>` +
     `</div>`;
   }
@@ -493,9 +502,21 @@ function renderWarBoard(d, canCopy) {
 
 const WAR_ORE_BY_TH = {
   8: [380, 15, 0], 9: [410, 18, 0], 10: [460, 21, 3], 11: [560, 24, 3],
-  12: [610, 27, 4], 13: [710, 30, 4], 14: [810, 33, 4], 15: [960, 36, 5],
+  12: [610, 27, 4], 13: [710, 30, 4], 14: [810, 33, 5], 15: [960, 36, 5],
   16: [1110, 39, 6], 17: [1110, 39, 6], 18: [1110, 39, 6], 19: [1110, 39, 6]
 };
+function oreIconHtml(idx, cls = 'w-3 h-3') {
+  const specs = [
+    ['Shiny Ore', 'shiny_ore', 'bg-sky-400'],
+    ['Glowy Ore', 'glowy_ore', 'bg-purple-400'],
+    ['Starry Ore', 'starry_ore', 'bg-amber-400']
+  ];
+  const [alt, slug, dot] = specs[idx] || specs[0];
+  const base = 'https://assets.clashk.ing/';
+  const urls = [`${base}resources/${slug}.webp`, `${base}other/${slug}.webp`, `${base}icons/Icon_HV_Resource_${slug}.png`];
+  const fb = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.classList.add('hidden');if(this.nextElementSibling)this.nextElementSibling.classList.remove('hidden');}";
+  return `<img src="${urls[0]}" data-fb="${urls.slice(1).join('|')}" alt="${alt}" onerror="${fb}" class="${cls} inline-block object-contain shrink-0" /><span class="hidden w-2 h-2 rounded-full shrink-0 ${dot}" title="${alt}"></span>`;
+}
 function getWarBaseXpByTh(th) {
   if (!th || th < 1) return 0;
   if (th <= 5) return 1;
@@ -531,7 +552,7 @@ function calcWarXpAndOres(d) {
       tag: m.tag, name: m.name, pos: m.pos,
       th: m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0,
       hits: m.attacks || [],
-      win, draw: scaleOres(win, 4 / 7), loss: scaleOres(win, 3 / 7),
+      win, draw: scaleOres(win, 0.75), loss: scaleOres(win, 0.5),
       atkDetails
     };
   });
@@ -555,54 +576,63 @@ function calcWarXpAndOres(d) {
 
   return {
     teamSize, clearedCount: cleared.size, baseXp, maxBaseXp, xp40, xp60,
-    star40Req, star60Req, clanStars, maxStars, curXp, curIfWinXp, maxWinXp, didWin, isEnded, memberOres
+    star40Req, star60Req, clanStars, oppStars, maxStars, curXp, curIfWinXp, maxWinXp, didWin, isEnded, memberOres
   };
 }
+let cbWarOreOutcome = 'win';
+function setWarOreOutcome(o) { cbWarOreOutcome = o; renderWarRewardsModal(); }
 function ensureWarRewardsModal() {
   if (document.getElementById('cbWarRewardsModal')) return;
   const div = document.createElement('div');
   div.innerHTML = `<div id="cbWarRewardsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbWarRewardsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbWarRewardsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">War Clan XP &amp; Ore Details</h3><p id="cbWarRewSub" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><button type="button" onclick="closeModal('cbWarRewardsModal')" aria-label="Close war details" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0">✕</button></div><div id="cbWarRewBody" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1 space-y-3"></div></div></div>`;
   document.body.appendChild(div.firstElementChild);
 }
-function openWarRewardsModal() {
-  ensureWarRewardsModal();
-  const d = window.clanInfoCache || {}, wx = calcWarXpAndOres(d), wb = d.warBoard || {};
+function openWarRewardsModal() { ensureWarRewardsModal(); renderWarRewardsModal(); openModalEl('cbWarRewardsModal'); }
+function renderWarRewardsModal() {
+  const d = window.clanInfoCache || {}, wx = calcWarXpAndOres(d), wb = d.warBoard || {}, w = d.war || {};
   const subEl = document.getElementById('cbWarRewSub'), bodyEl = document.getElementById('cbWarRewBody');
-  if (subEl) subEl.textContent = `${wb.oppName ? 'vs ' + wb.oppName + ' • ' : ''}${wx.teamSize}v${wx.teamSize} • ${wx.clanStars}/${wx.maxStars} ★`;
+  if (subEl) subEl.textContent = `${wb.oppName ? 'vs ' + wb.oppName + ' • ' : ''}${wx.clanStars}★ (${w.clan?.dest ?? 0}%) vs ${wx.oppStars}★ (${w.opp?.dest ?? 0}%)`;
   if (!bodyEl) return;
 
-  const clanWin = wx.memberOres.reduce((a, x) => [a[0] + x.win[0], a[1] + x.win[1], a[2] + x.win[2]], [0, 0, 0]);
-  const fmtO = o => `${o[0].toLocaleString()} / ${o[1]} / ${o[2]}`;
   const xpRows = [
-    ['Enemy Bases Cleared (1+★)', `${wx.clearedCount}/${wx.teamSize}`, `+${wx.baseXp} / ${wx.maxBaseXp} XP`],
+    ['Bases Cleared (1+★)', `${wx.clearedCount}/${wx.teamSize}`, `+${wx.baseXp} / ${wx.maxBaseXp} XP`],
     [`40% Stars (${wx.star40Req} ★)`, `${wx.clanStars}/${wx.star40Req}`, wx.xp40 ? '+10 XP ✓' : '0 / +10 XP'],
     [`60% Stars (${wx.star60Req} ★)`, `${wx.clanStars}/${wx.star60Req}`, wx.xp60 ? '+25 XP ✓' : '0 / +25 XP'],
     ['War Win Bonus', wx.didWin ? 'Won ✓' : (wx.isEnded ? 'Not Won' : 'If Win'), wx.didWin ? '+50 XP ✓' : '+50 XP']
-  ].map(([l, p, v]) => `<div class="flex items-center justify-between text-xs py-1"><span class="text-zinc-600 dark:text-zinc-300">${l}</span><span class="font-mono text-[11px] text-zinc-400">${p}</span><span class="font-mono font-bold text-ink dark:text-zinc-100">${v}</span></div>`).join('');
+  ].map(([l, p, v]) => `<div class="flex items-center justify-between gap-2 text-xs py-1"><span class="text-zinc-600 dark:text-zinc-300">${l}</span><span class="font-mono text-[11px] text-zinc-400 ml-auto">${p}</span><span class="font-mono font-bold text-ink dark:text-zinc-100 w-24 text-right">${v}</span></div>`).join('');
 
   const xpCard = `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-1.5">` +
-    `<div class="flex items-center justify-between text-xs font-bold text-ink dark:text-zinc-100 pb-1 border-b border-line/60 dark:border-zinc-700/60"><span>Clan XP Breakdown</span><span class="font-mono text-emerald-600 dark:text-emerald-400">${wx.curXp} now • ${wx.curIfWinXp} if Win • ${wx.maxWinXp} max</span></div>` +
+    `<div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-ink dark:text-zinc-100 pb-1.5 border-b border-line/60 dark:border-zinc-700/60"><span>Clan XP Breakdown</span><span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">${wx.curXp} now • ${wx.curIfWinXp} if Win • ${wx.maxWinXp} max</span></div>` +
     xpRows + `</div>`;
 
+  const outKey = cbWarOreOutcome;
+  const clanTotals = wx.memberOres.reduce((a, x) => [a[0] + x[outKey][0], a[1] + x[outKey][1], a[2] + x[outKey][2]], [0, 0, 0]);
+  const outTabs = [['win', 'Win 100%'], ['draw', 'Draw 75%'], ['loss', 'Loss 50%']].map(([k, l]) =>
+    `<button type="button" onclick="setWarOreOutcome('${k}')" class="flex-1 py-1 px-2 rounded-lg text-[10.5px] font-bold transition-colors ${outKey === k ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500 dark:text-zinc-400'}">${l}</button>`
+  ).join('');
+  const oreChip = (idx, val, cls = '') => `<span class="inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tabular-nums ${cls}">${oreIconHtml(idx, 'w-3 h-3')}${val.toLocaleString()}</span>`;
+
   const mRows = wx.memberOres.map(m => {
-    const targets = m.atkDetails.length
-      ? m.atkDetails.map(a => `#${a.defPos}(TH${a.defTh || '?'})`).join(', ')
-      : 'No hits yet';
-    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45">` +
-      `<td class="py-1.5 pl-3 pr-1 font-mono text-[10px] text-zinc-500">${m.pos}</td>` +
-      `<td class="py-1.5 px-1.5 min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate max-w-[110px] sm:max-w-none">${escapeHtml(m.name)}</div><div class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(targets)}</div></td>` +
-      `<td class="py-1.5 px-1.5 text-right font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">${fmtO(m.win)}</td>` +
-      `<td class="py-1.5 px-1.5 text-right font-mono text-[10px] text-amber-600 dark:text-amber-400 whitespace-nowrap">${fmtO(m.draw)}</td>` +
-      `<td class="py-1.5 pl-1.5 pr-3 text-right font-mono text-[10px] text-rose-500 dark:text-rose-400 whitespace-nowrap">${fmtO(m.loss)}</td>` +
-    `</tr>`;
+    const o = m[outKey] || [0, 0, 0];
+    const thImg = m.th > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${m.th}.webp" alt="TH${m.th}" class="w-5 h-5 object-contain shrink-0" />` : '';
+    const tgts = m.atkDetails.length
+      ? m.atkDetails.map(a => `<span class="px-1 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">#${a.defPos} TH${a.defTh || '?'}</span>`).join(' ')
+      : '<span class="text-zinc-400">No hits yet</span>';
+    return `<div class="px-3 py-2 flex items-center justify-between gap-2 ${m.atkDetails.length ? '' : 'opacity-60'}">` +
+      `<div class="flex items-center gap-2 min-w-0"><span class="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500 inline-flex items-center justify-center shrink-0">${m.pos}</span>${thImg}<div class="min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(m.name)}</div><div class="mt-0.5 flex flex-wrap items-center gap-1 text-[9.5px] font-mono">${tgts}</div></div></div>` +
+      `<div class="flex items-center gap-2.5 shrink-0">${oreChip(0, o[0], 'text-ink dark:text-zinc-100')}${oreChip(1, o[1], 'text-purple-600 dark:text-purple-300')}${oreChip(2, o[2], 'text-amber-600 dark:text-amber-300')}</div>` +
+    `</div>`;
   }).join('');
 
   const oreCard = `<div class="rounded-2xl border border-line dark:border-zinc-800 overflow-hidden">` +
-    `<div class="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/60 flex items-center justify-between text-[11px]"><span class="font-bold text-ink dark:text-zinc-100">Roster Ores (Shiny / Glowy / Starry)</span><span class="font-mono font-bold text-emerald-600 dark:text-emerald-400">Win: ${fmtO(clanWin)}</span></div>` +
-    `<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-line dark:border-zinc-800 text-[9.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400"><th class="py-1.5 pl-3 pr-1">#</th><th class="py-1.5 px-1.5">Player &amp; Targets</th><th class="py-1.5 px-1.5 text-right">Win</th><th class="py-1.5 px-1.5 text-right">Draw</th><th class="py-1.5 pl-1.5 pr-3 text-right">Loss</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${mRows}</tbody></table></div></div>`;
+    `<div class="p-2.5 bg-zinc-50 dark:bg-zinc-800/60 border-b border-line dark:border-zinc-800 space-y-2">` +
+      `<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs font-bold text-ink dark:text-zinc-100">Roster Ores</span><div class="flex items-center gap-2.5">${oreChip(0, clanTotals[0], 'text-ink dark:text-zinc-100')}${oreChip(1, clanTotals[1], 'text-purple-600 dark:text-purple-300')}${oreChip(2, clanTotals[2], 'text-amber-600 dark:text-amber-300')}</div></div>` +
+      `<div class="flex p-0.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-800">${outTabs}</div>` +
+    `</div>` +
+    `<div class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${mRows}</div>` +
+  `</div>`;
 
-  bodyEl.innerHTML = xpCard + oreCard + `<p class="text-[9.5px] text-center text-zinc-400">Est. from enemy TH max war weight (0★ hits scale by destruction %; rushed enemy weight may yield slightly less).</p>`;
-  openModalEl('cbWarRewardsModal');
+  bodyEl.innerHTML = xpCard + oreCard + `<p class="text-[9.5px] text-center text-zinc-400">Est. from enemy TH max war weight (0★ scales by destruction %; rushed enemy weight may yield slightly less).</p>`;
 }
 const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
 let cbSnapTab = '';
