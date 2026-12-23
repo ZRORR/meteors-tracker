@@ -812,7 +812,9 @@ function renderCgSnapshotsModal() {
 
 function renderCgBoard(month, sheetRows, canCopy) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const liveMap = (window.cgHistoryCache && window.cgHistoryCache[mNode]?.live) || {};
+  const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
+  const liveMap = cgHist.live || {};
+  const cgSyncStr = cgHist.updatedAt ? new Date(cgHist.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const getCgStatusHtml = () => {
     const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
     const fCd = ms => typeof fmtCdAt === 'function' ? fmtCdAt(ms, 1) : '';
@@ -909,7 +911,7 @@ function renderCgBoard(month, sheetRows, canCopy) {
   const fBtns = [['all', 'All'], ['bonus', '4k+ Bonus'], ['todo', 'Needs 4k'], ...(canCopy ? [['diff', 'Changes']] : [])].map(([k, l]) =>
     `<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter === k ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`
   ).join('');
-  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">4k Bonus • 10k Cap</span><span id="cbCgStatusPill">${getCgStatusHtml()}</span></div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
+  const bar = `<div class="space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="font-bold text-ink dark:text-zinc-100">4k Bonus • 10k Cap</span><span id="cbCgStatusPill">${getCgStatusHtml()}</span>${cgSyncStr ? `<span class="text-[10px] font-mono text-zinc-400 shrink-0">• ${cgSyncStr}</span>` : ''}</div><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div><div class="inline-flex flex-wrap gap-1">${fBtns}</div></div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3.5 pr-1 w-9">#</th><th class="py-2 px-2">Player</th><th class="py-2 pl-2 pr-3.5 text-right">Score / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
   return { title: 'CG Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${sheetRows.length} members` };
 }
