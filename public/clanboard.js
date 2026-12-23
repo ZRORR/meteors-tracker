@@ -657,37 +657,59 @@ const CG_PICKS_KEY = 'meteors_cg_picks_v1';
 const CG_REWARDS_BY_MONTH = {
   'December 2026': [
     { tier: 1, rom: 'I', req: 3000, items: [
-      { id: 'gold30', name: '30% Gold', kind: 'gold', icon: 'other/gold' },
-      { id: 'ctpot', name: 'Clock Tower Potion', kind: 'magic', icon: 'clock_tower_potion' },
-      { id: 'gems20', name: '20 Gems', kind: 'gems', icon: 'other/gems' }
+      { id: 'gold30', name: '30% Gold', kind: 'gold', icon: 'other/gold', role: 'res', gems: 0 },
+      { id: 'ctpot', name: 'Clock Tower', kind: 'magic', icon: 'clock_tower_potion', role: 'bb', gems: 10 },
+      { id: 'gems20', name: '20 Gems', kind: 'gems', icon: 'other/gems', role: 'gems', gems: 20 }
     ]},
     { tier: 2, rom: 'II', req: 7500, items: [
-      { id: 'de40', name: '40% Dark Elixir', kind: 'de', icon: 'other/dark_elixir', note: 'TH6: Resource Potion' },
-      { id: 'heropot', name: 'Hero Potion', kind: 'magic', icon: 'hero_potion', note: 'or Builder Star Jar' },
-      { id: 'respot', name: 'Resource Potion', kind: 'magic', icon: 'resource_potion' }
+      { id: 'de40', name: '40% DE', kind: 'de', icon: 'other/dark_elixir', role: 'res', gems: 0, note: 'TH6: Res Pot' },
+      { id: 'heropot', name: 'Hero Potion', kind: 'magic', icon: 'hero_potion', role: 'hero', gems: 10, note: 'or Star Jar' },
+      { id: 'respot', name: 'Resource Pot', kind: 'magic', icon: 'resource_potion', role: 'util', gems: 10 }
     ]},
     { tier: 3, rom: 'III', req: 12000, items: [
-      { id: 'shovel', name: 'Shovel of Obstacles', kind: 'magic', icon: 'shovel_of_obstacles' },
-      { id: 'labpot', name: 'Research Potion', kind: 'magic', icon: 'research_potion' },
-      { id: 'gems50', name: '50 Gems', kind: 'gems', icon: 'other/gems' }
+      { id: 'shovel', name: 'Shovel', kind: 'magic', icon: 'shovel_of_obstacles', role: 'shovel', gems: 50 },
+      { id: 'labpot', name: 'Research Pot', kind: 'magic', icon: 'research_potion', role: 'lab', gems: 10 },
+      { id: 'gems50', name: '50 Gems', kind: 'gems', icon: 'other/gems', role: 'gems', gems: 50 }
     ]},
     { tier: 4, rom: 'IV', req: 18000, items: [
-      { id: 'gold70', name: '70% Gold', kind: 'gold', icon: 'other/gold' },
-      { id: 'suppot', name: 'Super Potion', kind: 'magic', icon: 'super_potion' },
-      { id: 'rings6', name: '6× Wall Rings', kind: 'magic', icon: 'wall_ring' }
+      { id: 'gold70', name: '70% Gold', kind: 'gold', icon: 'other/gold', role: 'res', gems: 0 },
+      { id: 'suppot', name: 'Super Potion', kind: 'magic', icon: 'super_potion', role: 'util', gems: 10 },
+      { id: 'rings6', name: '6× Wall Ring', kind: 'magic', icon: 'wall_ring', role: 'walls', gems: 30 }
     ]},
     { tier: 5, rom: 'V', req: 30000, items: [
-      { id: 'elix90', name: '90% Elixir', kind: 'elixir', icon: 'other/elixir' },
-      { id: 'runebb', name: 'Rune of Builder Elixir', kind: 'magic', icon: 'rune_of_builder_elixir' },
-      { id: 'bldpot2', name: '2× Builder Potions', kind: 'magic', icon: 'builder_potion' }
+      { id: 'elix90', name: '90% Elixir', kind: 'elixir', icon: 'other/elixir', role: 'res', gems: 0 },
+      { id: 'runebb', name: 'BB Elix Rune', kind: 'magic', icon: 'rune_of_builder_elixir', role: 'bb_rune', gems: 50 },
+      { id: 'bldpot2', name: '2× Builder Pot', kind: 'magic', icon: 'builder_potion', role: 'bld', gems: 20 }
     ]},
     { tier: 6, rom: 'VI', req: 50000, items: [
-      { id: 'boh', name: 'Book of Heroes', kind: 'magic', icon: 'book_of_heroes' },
-      { id: 'runeg', name: 'Rune of Gold', kind: 'magic', icon: 'rune_of_gold' },
-      { id: 'gems100', name: '100 Gems', kind: 'gems', icon: 'other/gems' }
+      { id: 'boh', name: 'Book of Heroes', kind: 'magic', icon: 'book_of_heroes', role: 'boh', gems: 50 },
+      { id: 'runeg', name: 'Rune of Gold', kind: 'magic', icon: 'rune_of_gold', role: 'rune', gems: 50 },
+      { id: 'gems100', name: '100 Gems', kind: 'gems', icon: 'other/gems', role: 'gems', gems: 100 }
     ]}
   ]
 };
+function evalCgRewardItem(it, pd) {
+  const th = pd?.townHallLevel || 0, bh = pd?.builderHallLevel || 0;
+  const hv = (pd?.heroes || []).filter(h => h.village === 'home');
+  const heroesNeed = pd ? hv.some(h => h.level < h.maxLevel) : true;
+  const labNeed = pd ? [...(pd.troops || []), ...(pd.spells || [])].some(x => x.village === 'home' && x.level < x.maxLevel) : true;
+  const bbNeed = pd ? (bh < 10 || (pd.heroes || []).some(h => h.village === 'builderBase' && h.level < h.maxLevel)) : true;
+  const thMaxed = pd && !heroesNeed && !labNeed;
+  let pct = 50;
+  if (it.role === 'gems') pct = it.gems >= 100 ? (thMaxed ? 100 : 92) : (it.gems >= 50 ? (labNeed ? 88 : 100) : 100);
+  else if (it.role === 'boh') pct = heroesNeed ? 100 : 70;
+  else if (it.role === 'bld') pct = thMaxed ? 55 : 100;
+  else if (it.role === 'lab') pct = labNeed ? 100 : 50;
+  else if (it.role === 'walls') pct = 100;
+  else if (it.role === 'shovel') pct = thMaxed ? 98 : 86;
+  else if (it.role === 'bb_rune') pct = bbNeed ? 85 : 78;
+  else if (it.role === 'rune') pct = thMaxed ? 75 : 85;
+  else if (it.role === 'hero') pct = (th >= 7 && heroesNeed) ? 95 : 65;
+  else if (it.role === 'bb') pct = bbNeed ? 75 : 50;
+  else if (it.role === 'util') pct = 60;
+  else if (it.role === 'res') pct = thMaxed ? 20 : 45;
+  return { pct, gems: it.gems || 0 };
+}
 
 function cgRewardUrls(it) {
   const base = 'https://assets.clashk.ing/';
@@ -743,11 +765,45 @@ function toggleCgRewardPick(month, tier, itemId, hasBonus) {
 function ensureCgRewardsModal() {
   if (document.getElementById('cbCgRewardsModal')) return;
   const div = document.createElement('div');
-  div.innerHTML = `<div id="cbCgRewardsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbCgRewardsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbCgRewardsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">Clan Games Rewards</h3><p id="cbCgRewSubtitle" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><button type="button" onclick="closeModal('cbCgRewardsModal')" aria-label="Close rewards" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0">✕</button></div><div id="cbCgRewBody" class="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1 space-y-3"></div></div></div>`;
+  div.innerHTML = `<div id="cbCgRewardsModal" role="dialog" aria-modal="true" class="modal-root fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4" onclick="closeModalOnBackdrop(event, 'cbCgRewardsModal')"><div class="modal-backdrop fixed -inset-24 bg-zinc-900/45 dark:bg-black/70 backdrop-blur-[2px]" onclick="closeModal('cbCgRewardsModal')"></div><div class="relative z-10 bg-white dark:bg-zinc-900 rounded-3xl border border-line dark:border-zinc-800 max-w-2xl w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl animate-modal-pop" onclick="event.stopPropagation()"><div class="px-5 pt-4 pb-3 border-b border-line dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0"><div class="min-w-0"><h3 class="text-base sm:text-lg font-extrabold text-ink dark:text-zinc-100 truncate">Clan Games Rewards</h3><p id="cbCgRewSubtitle" class="text-[11px] text-muted dark:text-zinc-400 truncate"></p></div><button type="button" onclick="closeModal('cbCgRewardsModal')" aria-label="Close rewards" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold text-sm shrink-0">✕</button></div><div id="cbCgRewBody" class="p-2.5 sm:p-3 overflow-y-auto overscroll-contain flex-1 space-y-1.5"></div></div></div>`;
   document.body.appendChild(div.firstElementChild);
 }
 
-function openCgRewardsModal() { ensureCgRewardsModal(); renderCgRewardsModal(); openModalEl('cbCgRewardsModal'); }
+function autoPickBestCgRewards(month, totalCg, hasBonus) {
+  const tiers = CG_REWARDS_BY_MONTH[month];
+  if (!tiers) return;
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
+  const pd = meTag ? window.cocPlayerDetailsCache?.[meTag]?.data : null;
+  const mPicks = {};
+  let bestBonus = null;
+  tiers.forEach(t => {
+    const scored = t.items.map(it => ({ it, ...evalCgRewardItem(it, pd) })).sort((a, b) => b.pct - a.pct || b.gems - a.gems);
+    mPicks[t.tier] = [scored[0].it.id];
+    if (totalCg >= t.req && scored[1]) {
+      const bScore = scored[1].pct + t.tier * 2;
+      if (!bestBonus || bScore > bestBonus.bScore) bestBonus = { tier: t.tier, id: scored[1].it.id, bScore };
+    }
+  });
+  if (hasBonus && bestBonus) mPicks[bestBonus.tier].push(bestBonus.id);
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(CG_PICKS_KEY) || '{}') || {}; } catch (e) {}
+  all[month] = mPicks;
+  try { localStorage.setItem(CG_PICKS_KEY, JSON.stringify(all)); } catch (e) {}
+  renderCgRewardsModal();
+}
+function openCgRewardsModal() {
+  ensureCgRewardsModal();
+  renderCgRewardsModal();
+  openModalEl('cbCgRewardsModal');
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
+  const meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
+  if (meTag && typeof fetchCocPlayerDetails === 'function' && !window.cocPlayerDetailsCache?.[meTag]?.data) {
+    fetchCocPlayerDetails(meTag).then(res => {
+      if (res && !document.getElementById('cbCgRewardsModal')?.classList.contains('hidden')) renderCgRewardsModal();
+    }).catch(() => {});
+  }
+}
 
 function renderCgRewardsModal() {
   const { month, rows } = getSheetMapForBoard();
@@ -770,35 +826,45 @@ function renderCgRewardsModal() {
     return;
   }
 
+  const pd = meTag ? window.cocPlayerDetailsCache?.[meTag]?.data : null;
   const picks = getCgPicks(month);
   const pickedNames = [];
+  let totalGemSell = 0;
   const rowsHtml = tiers.map(t => {
     const hit = totalCg >= t.req;
     const tPicks = Array.isArray(picks[t.tier]) ? picks[t.tier] : [];
+    const scoredList = t.items.map(it => ({ id: it.id, ...evalCgRewardItem(it, pd) })).sort((a, b) => b.pct - a.pct || b.gems - a.gems);
+    const bestId = scoredList[0]?.id;
     const cards = t.items.map(it => {
-      const sel = tPicks.includes(it.id);
-      if (sel && hit) pickedNames.push(it.name);
+      const sel = tPicks.includes(it.id), isBest = it.id === bestId;
+      const ev = evalCgRewardItem(it, pd);
+      if (sel && hit) { pickedNames.push(it.name); totalGemSell += ev.gems; }
       const cls = sel
-        ? 'border-ink dark:border-zinc-100 bg-blue-50/70 dark:bg-zinc-800'
+        ? 'border-emerald-500 ring-1 ring-emerald-500/40 bg-emerald-500/10 dark:bg-emerald-500/15'
         : 'border-line/70 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/45 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/75';
-      return '<button type="button" onclick="toggleCgRewardPick(\'' + escapeHtml(month) + '\', ' + t.tier + ', \'' + it.id + '\', ' + (hasBonus ? 'true' : 'false') + ')" class="rounded-2xl border p-2.5 flex flex-col items-center text-center gap-1.5 active:scale-[0.97] transition-all ' + cls + '">' +
-        cgRewardImgHtml(it, 'w-9 h-9') +
-        '<div class="text-[10.5px] font-bold text-ink dark:text-zinc-100 leading-tight">' + escapeHtml(it.name) + '</div>' +
-        (it.note ? '<div class="text-[9px] text-muted dark:text-zinc-400 leading-none">' + escapeHtml(it.note) + '</div>' : '') +
-        (sel ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">Selected</span>' : '') +
+      const metaBadge = isBest
+        ? '<span class="px-1 py-0.2 rounded text-[8.5px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">Best ' + ev.pct + '%</span>'
+        : '<span class="text-[8.5px] font-mono text-zinc-400">' + ev.pct + '%</span>';
+      return '<button type="button" onclick="toggleCgRewardPick(\'' + escapeHtml(month) + '\', ' + t.tier + ', \'' + it.id + '\', ' + (hasBonus ? 'true' : 'false') + ')" class="relative rounded-xl border px-1.5 py-1.5 flex flex-col items-center text-center gap-0.5 active:scale-[0.97] transition-all ' + cls + '">' +
+        (sel ? '<span class="absolute top-1 right-1.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">✓</span>' : '') +
+        '<div class="leading-none">' + metaBadge + '</div>' +
+        cgRewardImgHtml(it, 'w-6 h-6') +
+        '<div class="text-[10px] font-bold text-ink dark:text-zinc-100 leading-tight truncate max-w-full">' + escapeHtml(it.name) + '</div>' +
+        '<div class="text-[8.5px] font-mono text-zinc-400 leading-none">' + (ev.gems > 0 ? ev.gems + '◆ sell' : (it.note || 'Loot')) + '</div>' +
       '</button>';
     }).join('');
-    return '<div class="rounded-2xl border ' + (hit ? 'border-emerald-500/20 bg-white dark:bg-zinc-900' : 'border-line/60 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/60 opacity-75') + ' p-3 space-y-2">' +
-      '<div class="flex items-center justify-between gap-2 text-xs">' +
-      '<div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-lg font-mono text-[11px] font-extrabold ' + (hit ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500') + '">Tier ' + t.rom + '</span><span class="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">' + t.req.toLocaleString() + ' pts</span></div>' +
-      '<span class="text-[10.5px] font-semibold ' + (hit ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400') + '">' + (hit ? 'Unlocked ✓' : (t.req - totalCg).toLocaleString() + ' needed') + '</span></div>' +
-      '<div class="grid grid-cols-3 gap-2">' + cards + '</div></div>';
+    return '<div class="rounded-2xl border ' + (hit ? 'border-emerald-500/20 bg-white dark:bg-zinc-900' : 'border-line/60 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/60 opacity-75') + ' p-2 space-y-1.5">' +
+      '<div class="flex items-center justify-between gap-2 text-[11px]">' +
+      '<div class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-extrabold ' + (hit ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500') + '">' + t.rom + ' • ' + (t.req / 1000) + 'k</span></div>' +
+      '<span class="text-[10px] font-semibold ' + (hit ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400') + '">' + (hit ? 'Unlocked ✓' : (t.req - totalCg).toLocaleString() + ' needed') + '</span></div>' +
+      '<div class="grid grid-cols-3 gap-1.5">' + cards + '</div></div>';
   }).join('');
 
-  const summary = '<div class="rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">' +
-    '<div><span class="font-bold text-ink dark:text-zinc-100">Your Reward Planner:</span> <span class="text-muted dark:text-zinc-400">' + (pickedNames.length ? escapeHtml(pickedNames.join(', ')) : 'Tap rewards above to plan your picks') + '</span></div>' +
-    '<span class="font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">' + pickedNames.length + '/' + (unlockedCnt + (hasBonus && unlockedCnt > 0 ? 1 : 0)) + ' picks</span></div>';
-  bodyEl.innerHTML = summary + rowsHtml + '<p class="text-[10px] text-center text-zinc-400 pt-1">Assets via ClashKing • Tap items to plan your 1-per-tier' + (hasBonus ? ' + 1 bonus pick' : '') + '.</p>';
+  const accNote = pd ? ('TH' + pd.townHallLevel + ' Eval') : 'Account Eval';
+  const summary = '<div class="rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 p-2.5 flex items-center justify-between gap-2 text-xs">' +
+    '<div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-ink dark:text-zinc-100">' + pickedNames.length + '/' + (unlockedCnt + (hasBonus && unlockedCnt > 0 ? 1 : 0)) + ' Picks</span><span class="px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">' + totalGemSell + '◆ value</span><span class="text-[10px] font-mono text-zinc-400">' + accNote + '</span></div><div class="text-[10.5px] text-muted dark:text-zinc-400 truncate mt-0.5">' + (pickedNames.length ? escapeHtml(pickedNames.join(', ')) : 'Tap Auto-Pick or select items') + '</div></div>' +
+    '<button type="button" onclick="autoPickBestCgRewards(\'' + escapeHtml(month) + '\', ' + totalCg + ', ' + (hasBonus ? 'true' : 'false') + ')" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10.5px] font-bold shrink-0 active:scale-95">Auto-Pick</button></div>';
+  bodyEl.innerHTML = summary + rowsHtml + '<p class="text-[9.5px] text-center text-zinc-400 pt-0.5">CoC API does not expose magic item stash • Scored via your TH/Hero/Lab profile + ◆ sell value.</p>';
 }
 function renderCgSnapshotsModal() {
   const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
