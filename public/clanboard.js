@@ -276,17 +276,33 @@ function fmtRegionalTime(isoStr) {
   try { return dt.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); }
   catch (e) { return dt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
 }
-function getPrevWarStarsMap(month, wb) {
+function getPrevWarStarsMap(month, wb, sheetMap) {
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const wh = (window.warHistoryCache && window.warHistoryCache[mNode]) || {};
   const curPrefix = String(wb?.startTime || '').slice(0, 10), out = new Map();
+  let hasHist = false;
   Object.values(wh.wars || {}).forEach(w => {
     if (curPrefix && String(w.startTime || '').slice(0, 10) === curPrefix && (!wb.oppName || w.oppName === wb.oppName)) return;
+    hasHist = true;
     Object.entries(w.members || {}).forEach(([pk, m]) => out.set(pk, Number(((out.get(pk) || 0) + (Number(m.validStars) || 0)).toFixed(2))));
   });
   const warKey = curPrefix ? curPrefix + '_' + cbFbK(wb?.oppName || 'cur').slice(0, 10) : '';
   const baseSh = (warKey && wh._baseline?.[warKey]) || null;
-  if (baseSh) Object.entries(baseSh).forEach(([pk, v]) => out.set(pk, Math.max(out.get(pk) || 0, Number(v) || 0)));
+  if (baseSh) {
+    Object.entries(baseSh).forEach(([pk, v]) => out.set(pk, Math.max(out.get(pk) || 0, Number(v) || 0)));
+  } else if (!hasHist && warKey && sheetMap?.size) {
+    let loc = {};
+    try { loc = JSON.parse(localStorage.getItem('meteors_war_pre_v1') || '{}') || {}; } catch (e) {}
+    if (!loc[warKey]) {
+      const snap = {};
+      sheetMap.forEach((pl, tagU) => { if ((pl.warStars || 0) > 0) snap[cbFbK(tagU)] = pl.warStars; });
+      if (Object.keys(snap).length) {
+        loc[warKey] = snap;
+        try { localStorage.setItem('meteors_war_pre_v1', JSON.stringify(loc)); } catch (e) {}
+      }
+    }
+    Object.entries(loc[warKey] || {}).forEach(([pk, v]) => out.set(pk, Math.max(out.get(pk) || 0, Number(v) || 0)));
+  }
   return out;
 }
 let cbWarSnapTab = 'season';
@@ -336,14 +352,14 @@ function renderWarSnapshotsModal() {
 }
 function renderWarBoard(d, canCopy) {
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
-  const { month, map: sheetMap } = getSheetMapForBoard(), prevWarMap = getPrevWarStarsMap(month, wb);
+  const { month, map: sheetMap } = getSheetMapForBoard(), prevWarMap = getPrevWarStarsMap(month, wb, sheetMap);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
   if (all.length) { if (isPrep) ensureWarRushData(all); ensureWarOppDetails(all); }
   const st = wb.state === 'inWar' ? 'Battle Day' : (isPrep ? 'Prep Day' : (wb.state === 'warEnded' ? 'War Ended' : 'Not in War'));
   const wtMeta = wt === 'cwl' ? ['CWL', 'bg-amber-500/15 text-amber-700 dark:text-amber-300'] : (wt === 'friendly' ? ['Friendly', 'bg-blue-500/10 text-blue-700 dark:text-sky-300'] : ['Regular', 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300']);
   const curFilter = (!canCopy && clanboardFilter === 'diff') || (isPrep && ['hits','nohits','diff'].includes(clanboardFilter)) ? 'all' : clanboardFilter;
   const calcMap = new Map(all.map(m => [m.tag, calcWarMemberPts(m, all)]));
-  let list = all.filter(m => {
+  const list = all.filter(m => {
     if (clanboardSearch && !m.name.toLowerCase().includes(clanboardSearch) && !m.tag.toLowerCase().includes(clanboardSearch)) return false;
     if (curFilter === 'hits') return (m.attacks || []).length > 0;
     if (curFilter === 'nohits') return !(m.attacks || []).length;
@@ -354,14 +370,12 @@ function renderWarBoard(d, canCopy) {
     }
     return true;
   });
-
   const totalHits = all.reduce((sum, m) => sum + (m.attacks || []).length, 0);
   const thList = all.map(m => m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0).filter(Boolean);
   const avgTh = thList.length ? (thList.reduce((a, b) => a + b, 0) / thList.length).toFixed(1) : '—';
   const stats = isPrep
     ? [['War Size', `${wb.teamSize || all.length}v${wb.teamSize || all.length}`, 'text-ink dark:text-zinc-100'], ['Battle Starts', wb.startTime ? fmtIsoCd(wb.startTime) : 'Soon', 'text-ink dark:text-zinc-100'], ['Avg TH', avgTh === '—' ? '—' : `TH${avgTh}`, 'text-ink dark:text-zinc-100']]
     : [['Clan Stars', `<span class="inline-flex items-center gap-1">${w.clan?.stars ?? 0}${warStarImg(true, 'w-3.5 h-3.5')}</span>`, 'text-ink dark:text-zinc-100'], ['Hits Used', `${totalHits}/${(wb.teamSize || all.length) * lim}`, 'text-ink dark:text-zinc-100'], ['Destruction', `${w.clan?.dest ?? 0}%`, 'text-ink dark:text-zinc-100']];
-
   const trs = list.length ? list.map(m => {
     const mTh = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0;
     const thImg = mTh > 0 ? `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_${mTh}.webp" alt="TH${mTh}" class="w-7 h-7 object-contain shrink-0" />` : '';
@@ -381,12 +395,12 @@ function renderWarBoard(d, canCopy) {
     }
     const c = calcMap.get(m.tag), z = wt === 'regular' ? c.validStars <= 0 : c.rawStars <= 0;
     const hitsHtml = c.hits.length
-      ? c.hits.map(h => `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 ${wt !== 'regular' || h.mult === 1 ? 'text-zinc-700 dark:text-zinc-200' : 'text-zinc-400'}">#${h.defPos} • ${warStarsHtml(h.stars, 3, 'w-2.5 h-2.5')} ${Math.round(h.dest || 0)}%</span>`).join(' ')
-      : `<span class="text-[11px] font-mono text-zinc-400">0/${lim} hits${wt === 'regular' ? ` • target ≤#${c.maxAllowed}` : ''}</span>`;
+      ? `<div class="flex items-center gap-1 flex-nowrap mt-1">${c.hits.map(h => `<span class="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-[9.5px] font-semibold whitespace-nowrap ${wt !== 'regular' || h.mult === 1 ? 'text-zinc-700 dark:text-zinc-200' : 'text-zinc-400'}">#${h.defPos} ${warStarsHtml(h.stars, 3, 'w-2.5 h-2.5')} ${Math.round(h.dest || 0)}%</span>`).join('')}</div>`
+      : `<div class="mt-1 text-[10.5px] font-mono text-zinc-400">0/${lim} hits${wt === 'regular' ? ` • ≤#${c.maxAllowed}` : ''}</div>`;
     const defs = Array.isArray(m.defenses) ? m.defenses : [];
     const bestD = defs.length ? defs.reduce((b, x) => (x.stars > b.stars || (x.stars === b.stars && x.dest > b.dest)) ? x : b, defs[0]) : null;
     const defLine = defs.length
-      ? `<div class="flex flex-wrap items-center gap-1.5 mt-1 text-[9.5px] font-mono text-zinc-400"><span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-semibold">Def ${defs.length}×</span><span class="inline-flex items-center gap-1">Best #${bestD.attPos || '?'} ${warStarsHtml(bestD.stars, 3, 'w-2.5 h-2.5')} ${Math.round(bestD.dest || 0)}%</span></div>`
+      ? `<div class="flex flex-wrap items-center gap-1.5 mt-1 text-[9.5px] font-mono text-zinc-400"><span class="px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-semibold">Def ${defs.length}×</span><span class="inline-flex items-center gap-1">Best #${bestD.attPos || '?'} ${warStarsHtml(bestD.stars, 3, 'w-2.5 h-2.5')} ${Math.round(bestD.dest || 0)}%</span></div>`
       : `<div class="mt-1 text-[9.5px] font-mono text-zinc-400">Unattacked (0 hits)</div>`;
     const shStars = sheetMap.get(String(m.tag || '').toUpperCase())?.warStars || 0;
     const prevStars = prevWarMap.get(cbFbK(m.tag)) || 0;
@@ -401,50 +415,37 @@ function renderWarBoard(d, canCopy) {
     const subCol = wt !== 'regular'
       ? `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${(m.attacks || []).length}/${lim} hits</div>`
       : `<div class="text-[10px] font-mono text-zinc-400 mt-0.5">${prevStars > 0 ? `Prev ${prevStars} + ${c.validStars}` : `+${c.pts} pts`} ${diffBadge}</div>`;
-    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td><td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div><div class="flex flex-wrap gap-1 mt-1">${hitsHtml}</div>${defLine}</div></button></td><td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
+    return `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3.5 pr-1 w-9">${posBadge}</td><td class="py-1.5 px-2"><button type="button" data-ptag="${escapeHtml(m.tag)}" data-pname="${escapeHtml(m.name)}" onclick="openProfileFromEl(this)" class="flex items-center gap-2.5 text-left w-full hover:opacity-80">${thImg}<div class="min-w-0"><div class="flex items-center min-w-0"><span class="font-bold text-xs text-ink dark:text-zinc-100 truncate max-w-[140px] sm:max-w-none">${escapeHtml(m.name)}</span>${cbVerifiedBadge(m.tag)}</div>${hitsHtml}${defLine}</div></button></td><td class="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">${copyCol}${subCol}</td></tr>`;
   }).join('') : `<tr><td colspan="3" class="py-12 text-center text-xs text-muted dark:text-zinc-400">${all.length ? 'No matching war members.' : 'No active war right now.'}</td></tr>`;
-
   const fBtns = isPrep ? '' : `<div class="inline-flex flex-wrap gap-1">${[['all','All'],...(canCopy?[['diff','Changes']]:[]),['hits','With Hits'],['nohits','No Hits']].map(([k,l])=>`<button type="button" onclick="setClanboardFilter('${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${curFilter===k?'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${l}</button>`).join('')}</div>`;
   const timeNote = isPrep ? (wb.startTime ? `Starts ${fmtRegionalTime(wb.startTime)}` : '') : (wb.endTime ? `Ends ${fmtRegionalTime(wb.endTime)}` : '');
   const getWarStatusHtml = () => { const cd = isPrep ? (wb.startTime ? fmtIsoCd(wb.startTime) : '') : (wb.endTime ? fmtIsoCd(wb.endTime) : ''); return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wb.state==='inWar'?'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400':'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}">${st}${cd ? ' • ' + cd : ''}</span>`; };
   window._cbWarStatusFn = getWarStatusHtml;
-  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5">${wb.oppName ? (w.opp?.tag ? `<button type="button" onclick="viewClanInHome('${escapeHtml(w.opp.tag)}')" class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 hover:opacity-75 active:scale-[0.98] transition-all min-w-0 flex-1 text-left"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span><span class="text-zinc-400 shrink-0">›</span></button>` : `<span class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 min-w-0 flex-1"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span></span>`) : '<span class="font-bold text-ink dark:text-zinc-100">No Active War</span>'}<div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div>${timeNote ? `<div class="text-[10.5px] font-mono text-zinc-400">${escapeHtml(timeNote)}</div>` : ''}<div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+  const oppHdr = wb.oppName ? (w.opp?.tag ? `<button type="button" onclick="viewClanInHome('${escapeHtml(w.opp.tag)}')" class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 hover:opacity-75 active:scale-[0.98] transition-all min-w-0 flex-1 text-left"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span><span class="text-zinc-400 shrink-0">›</span></button>` : `<span class="inline-flex items-center gap-1 font-bold text-ink dark:text-zinc-100 min-w-0 flex-1"><span class="shrink-0">vs</span>${w.opp?.badge ? `<img src="${escapeHtml(w.opp.badge)}" alt="" class="w-4 h-4 object-contain shrink-0" />` : ''}<span class="truncate">${escapeHtml(wb.oppName)}</span></span>`) : '<span class="font-bold text-ink dark:text-zinc-100">No Active War</span>';
+  const bar = `<div class="space-y-2 text-xs"><div class="flex flex-wrap items-center justify-between gap-1.5">${oppHdr}<div class="flex items-center gap-1.5">${wb.state && wb.state !== 'notInWar' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${wtMeta[1]}">${wtMeta[0]}</span>` : ''}<span id="cbWarStatusPill">${getWarStatusHtml()}</span></div></div>${timeNote ? `<div class="text-[10.5px] font-mono text-zinc-400">${escapeHtml(timeNote)}</div>` : ''}<div class="flex flex-wrap items-center justify-between gap-2">${fBtns || '<span></span>'}<button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
   const tbl = `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3.5 pr-1 w-9">#</th><th class="py-2 px-2">${isPrep ? 'Player' : 'Player, Hits &amp; Def'}</th><th class="py-2 pl-2 pr-3.5 text-right">${isPrep ? 'Matchup' : 'War ★'}</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`;
-
   let extraStatHtml = '';
   if (isPrep && all.length) {
     let ourSum = 0, oppSum = 0, rushReady = 0, ourRushSum = 0, ourRushCnt = 0, oppRushSum = 0, oppRushCnt = 0, oppThSum = 0, oppThCnt = 0;
     all.forEach(m => {
       const mt = m.th || (d.memberList || []).find(x => x.tag === m.tag)?.th || 0, ot = m.oppTh || 0;
-      const rv = window.warRushCache[String(m.tag || '').toUpperCase()];
-      const orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
+      const rv = window.warRushCache[String(m.tag || '').toUpperCase()], orv = m.oppTag ? window.warRushCache[String(m.oppTag).toUpperCase()] : undefined;
       if (mt > 0) ourSum += Math.max(0, mt * 100 - (rv ?? 0) * 1.2);
       if (ot > 0) { oppSum += Math.max(0, ot * 100 - (orv ?? 0) * 1.2); oppThSum += ot; oppThCnt++; }
       if (rv !== undefined) { ourRushSum += rv; ourRushCnt++; }
       if (orv !== undefined) { oppRushSum += orv; oppRushCnt++; }
       if (rv !== undefined && (!m.oppTag || orv !== undefined)) rushReady++;
     });
-    const totP = ourSum + oppSum, ourPct = totP > 0 ? (ourSum / totP) * 100 : 50, oppPct = 100 - ourPct;
-    const edge = Number((ourPct - oppPct).toFixed(1));
+    const totP = ourSum + oppSum, ourPct = totP > 0 ? (ourSum / totP) * 100 : 50, oppPct = 100 - ourPct, edge = Number((ourPct - oppPct).toFixed(1));
     const edgeTxt = rushReady < all.length ? `Scouting ${rushReady}/${all.length}` : (Math.abs(edge) < 0.2 ? 'Even' : (edge > 0 ? `+${edge.toFixed(1)}% Edge` : `${edge.toFixed(1)}%`));
     const edgeCls = rushReady < all.length ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' : (edge > 0.2 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : (edge < -0.2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'));
     const ourAvg = Math.round(ourSum / all.length), oppAvg = Math.round(oppSum / all.length);
-    const ourName = escapeHtml(d.name || 'Our Clan'), oppClanName = escapeHtml(wb.oppName || w.opp?.name || 'Opponent');
     const ourSub = [avgTh !== '—' ? `TH${avgTh}` : '', ourRushCnt ? `${Math.round(ourRushSum / ourRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
     const oppSub = [oppThCnt ? `TH${(oppThSum / oppThCnt).toFixed(1)}` : '', oppRushCnt ? `${Math.round(oppRushSum / oppRushCnt)}% rush` : ''].filter(Boolean).join(' • ');
-    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5">` +
-      `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div>` +
-      `<div class="grid grid-cols-2 gap-2 tabular-nums">` +
-      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold min-w-0"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span><span class="truncate">${ourName}</span></span><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div>` +
-      `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold min-w-0 justify-end"><span class="truncate">${oppClanName}</span><span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div>` +
-      `</div>` +
-      `<div class="relative h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div><span aria-hidden="true" class="absolute bg-white dark:bg-zinc-900" style="left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);"></span></div>` +
-      `</div>`;
+    extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">Roster Power</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${edgeCls}">${edgeTxt}</span></div><div class="grid grid-cols-2 gap-2 tabular-nums"><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="inline-flex items-center gap-1 font-semibold min-w-0"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-zinc-100 shrink-0"></span><span class="truncate">${escapeHtml(d.name || 'Our Clan')}</span></span><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${ourPct.toFixed(1)}%</span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${ourAvg.toLocaleString()}</div>${ourSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${ourSub}</div>` : ''}</div><div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-right space-y-0.5 min-w-0"><div class="flex items-center justify-between gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400"><span class="font-mono font-bold text-ink dark:text-zinc-200 shrink-0">${oppPct.toFixed(1)}%</span><span class="inline-flex items-center gap-1 font-semibold min-w-0 justify-end"><span class="truncate">${escapeHtml(wb.oppName || w.opp?.name || 'Opponent')}</span><span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span></span></div><div class="font-mono text-sm font-extrabold text-ink dark:text-zinc-100">${oppAvg.toLocaleString()}</div>${oppSub ? `<div class="text-[10px] font-mono text-zinc-400 truncate">${oppSub}</div>` : ''}</div></div><div class="relative h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-blue-600 dark:bg-zinc-100" style="width:${ourPct.toFixed(1)}%"></div><div class="h-full bg-rose-500/80" style="width:${oppPct.toFixed(1)}%"></div><span aria-hidden="true" class="absolute bg-white dark:bg-zinc-900" style="left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);"></span></div></div>`;
   }
-  const body = tbl;
-  return { title: 'War Board', bar, tbl: body, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
+  return { title: 'War Board', bar, tbl, stats, extraStatHtml, footer: `Showing ${list.length} of ${all.length} war members` };
 }
-
 const cbFbK = t => String(t || '').replace(/^#+/, '').toUpperCase().replace(/[^0-9A-Za-z_-]/g, '_');
 let cbSnapTab = '';
 
