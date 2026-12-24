@@ -1812,7 +1812,7 @@ const CALC_BUILDINGS = [
 ];
 const CALC_EQ_GEAR = [
   { id: 'giant_arrow', minTh: 8, apiName: 'Giant Arrow', name: 'Giant Arrow', slug: 'giant_arrow', dmg: [750,750,850,850,850,1000,1000,1000,1100,1100,1100,1200,1200,1200,1350,1350,1350,1500] },
-  { id: 'rocket_backpack', minTh: 9, apiName: 'Rocket Backpack', name: 'Rocket Backpack', slug: 'rocket_backpack', dmg: [575,575,750,750,750,950,950,950,1125,1125,1125,1325,1325,1325,1500,1500,1500,1700,1700,1700,1875,1875,1875,2050,2050,2050,2150] },
+  { id: 'rocket_backpack', minTh: 15, apiName: 'Rocket Backpack', name: 'Rocket Backpack', slug: 'rocket_backpack', dmg: [575,575,750,750,750,950,950,950,1125,1125,1125,1325,1325,1325,1500,1500,1500,1700,1700,1700,1875,1875,1875,2050,2050,2050,2150] },
   { id: 'fireball', minTh: 11, apiName: 'Fireball', name: 'Fireball', slug: 'fireball', dmg: [1500,1500,1700,1700,1800,1950,1950,2050,2200,2200,2350,2650,2650,2750,3100,3100,3250,3400,3400,3500,3650,3650,3750,3900,3900,3950,4100] },
   { id: 'spiky_ball', minTh: 8, apiName: 'Spiky Ball', name: 'Spiky Ball', slug: 'spiky_ball', dmg: [1000,1000,1250,1250,1250,1500,1500,1500,1750,1750,1750,2000,2000,2000,2250,2250,2250,2500,2500,2500,2750,2750,2750,3000,3000,3000,3250] },
   { id: 'seeking_shield', minTh: 13, apiName: 'Seeking Shield', name: 'Seeking Shield', slug: 'seeking_shield', dmg: [1000,1000,1250,1250,1250,1500,1500,1500,1750,1750,1750,2000,2000,2000,2250,2250,2250,2500] },
