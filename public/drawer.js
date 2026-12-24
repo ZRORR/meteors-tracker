@@ -1804,7 +1804,6 @@ const CALC_BUILDINGS = [
   { id: 'spiky', name: 'Spiky Tower', hps: [5959,6363] },
   { id: 'firecracker', name: 'Firecracker Tower', hps: [6500,6700] },
   { id: 'spell_tower', name: 'Spell Tower', hps: [2500,2800,3100,3200] },
-  { id: 'hut', name: "Builder's Hut", hps: [250,1000,1300,1600,1800,1900,2000,2100,2200] },
   { id: 'cc', name: 'Clan Castle', zapImmune: true, hps: [1000,1400,2000,2600,3000,3400,4000,4400,4800,5200,5400,5600,5800,6000,6200] },
   { id: 'th', name: 'Town Hall', zapImmune: true, hps: [400,800,1600,2000,2400,2800,3300,3900,4600,5500,6800,7500,8200,8900,9600,10000,10400,10800,11200] },
   { id: 'custom', name: 'Custom HP', isCustom: true, hps: [5000] }
@@ -1819,7 +1818,11 @@ const CALC_EQ_GEAR = [
 ];
 const CALC_ZAP_DMG = [150,180,210,240,270,320,400,480,560,600,640,680,720,760];
 const CALC_EQ_PCT = [14,17,21,25,29,29,29,29];
-let _calcState = null;
+let _calcState = null, _calcBldExpanded = false;
+function _scBoltsSvg(on, cls = 'w-4 h-4') {
+  const anim = on ? ' style="filter:drop-shadow(0 0 4px rgba(56,189,248,.65));animation:pulse 1.4s ease-in-out infinite"' : '';
+  return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="${on ? '#38bdf8' : 'currentColor'}"${anim}><path d="M9.5 2L3.5 12h4.2L6.2 21l7.8-11H9.6L11.5 2H9.5zm8 3L12.8 13.5h3.5L15 21.5l6.5-9.5h-3.6L19.5 5h-2z"/></svg>`;
+}
 function _getCalcAcctPd() {
   const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
   const tag = String(cur?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
@@ -1865,7 +1868,13 @@ function _calcBldIconHtml(b, lv, cls) {
   const fb = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.style.display='none';}";
   return `<img src="${escapeHtml(urls[0])}" data-fb="${escapeHtml(urls.slice(1).join('|'))}" alt="" onerror="${fb}" class="${cls} object-contain shrink-0" />`;
 }
-function calcSelectBuilding(id) { const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0]; _calcState.bId = b.id; _calcState.bLvl = b.hps.length; _calcState.supercharge = false; renderBreakCalcPage(false); }
+function calcSelectBuilding(id) {
+  const scr = document.getElementById('calcBldRow')?.scrollLeft || 0;
+  const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0];
+  _calcState.bId = b.id; _calcState.bLvl = b.hps.length; _calcState.supercharge = false;
+  renderBreakCalcPage(false, scr);
+}
+function calcToggleBldExpand() { _calcBldExpanded = !_calcBldExpanded; renderBreakCalcPage(false); }
 function calcToggleGear(id) { _calcState.eqOn[id] = !_calcState.eqOn[id]; renderBreakCalcPage(false); }
 function calcToggleSupercharge() { _calcState.supercharge = !_calcState.supercharge; renderBreakCalcPage(false); }
 function calcClearCombo() { _calcState.eqOn = {}; _calcState.zapCnt = 0; _calcState.eqCnt = 0; renderBreakCalcPage(false); }
@@ -1879,13 +1888,13 @@ function updateBreakCalcResultsOnly() {
     sumEl.innerHTML = `<div class="flex items-center justify-between gap-2"><div><div class="text-[10.5px] font-bold uppercase tracking-wider ${r.killed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${r.killed ? 'Destroyed ✓' : `${r.rem.toLocaleString()} HP Left`}</div><div class="font-mono text-xl font-extrabold text-ink dark:text-zinc-100 tabular-nums mt-0.5">${r.totalDmg.toLocaleString()} <span class="text-xs font-semibold text-zinc-400">/ ${r.hp.toLocaleString()} HP</span></div></div><span class="px-3 py-1 rounded-full font-mono text-xs font-extrabold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200'}">${r.pct}%</span></div><div class="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full transition-[width] duration-150" style="width:${gW.toFixed(1)}%;background:#f59e0b"></div><div class="h-full transition-[width] duration-150" style="width:${zW.toFixed(1)}%;background:#0ea5e9"></div><div class="h-full transition-[width] duration-150" style="width:${qW.toFixed(1)}%;background:#f97316"></div></div><div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400">${[chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg)].filter(Boolean).join('') || 'Select gear or spells'}</div>`;
   }
   const bHpEl = document.getElementById('calcBldHpLbl');
-  if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}${r.scOn ? ' ⚡' : ''}`;
+  if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}`;
   const bIcWrap = document.getElementById('calcBldIcWrap');
   if (bIcWrap && !r.b.isCustom) bIcWrap.innerHTML = _calcBldIconHtml(r.b, r.bLvl, 'w-11 h-11');
   const scBtn = document.getElementById('calcScBtn');
   if (scBtn) {
-    scBtn.classList.toggle('hidden', !r.hasSc);
-    scBtn.className = `${r.hasSc ? '' : 'hidden '}px-2 py-0.5 rounded-lg text-[10px] font-bold active:scale-95 ${r.scOn ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300 ring-1 ring-sky-500/40' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'}`;
+    scBtn.className = `${r.hasSc ? '' : 'hidden '}w-7 h-7 rounded-xl inline-flex items-center justify-center active:scale-90 transition-colors ${r.scOn ? 'bg-sky-500/15 text-sky-400 ring-1 ring-sky-400/40' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`;
+    scBtn.innerHTML = _scBoltsSvg(r.scOn, 'w-4 h-4');
   }
   CALC_EQ_GEAR.forEach(g => {
     const lv = Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1)), mult = (g.id === 'giant_arrow' && r.b.id === 'air_defense') ? 2 : 1;
@@ -1899,18 +1908,21 @@ function updateBreakCalcResultsOnly() {
   const qLbl = document.getElementById('calcEqSpellLbl');
   if (qLbl) qLbl.textContent = `Lv.${_calcState.eqLvl} • ${r.eqPctSum.toFixed(1)}%`;
 }
-function renderBreakCalcPage(checkAccount = false) {
+function renderBreakCalcPage(checkAccount = false, preserveScroll = null) {
   const sec = document.getElementById('calcSection'); if (!sec) return;
+  const keepScr = preserveScroll !== null ? preserveScroll : (document.getElementById('calcBldRow')?.scrollLeft || 0);
   const { tag, pd } = _getCalcAcctPd();
   if (checkAccount && tag && !pd && typeof fetchCocPlayerDetails === 'function') {
     fetchCocPlayerDetails(tag).then(res => { if (res && currentMainView === 'calc') { _initCalcStateFromPd(res, true); renderBreakCalcPage(false); } });
   }
   if (!_calcState || (checkAccount && tag && pd && _calcState.acctTag !== pd.tag)) _initCalcStateFromPd(pd, Boolean(_calcState));
   const r = _calcOutcome();
-  const bChips = CALC_BUILDINGS.map(b => `<button type="button" onclick="calcSelectBuilding('${b.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-95 ${b.id === _calcState.bId ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300'}">${_calcBldIconHtml(b, b.hps.length, 'w-4 h-4')}<span>${escapeHtml(b.name)}</span></button>`).join('');
+  const bChips = CALC_BUILDINGS.map(b => `<button type="button" onclick="calcSelectBuilding('${b.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-95 ${b.id === _calcState.bId ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300'}">${_calcBldIconHtml(b, b.hps.length, 'w-4 h-4')}<span class="truncate">${escapeHtml(b.name)}</span></button>`).join('');
+  const bRowCls = _calcBldExpanded ? 'grid grid-cols-2 sm:grid-cols-3 gap-1.5 flex-1' : 'flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 flex-1 min-w-0';
+  const bPicker = `<div class="flex items-start gap-1.5"><div id="calcBldRow" class="${bRowCls}">${bChips}</div><button type="button" onclick="calcToggleBldExpand()" aria-label="Show all buildings" title="Show all buildings" class="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-300 flex items-center justify-center shrink-0 active:scale-90"><svg class="w-4 h-4 transition-transform duration-200 ${_calcBldExpanded ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg></button></div>`;
   const targetBody = r.b.isCustom
     ? `<div class="flex items-center justify-between gap-3 pt-1"><span class="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Custom Target HP</span><input type="number" min="1" max="999999" value="${_calcState.customHp}" oninput="_calcState.customHp=Math.max(1,Math.min(999999,parseInt(this.value,10)||1));updateBreakCalcResultsOnly()" class="w-32 px-3 py-1.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800 border border-line dark:border-zinc-700 font-mono text-xs font-extrabold text-right text-ink dark:text-zinc-100 focus:outline-none" /></div>`
-    : `<div class="flex items-center gap-3 pt-1"><span id="calcBldIcWrap" class="shrink-0">${_calcBldIconHtml(r.b, r.bLvl, 'w-11 h-11')}</span><div class="flex-1 min-w-0 space-y-1.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[10px] text-rose-500">(Zap Immune)</span>' : ''}</span><div class="flex items-center gap-1.5 shrink-0"><button id="calcScBtn" type="button" onclick="calcToggleSupercharge()" class="hidden">⚡ SC</button><span id="calcBldHpLbl" class="font-mono font-bold text-zinc-500 dark:text-zinc-400"></span></div></div><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div></div>`;
+    : `<div class="flex items-center gap-3 pt-1"><span id="calcBldIcWrap" class="shrink-0">${_calcBldIconHtml(r.b, r.bLvl, 'w-11 h-11')}</span><div class="flex-1 min-w-0 space-y-1.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[10px] text-rose-500">(Zap Immune)</span>' : ''}</span><div class="flex items-center gap-1.5 shrink-0"><button id="calcScBtn" type="button" onclick="calcToggleSupercharge()" title="Toggle Supercharge" aria-label="Toggle Supercharge" class="hidden"></button><span id="calcBldHpLbl" class="font-mono font-bold text-zinc-500 dark:text-zinc-400"></span></div></div><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div></div>`;
   const eqTiles = CALC_EQ_GEAR.map(g => {
     const on = Boolean(_calcState.eqOn[g.id]);
     return `<button type="button" onclick="calcToggleGear('${g.id}')" class="rounded-2xl p-2.5 text-left flex items-center gap-2.5 active:scale-[0.97] transition-all ${on ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50/80 dark:bg-zinc-800/40 border border-line/60 dark:border-zinc-800 opacity-80'}"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate">${g.name}</div><div id="calcEqDmg_${g.id}" class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate"></div></div></button>`;
@@ -1924,7 +1936,7 @@ function renderBreakCalcPage(checkAccount = false) {
     `<div class="lg:col-span-5 lg:sticky lg:top-20 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5">` +
       `<div class="flex items-center justify-between gap-2"><div class="min-w-0"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Damage Calculator</h2><p class="text-[11px] text-muted dark:text-zinc-400 truncate">${pd ? `${escapeHtml(pd.name)}'s levels` : 'Max levels'}</p></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="calcClearCombo()" class="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95">Clear</button><button type="button" onclick="calcResetMyLevels()" class="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-blue-600 dark:text-white active:scale-95">My Levels</button></div></div>` +
       `<div id="calcResultCard" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2"></div>` +
-      `<div class="pt-2.5 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap no-scrollbar pb-0.5">${bChips}</div>${targetBody}</div>` +
+      `<div class="pt-2.5 border-t border-line/60 dark:border-zinc-800 space-y-2.5">${bPicker}${targetBody}</div>` +
     `</div>` +
     `<div class="lg:col-span-7 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-4">` +
       `<div class="space-y-2"><div class="text-[10.5px] font-bold uppercase tracking-wider text-zinc-400">Spells</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">` +
@@ -1934,4 +1946,6 @@ function renderBreakCalcPage(checkAccount = false) {
       `<div class="pt-2.5 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="text-[10.5px] font-bold uppercase tracking-wider text-zinc-400">Hero Equipment</div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${eqTiles}</div>${activeSliders ? `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2">${activeSliders}</div>` : ''}</div>` +
     `</div></div>`;
   updateBreakCalcResultsOnly();
+  const rowEl = document.getElementById('calcBldRow');
+  if (rowEl && !_calcBldExpanded && keepScr > 0) rowEl.scrollLeft = keepScr;
 }
