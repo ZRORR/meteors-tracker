@@ -35,19 +35,19 @@ try {
   }
   messaging.onBackgroundMessage((payload) => {
     const d = payload.data || payload.notification || {};
-    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'ClashFlare', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=3', badge: '/icon-192.png?v=3', tag: d.tag || 'meteors-alert', data: { url: d.url || '/', gameUrl: d.gameUrl || '' } })]);
+    return Promise.all([recordSwNotif(d), self.registration.showNotification(d.title || 'ClashFlare', { body: d.body || 'New activity update!', icon: '/icon-192.png?v=4', badge: '/icon-192.png?v=4', tag: d.tag || 'meteors-alert', data: { url: d.url || '/', gameUrl: d.gameUrl || '' } })]);
   });
 } catch (e) {}
 
 function swTagKey(t) { return String(t).replace(/\./g, '_dot_').replace(/[^A-Za-z0-9_-]/g, '_'); }
 async function handleSwCocVerify(data, apiTok) {
   const retry = (title, body) => self.registration.showNotification(title, {
-    body, icon: '/icon-192.png?v=3', badge: '/icon-192.png?v=3', tag: 'coc-verify-prompt',
+    body, icon: '/icon-192.png?v=4', badge: '/icon-192.png?v=4', tag: 'coc-verify-prompt',
     renotify: true, requireInteraction: true, data,
     actions: [{ action: 'verify-token', type: 'text', title: 'Retry API Token', placeholder: 'Paste API Token here' }]
   });
   try {
-    await self.registration.showNotification(`Verifying ${data.name || data.tag}...`, { body: 'Checking your API token with Clash of Clans...', icon: '/icon-192.png?v=3', badge: '/icon-192.png?v=3', tag: 'coc-verify-prompt' });
+    await self.registration.showNotification(`Verifying ${data.name || data.tag}...`, { body: 'Checking your API token with Clash of Clans...', icon: '/icon-192.png?v=4', badge: '/icon-192.png?v=4', tag: 'coc-verify-prompt' });
     const res = await fetch(data.verifyUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tag: data.tag, token: apiTok })
@@ -66,7 +66,7 @@ async function handleSwCocVerify(data, apiTok) {
     const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of list) c.postMessage({ type: 'COC_VERIFIED', account: acc });
     return self.registration.showNotification('CoC Account Verified!', {
-      body: `Linked ${acc.name} (${acc.tag})`, icon: '/icon-192.png?v=3', badge: '/icon-192.png?v=3',
+      body: `Linked ${acc.name} (${acc.tag})`, icon: '/icon-192.png?v=4', badge: '/icon-192.png?v=4',
       tag: 'coc-verify-prompt', data: { url: '/giveaway-tracker' }
     });
   } catch (e) { return retry('Verification Error', 'Could not reach server — reply to retry.'); }
@@ -77,15 +77,15 @@ async function handleSwVillageJson(data, rawJson) {
     if (!j || !j.tag) throw new Error("Missing tag");
     const norm = "#" + String(j.tag).replace(/^#+/, "").toUpperCase();
     if (data.tag && norm !== String(data.tag).toUpperCase()) {
-      return self.registration.showNotification("Wrong Account JSON", { body: `JSON is for ${norm}, expected ${data.tag}.`, icon: "/icon-192.png?v=3", badge: "/icon-192.png?v=3", tag: "coc-village-prompt" });
+      return self.registration.showNotification("Wrong Account JSON", { body: `JSON is for ${norm}, expected ${data.tag}.`, icon: "/icon-192.png?v=4", badge: "/icon-192.png?v=4", tag: "coc-village-prompt" });
     }
     const cache = await caches.open("coc-auth");
     await cache.put("/__coc_village", new Response(JSON.stringify({ tag: norm, rawJson }), { headers: { "Content-Type": "application/json" } }));
     const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of list) c.postMessage({ type: "VILLAGE_JSON_SYNCED", tag: norm, rawJson });
-    return self.registration.showNotification("Village Timers Synced!", { body: `Updated timers for ${data.name || norm}. Tap to view.`, icon: "/icon-192.png?v=3", badge: "/icon-192.png?v=3", tag: "coc-village-prompt", data: { url: "/" } });
+    return self.registration.showNotification("Village Timers Synced!", { body: `Updated timers for ${data.name || norm}. Tap to view.`, icon: "/icon-192.png?v=4", badge: "/icon-192.png?v=4", tag: "coc-village-prompt", data: { url: "/" } });
   } catch (e) {
-    return self.registration.showNotification("Could Not Read JSON", { body: "Reply may have been cut off — tap to open app and use Paste Village JSON.", icon: "/icon-192.png?v=3", badge: "/icon-192.png?v=3", tag: "coc-village-prompt", data: { url: "/" } });
+    return self.registration.showNotification("Could Not Read JSON", { body: "Reply may have been cut off — tap to open app and use Paste Village JSON.", icon: "/icon-192.png?v=4", badge: "/icon-192.png?v=4", tag: "coc-village-prompt", data: { url: "/" } });
   }
 }
 self.addEventListener('notificationclick', (event) => {

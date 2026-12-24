@@ -1817,7 +1817,7 @@ const CALC_EQ_GEAR = [
   { id: 'flame_blower', apiName: 'Flame Blower', name: 'Flame Blower', slug: 'flame_blower', dmg: [1300,1300,1375,1375,1375,1500,1500,1500,1750,1750,1750,2000,2000,2000,2250,2250,2250,2500] }
 ];
 const CALC_ZAP_DMG = [150,180,210,240,270,320,400,480,560,600,640,680,720,760];
-const CALC_EQ_PCT = [14,17,21,25,29,29,29,29];
+const CALC_EQ_PCT = [14,17,21,25,29];
 const CALC_TH_MAPS = {
   air_defense:[[1,1],[4,2],[5,3],[6,4],[7,5],[8,6],[9,7],[10,8],[11,9],[12,10],[13,11],[14,12],[15,13],[16,14],[17,15],[18,16],[19,17]],
   air_sweeper:[[1,1],[6,2],[7,3],[8,4],[9,5],[10,6],[11,7]], inferno:[[1,1],[10,3],[11,5],[12,6],[13,7],[14,8],[15,9],[16,10],[17,11],[19,12]],
@@ -1858,6 +1858,15 @@ function _calcOreCost(isEpic, fromLv, toLv) {
   return { shiny, glowy, starry, weight: shiny + glowy * 15 + starry * 150 };
 }
 function _fmtOreParts(o) { return [o.shiny ? `${o.shiny.toLocaleString()} Shiny` : '', o.glowy ? `${o.glowy.toLocaleString()} Glowy` : '', o.starry ? `${o.starry.toLocaleString()} Starry` : ''].filter(Boolean).join(' • '); }
+const _ZAP_TH_CAPS = {5:4,6:4,7:4,8:5,9:6,10:7,11:8,12:9,13:9,14:9,15:10,16:11,17:12,18:13,19:14};
+function _calcThCaps(th) {
+  const h = Number(th) || 19;
+  return {
+    zap: _ZAP_TH_CAPS[h] || (h >= 19 ? 14 : 4),
+    eq: h >= 11 ? 5 : (h === 10 ? 4 : (h === 9 ? 3 : 2)),
+    eqMax: isEp => isEp ? (h >= 16 ? 27 : (h >= 15 ? 24 : (h >= 14 ? 21 : (h >= 12 ? 18 : (h >= 10 ? 15 : 12))))) : (h >= 14 ? 18 : (h >= 12 ? 15 : (h >= 10 ? 12 : 9)))
+  };
+}
 function _initCalcStateFromPd(pd, keepTarget = false) {
   const baseEqLvls = {}, eqLvls = {}, eqOn = { giant_arrow: true };
   CALC_EQ_GEAR.forEach(g => { const f = (pd?.heroEquipment || []).find(x => x.name === g.apiName); const lv = f ? Math.max(1, Math.min(g.dmg.length, f.level || 1)) : g.dmg.length; baseEqLvls[g.id] = lv; eqLvls[g.id] = lv; });
@@ -1878,23 +1887,24 @@ function _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ) {
     const qDmg = Math.round(hp * (_calcEqPctSum(qLv, q) / 100));
     for (let z = 0; z <= maxZ; z++) {
       const zDmg = z * zPer;
-      if (gearDmg + qDmg + zDmg >= hp) { const cost = z + q; if (!best || cost < best.cost || (cost === best.cost && q < best.q)) best = { ok: true, z, q, zDmg, qDmg, cost }; break; }
+      if (gearDmg + qDmg + zDmg >= hp) { const cost = z + q; if (!best || cost < best.cost || (cost === best.cost && q > best.q)) best = { ok: true, z, q, zDmg, qDmg, cost }; break; }
     }
   }
   return best || { ok: false, z: maxZ, q: maxQ, zDmg: maxZ * zPer, qDmg: Math.round(hp * (_calcEqPctSum(qLv, maxQ) / 100)), cost: maxZ + maxQ };
 }
-function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp) {
+function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp, th = 19) {
   if (targetHp <= 0) return { ok: true, lvls: { ...baseLvls }, dmg: 0, shiny: 0, glowy: 0, starry: 0, lvlUps: 0 };
   if (!gearList.length) return { ok: false, lvls: {}, dmg: 0, shiny: 0, glowy: 0, starry: 0, lvlUps: 0 };
-  const dmgOf = (g, lv) => g.dmg[lv - 1] * (g.id === 'giant_arrow' && bId === 'air_defense' ? 2 : 1);
+  const caps = _calcThCaps(th), dmgOf = (g, lv) => g.dmg[lv - 1] * (g.id === 'giant_arrow' && bId === 'air_defense' ? 2 : 1);
+  const capOf = g => Math.min(g.dmg.length, Math.max(baseLvls[g.id] || 1, caps.eqMax(g.dmg.length > 18)));
   if (gearList.length <= 3) {
     let best = null;
     const dfs = (i, dSum, sh, gl, st, wt, ups, ch) => {
       if (best && wt >= best.wt) return;
       if (dSum >= targetHp) { best = { ok: true, lvls: { ...ch }, dmg: dSum, shiny: sh, glowy: gl, starry: st, wt, lvlUps: ups }; return; }
       if (i >= gearList.length) return;
-      const g = gearList[i], bLv = baseLvls[g.id] || 1, isEp = g.dmg.length > 18; let prevD = -1;
-      for (let lv = bLv; lv <= g.dmg.length; lv++) {
+      const g = gearList[i], bLv = baseLvls[g.id] || 1, mLv = capOf(g), isEp = g.dmg.length > 18; let prevD = -1;
+      for (let lv = bLv; lv <= mLv; lv++) {
         const d = dmgOf(g, lv); if (lv > bLv && d === prevD) continue; prevD = d;
         const o = _calcOreCost(isEp, bLv, lv); ch[g.id] = lv;
         dfs(i + 1, dSum + d, sh + o.shiny, gl + o.glowy, st + o.starry, wt + o.weight, ups + (lv - bLv), ch);
@@ -1908,8 +1918,8 @@ function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp) {
     while (sumD() < targetHp) {
       let pick = null;
       gearList.forEach(g => {
-        const cur = lvs[g.id], curD = dmgOf(g, cur), isEp = g.dmg.length > 18;
-        for (let nx = cur + 1; nx <= g.dmg.length; nx++) {
+        const cur = lvs[g.id], curD = dmgOf(g, cur), mLv = capOf(g), isEp = g.dmg.length > 18;
+        for (let nx = cur + 1; nx <= mLv; nx++) {
           const gain = dmgOf(g, nx) - curD; if (gain <= 0) continue;
           const sc = gain / Math.max(1, _calcOreCost(isEp, cur, nx).weight);
           if (!pick || sc > pick.sc) pick = { id: g.id, nx, sc }; break;
@@ -1924,40 +1934,64 @@ function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp) {
     }
   }
   const maxLvs = {}; let mD = 0, sh = 0, gl = 0, st = 0, ups = 0;
-  gearList.forEach(g => { maxLvs[g.id] = g.dmg.length; mD += dmgOf(g, g.dmg.length); const o = _calcOreCost(g.dmg.length > 18, baseLvls[g.id] || 1, g.dmg.length); sh += o.shiny; gl += o.glowy; st += o.starry; ups += g.dmg.length - (baseLvls[g.id] || 1); });
+  gearList.forEach(g => { const mLv = capOf(g); maxLvs[g.id] = mLv; mD += dmgOf(g, mLv); const o = _calcOreCost(g.dmg.length > 18, baseLvls[g.id] || 1, mLv); sh += o.shiny; gl += o.glowy; st += o.starry; ups += mLv - (baseLvls[g.id] || 1); });
   return { ok: false, lvls: maxLvs, dmg: mD, shiny: sh, glowy: gl, starry: st, lvlUps: ups };
 }
+function _findSpellUpgrade(hp, gearDmg, zBase, qBase, zCap, qCap, allowZ, allowQ, maxCost) {
+  let best = null;
+  for (let zLv = zBase; zLv <= (allowZ ? zCap : zBase); zLv++) {
+    for (let qLv = qBase; qLv <= (allowQ ? qCap : qBase); qLv++) {
+      const sp = _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ);
+      if (!sp.ok || sp.cost > maxCost) continue;
+      const ups = (zLv - zBase) + (qLv - qBase);
+      if (!best || sp.cost < best.sp.cost || (sp.cost === best.sp.cost && ups < best.ups)) best = { zLv, qLv, sp, ups };
+    }
+  }
+  return best;
+}
 function _solveAutoPlan(b, hp) {
-  const gearList = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id]), baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
+  const th = _calcState.th || 19, caps = _calcThCaps(th), gearList = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id]), baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
   const allowZ = Boolean(_calcState.autoZap) && !b.zapImmune, allowQ = Boolean(_calcState.autoEq);
-  const zLv = _calcState.baseZapLvl || _calcState.zapLvl, qLv = _calcState.baseEqLvl || _calcState.eqLvl;
+  const zLv = _calcState.baseZapLvl || _calcState.zapLvl, qLv = Math.min(5, _calcState.baseEqLvl || _calcState.eqLvl);
+  const zCap = Math.max(zLv, caps.zap), qCap = Math.max(qLv, caps.eq);
   const dmgOf = (g, lv) => g.dmg[lv - 1] * (g.id === 'giant_arrow' && b.id === 'air_defense' ? 2 : 1);
   const curGearDmg = gearList.reduce((s, g) => s + dmgOf(g, baseLvls[g.id] || 1), 0);
-  if (!gearList.length && !allowZ && !allowQ) return { status: 'empty', lvls: { ...baseLvls }, z: 0, q: 0, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: '' };
-  if (curGearDmg >= hp && gearList.length) return { status: 'no_spells', lvls: { ...baseLvls }, z: 0, q: 0, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: 'Current equipment destroys it alone — no need for spells!' };
+  if (!gearList.length && !allowZ && !allowQ) return { status: 'empty', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: '' };
+  if (curGearDmg >= hp && gearList.length) return { status: 'no_spells', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: 'Current equipment destroys it alone — no need for spells!' };
   const spCur = _findBestSpells(hp, curGearDmg, zLv, qLv, allowZ, allowQ);
   if (spCur.ok) {
-    let tip = '';
+    const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, spCur.cost - 1);
+    if (spUp) {
+      const p = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
+      tips.push(`Upgrade ${p} (TH${th} cap) to save ${spCur.cost - spUp.sp.cost} spell${spCur.cost - spUp.sp.cost > 1 ? 's' : ''}`);
+    }
     if (gearList.length) {
-      const up0 = _findMinOreUpgrade(b.id, gearList, baseLvls, hp);
-      if (up0.ok && up0.lvlUps > 0) tip = `Or upgrade +${up0.lvlUps} Eq Lv (${_fmtOreParts(up0)}) to need 0 spells`;
+      const up0 = _findMinOreUpgrade(b.id, gearList, baseLvls, hp, th);
+      if (up0.ok && up0.lvlUps > 0) tips.push(`Or upgrade +${up0.lvlUps} Eq Lv (${_fmtOreParts(up0)}) to need 0 spells`);
       else if (spCur.cost > 1) {
         for (let tc = spCur.cost - 1; tc >= 1; tc--) {
           let bestS = 0;
           for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(12, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
-          const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS));
-          if (upL.ok && upL.lvlUps > 0) { tip = `Upgrade +${upL.lvlUps} Eq Lv (${_fmtOreParts(upL)}) to save ${spCur.cost - tc} spell${spCur.cost - tc > 1 ? 's' : ''}`; break; }
+          const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
+          if (upL.ok && upL.lvlUps > 0) { tips.push(`Or upgrade +${upL.lvlUps} Eq Lv (${_fmtOreParts(upL)}) to save ${spCur.cost - tc} spell${spCur.cost - tc > 1 ? 's' : ''}`); break; }
         }
       }
     }
-    return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip };
+    return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: tips.join(' • ') };
   }
-  const up = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCur.zDmg - spCur.qDmg));
-  if (up.ok) {
-    const spA = _findBestSpells(hp, up.dmg, zLv, qLv, allowZ, allowQ);
-    return { status: 'upgrade_eq', lvls: up.lvls, z: spA.z, q: spA.q, lvlUps: up.lvlUps, ore: { shiny: up.shiny, glowy: up.glowy, starry: up.starry }, tip: spA.cost === 0 && (allowZ || allowQ) ? 'No need for spells at this level!' : '' };
+  const spUpOnly = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, 16);
+  if (spUpOnly) {
+    const p = [spUpOnly.zLv > zLv ? `Zap Lv.${zLv}→${spUpOnly.zLv}` : '', spUpOnly.qLv > qLv ? `EQ Lv.${qLv}→${spUpOnly.qLv}` : ''].filter(Boolean).join(' + ');
+    return { status: 'upgrade_sp', lvls: { ...baseLvls }, z: spUpOnly.sp.z, q: spUpOnly.sp.q, zLv: spUpOnly.zLv, qLv: spUpOnly.qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: `Adjusted within TH${th} cap: ${p}` };
   }
-  return { status: 'impossible', lvls: up.lvls, z: spCur.z, q: spCur.q, lvlUps: up.lvlUps, ore: { shiny: up.shiny, glowy: up.glowy, starry: up.starry }, tip: b.zapImmune && _calcState.autoZap && !allowQ && !gearList.length ? 'Target is Zap-immune — tap Equipment or Earthquake' : 'Tap more Equipment or Spells to reach target HP' };
+  const spCap = _findBestSpells(hp, curGearDmg, zCap, qCap, allowZ, allowQ);
+  const upCur = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCur.zDmg - spCur.qDmg), th);
+  const upCap = upCur.ok ? upCur : _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCap.zDmg - spCap.qDmg), th);
+  if (upCap.ok) {
+    const spFin = _findSpellUpgrade(hp, upCap.dmg, zLv, qLv, zCap, qCap, allowZ, allowQ, 16) || { zLv, qLv, sp: _findBestSpells(hp, upCap.dmg, zLv, qLv, allowZ, allowQ) };
+    return { status: 'upgrade_eq', lvls: upCap.lvls, z: spFin.sp.z, q: spFin.sp.q, zLv: spFin.zLv, qLv: spFin.qLv, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: spFin.sp.cost === 0 && (allowZ || allowQ) ? 'No need for spells at this level!' : `Capped at TH${th} max levels` };
+  }
+  return { status: 'impossible', lvls: upCap.lvls, z: spCap.z, q: spCap.q, zLv: zCap, qLv: qCap, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: b.zapImmune && _calcState.autoZap && !allowQ && !gearList.length ? `Target is Zap-immune — tap Equipment or Earthquake` : `Not enough even at TH${th} cap — add Equipment or Spells` };
 }
 function _calcOutcome() {
   const b = CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0];
@@ -1965,8 +1999,8 @@ function _calcOutcome() {
   const hasSc = Boolean(b.scHp && bLvl === b.hps.length), scOn = hasSc && Boolean(_calcState.supercharge);
   const hp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : (scOn ? b.scHp : b.hps[bLvl - 1]);
   const isAuto = _calcState.mode === 'auto', plan = isAuto ? _solveAutoPlan(b, hp) : null;
-  const effEqLvls = isAuto ? plan.lvls : _calcState.eqLvls, zapLvl = isAuto ? (_calcState.baseZapLvl || _calcState.zapLvl) : _calcState.zapLvl, zapCnt = isAuto ? plan.z : _calcState.zapCnt;
-  const eqLvl = isAuto ? (_calcState.baseEqLvl || _calcState.eqLvl) : _calcState.eqLvl, eqCnt = isAuto ? plan.q : _calcState.eqCnt;
+  const effEqLvls = isAuto ? plan.lvls : _calcState.eqLvls, zapLvl = isAuto ? (plan.zLv || _calcState.baseZapLvl || _calcState.zapLvl) : _calcState.zapLvl, zapCnt = isAuto ? plan.z : _calcState.zapCnt;
+  const eqLvl = isAuto ? Math.min(5, plan.qLv || _calcState.baseEqLvl || _calcState.eqLvl) : _calcState.eqLvl, eqCnt = isAuto ? plan.q : _calcState.eqCnt;
   let gearDmg = 0;
   CALC_EQ_GEAR.forEach(g => { if (_calcState.eqOn[g.id]) gearDmg += g.dmg[Math.max(1, Math.min(g.dmg.length, effEqLvls[g.id] || 1)) - 1] * (g.id === 'giant_arrow' && b.id === 'air_defense' ? 2 : 1); });
   const zapPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, zapLvl)) - 1], zapDmg = b.zapImmune ? 0 : (zapCnt * zapPer);
@@ -2011,6 +2045,7 @@ function updateBreakCalcResultsOnly(deferBar = false) {
       if (r.plan.status === 'empty') { stText = 'Tap Equipment or Spells below'; stCls = 'text-zinc-400'; }
       else if (r.plan.status === 'no_spells') { stText = 'Enough! No need for spells ✓'; stCls = 'text-emerald-600 dark:text-emerald-400'; }
       else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { stText = `Current Gear OK • Needs ${sp}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
+      else if (r.plan.status === 'upgrade_sp') { stText = `Needs Spell Lv Up • ${sp}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Eq Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else { stText = `Short by ${r.rem.toLocaleString()} HP`; stCls = 'text-rose-500'; }
     }
@@ -2018,6 +2053,8 @@ function updateBreakCalcResultsOnly(deferBar = false) {
   }
   if (dEl) dEl.textContent = r.totalDmg.toLocaleString();
   if (hEl) hEl.textContent = `/ ${r.hp.toLocaleString()} HP`;
+  const ovEl = document.getElementById('calcOverkillLbl');
+  if (ovEl) { const ov = r.totalDmg - r.hp; ovEl.textContent = ov > 0 ? `-${ov.toLocaleString()}` : ''; ovEl.classList.toggle('hidden', ov <= 0); }
   if (pEl) { pEl.className = `px-2.5 py-0.5 rounded-full font-mono text-xs font-bold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`; pEl.textContent = `${r.pct}%`; }
   if (!deferBar) {
     const bg = document.getElementById('calcBarGear'), bz = document.getElementById('calcBarZap'), bq = document.getElementById('calcBarEq');
@@ -2054,8 +2091,9 @@ function updateBreakCalcResultsOnly(deferBar = false) {
     if (sl) sl.textContent = `${g.name} Lv.${effLv} • ${dStr}`;
   });
   const zLbl = document.getElementById('calcZapLbl'), qLbl = document.getElementById('calcEqSpellLbl');
-  if (zLbl) zLbl.textContent = r.b.zapImmune ? `Lv.${r.zapLvl} • Immune` : (r.isAuto ? (_calcState.autoZap ? (r.zapCnt > 0 ? `Lv.${r.zapLvl} • Need ${r.zapCnt}× (${r.zapDmg.toLocaleString()})` : `Lv.${r.zapLvl} • 0× (No need)`) : `Lv.${r.zapLvl} • Tap to include`) : `Lv.${r.zapLvl} • ${r.zapDmg.toLocaleString()}`);
-  if (qLbl) qLbl.textContent = r.isAuto ? (_calcState.autoEq ? (r.eqCnt > 0 ? `Lv.${r.eqLvl} • Need ${r.eqCnt}× (${r.eqPctSum.toFixed(1)}%)` : `Lv.${r.eqLvl} • 0× (No need)`) : `Lv.${r.eqLvl} • Tap to include`) : `Lv.${r.eqLvl} • ${r.eqPctSum.toFixed(1)}%`;
+  const bZ = _calcState.baseZapLvl || r.zapLvl, bQ = Math.min(5, _calcState.baseEqLvl || r.eqLvl), zLvTxt = r.isAuto && r.zapLvl > bZ ? `Lv.${bZ}→${r.zapLvl}` : `Lv.${r.zapLvl}`, qLvTxt = r.isAuto && r.eqLvl > bQ ? `Lv.${bQ}→${r.eqLvl}` : `Lv.${r.eqLvl}`;
+  if (zLbl) zLbl.textContent = r.b.zapImmune ? `${zLvTxt} • Immune` : (r.isAuto ? (_calcState.autoZap ? (r.zapCnt > 0 ? `${zLvTxt} • Need ${r.zapCnt}× (${r.zapDmg.toLocaleString()})` : `${zLvTxt} • 0× (No need)`) : `${zLvTxt} • Tap to include`) : `Lv.${r.zapLvl} • ${r.zapDmg.toLocaleString()}`);
+  if (qLbl) qLbl.textContent = r.isAuto ? (_calcState.autoEq ? (r.eqCnt > 0 ? `${qLvTxt} • Need ${r.eqCnt}× (${r.eqPctSum.toFixed(1)}%)` : `${qLvTxt} • 0× (No need)`) : `${qLvTxt} • Tap to include`) : `Lv.${r.eqLvl} • ${r.eqPctSum.toFixed(1)}%`;
 }
 function renderBreakCalcPage(checkAccount = false) {
   const sec = document.getElementById('calcSection'); if (!sec) return;
@@ -2084,7 +2122,7 @@ function renderBreakCalcPage(checkAccount = false) {
     ? `<button type="button" onclick="calcToggleAutoSpell('eq')" class="w-full text-left rounded-2xl p-2.5 flex items-center justify-between gap-2.5 transition-all ${_calcState.autoEq ? 'bg-blue-500/10 ring-1 ring-blue-500/40' : 'bg-zinc-100/60 dark:bg-zinc-800/45 opacity-75 hover:opacity-100 active:scale-[0.99]'}"><div class="flex items-center gap-2.5 min-w-0"><img src="https://assets.clashk.ing/spells/earthquake_spell.webp" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100">Earthquake</div><div id="calcEqSpellLbl" class="text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400 truncate"></div></div></div><span class="px-2.5 py-1 rounded-full font-mono text-xs font-bold shrink-0 ${_calcState.autoEq ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100' : 'text-zinc-400'}">${_calcState.autoEq ? `${r.eqCnt}×` : 'Off'}</span></button>`
     : `<div class="py-3.5 space-y-2.5"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0"><img src="https://assets.clashk.ing/spells/earthquake_spell.webp" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100">Earthquake</div><div id="calcEqSpellLbl" class="text-[10.5px] font-mono text-zinc-400 truncate"></div></div></div><div class="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 shrink-0">${eqBtns}</div></div><input type="range" min="1" max="${CALC_EQ_PCT.length}" value="${_calcState.eqLvl}" oninput="_calcState.eqLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>`;
   const modePill = `<div class="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" onclick="calcSetMode('manual')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${!isAuto ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500'}">Manual</button><button type="button" onclick="calcSetMode('auto')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isAuto ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500'}">Auto Calc</button></div>`;
-  const barHtml = `<div id="calcResultCard" class="space-y-2"><div class="flex items-end justify-between gap-2"><div><div id="calcStatusLbl" class="text-[10.5px] font-bold uppercase tracking-wider"></div><div class="font-mono text-2xl font-extrabold text-ink dark:text-zinc-100 tabular-nums leading-tight mt-0.5"><span id="calcDmgText">0</span> <span id="calcHpText" class="text-xs font-medium text-zinc-400"></span></div></div><span id="calcPctBadge" class="px-2.5 py-0.5 rounded-full font-mono text-xs font-bold">0%</span></div><div class="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex"><div id="calcBarGear" class="h-full" style="width:${_calcLastWidths.g.toFixed(1)}%;background:#f59e0b;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div><div id="calcBarZap" class="h-full" style="width:${_calcLastWidths.z.toFixed(1)}%;background:#0ea5e9;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div><div id="calcBarEq" class="h-full" style="width:${_calcLastWidths.q.toFixed(1)}%;background:#f97316;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div></div><div id="calcChipsRow" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-zinc-400"></div><div id="calcAutoBox" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-1.5"></div></div>`;
+  const barHtml = `<div id="calcResultCard" class="space-y-2"><div class="flex items-end justify-between gap-2"><div><div id="calcStatusLbl" class="text-[10.5px] font-bold uppercase tracking-wider"></div><div class="font-mono text-2xl font-extrabold text-ink dark:text-zinc-100 tabular-nums leading-tight mt-0.5"><span id="calcDmgText">0</span> <span id="calcHpText" class="text-xs font-medium text-zinc-400"></span> <span id="calcOverkillLbl" class="hidden text-xs font-mono font-bold text-rose-500"></span></div></div><span id="calcPctBadge" class="px-2.5 py-0.5 rounded-full font-mono text-xs font-bold">0%</span></div><div class="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex"><div id="calcBarGear" class="h-full" style="width:${_calcLastWidths.g.toFixed(1)}%;background:#f59e0b;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div><div id="calcBarZap" class="h-full" style="width:${_calcLastWidths.z.toFixed(1)}%;background:#0ea5e9;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div><div id="calcBarEq" class="h-full" style="width:${_calcLastWidths.q.toFixed(1)}%;background:#f97316;transition:width 400ms cubic-bezier(0.22,1,0.36,1)"></div></div><div id="calcChipsRow" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-zinc-400"></div><div id="calcAutoBox" class="hidden rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-1.5"></div></div>`;
   sec.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">` +
     `<div class="lg:col-span-5 lg:sticky lg:top-20 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5">` +
       `<div class="flex items-center justify-between gap-2"><div class="min-w-0"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Damage Calculator</h2><p class="text-[11px] text-muted dark:text-zinc-400 truncate">${pd ? `${escapeHtml(pd.name)}'s TH${th} levels` : `TH${th} max levels`}</p></div><div class="flex items-center gap-3 shrink-0 text-xs font-semibold"><button type="button" onclick="calcClearCombo()" class="text-zinc-400 hover:text-ink dark:hover:text-white active:scale-95">Clear</button><button type="button" onclick="calcResetMyLevels()" class="text-blue-600 dark:text-white hover:underline active:scale-95">My Levels</button></div></div>` +
