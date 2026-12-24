@@ -1968,22 +1968,23 @@ function _solveAutoPlan(b, hp) {
   if (spCur.ok) {
     const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, spCur.cost - 1);
     if (spUp) {
-      const p = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
-      tips.push(`Upgrade ${p} (TH${th} cap) to save ${spCur.cost - spUp.sp.cost} spell${spCur.cost - spUp.sp.cost > 1 ? 's' : ''}`);
+      const spTxt = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
+      tips.push(`Upgrade ${spTxt} (TH${th} cap) to save ${spCur.cost - spUp.sp.cost} spell${spCur.cost - spUp.sp.cost > 1 ? 's' : ''}`);
     }
+    let altUp = null;
     if (gearList.length) {
       const up0 = _findMinOreUpgrade(b.id, gearList, baseLvls, hp, th);
-      if (up0.ok && up0.lvlUps > 0) tips.push(`Or upgrade +${up0.lvlUps} Eq Lv (${_fmtOreParts(up0)}) to need 0 spells`);
+      if (up0.ok && up0.lvlUps > 0) altUp = { lvls: up0.lvls, ore: up0, goal: 'to need 0 spells' };
       else if (spCur.cost > 1) {
         for (let tc = spCur.cost - 1; tc >= 1; tc--) {
           let bestS = 0;
           for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(12, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
           const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
-          if (upL.ok && upL.lvlUps > 0) { tips.push(`Or upgrade +${upL.lvlUps} Eq Lv (${_fmtOreParts(upL)}) to save ${spCur.cost - tc} spell${spCur.cost - tc > 1 ? 's' : ''}`); break; }
+          if (upL.ok && upL.lvlUps > 0) { const sv = spCur.cost - tc; altUp = { lvls: upL.lvls, ore: upL, goal: `to save ${sv} spell${sv > 1 ? 's' : ''}` }; break; }
         }
       }
     }
-    return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: tips.join(' • ') };
+    return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: tips.join(' • '), altUp };
   }
   const spUpOnly = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, 16);
   if (spUpOnly) {
@@ -2068,7 +2069,7 @@ function updateBreakCalcResultsOnly(deferBar = false) {
       else if (r.plan.status === 'no_spells') { stText = 'Enough! No need for spells ✓'; stCls = 'text-emerald-600 dark:text-emerald-400'; }
       else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { stText = `Current Gear OK • Needs ${sp}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
       else if (r.plan.status === 'upgrade_sp') { stText = `Needs Spell Lv Up • ${sp}`; stCls = 'text-amber-600 dark:text-amber-400'; }
-      else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Eq Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
+      else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Gear Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else { stText = `Short by ${r.rem.toLocaleString()} HP`; stCls = 'text-rose-500'; }
     }
     stEl.className = `text-[10.5px] font-bold uppercase tracking-wider ${stCls}`; stEl.textContent = stText;
@@ -2090,14 +2091,17 @@ function updateBreakCalcResultsOnly(deferBar = false) {
     if (!r.isAuto || !r.plan || r.plan.status === 'empty') { autoBox.classList.add('hidden'); autoBox.innerHTML = ''; }
     else {
       const baseLvls = _calcState.baseEqLvls || _calcState.eqLvls, caps = _calcThCaps(_calcState.th || 19);
-      const ups = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (r.plan.lvls[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => {
-        const cur = baseLvls[g.id] || 1, tgt = r.plan.lvls[g.id], gMax = g.dmg.length, tCap = Math.min(gMax, Math.max(cur, caps.eqMax(gMax > 18)));
+      const mkPills = (lvMap) => CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (lvMap[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => {
+        const cur = baseLvls[g.id] || 1, tgt = lvMap[g.id], gMax = g.dmg.length, tCap = Math.min(gMax, Math.max(cur, caps.eqMax(gMax > 18)));
         const maxTag = tgt >= gMax ? ' (Max)' : (tgt >= tCap ? ` (TH${_calcState.th || 19} Max)` : `/${gMax}`);
         return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-4 h-4 object-contain shrink-0" /><span>${escapeHtml(g.name)} Lv.${cur}→${tgt}${maxTag}</span></span>`;
       }).join('');
-      const oreInner = _fmtOreHtml(r.plan.ore), oreHtml = oreInner ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore needed:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${oreInner}</span></div>` : '';
-      const tipHtml = r.plan.tip ? `<div class="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">${escapeHtml(r.plan.tip)}</div>` : '';
-      autoBox.innerHTML = (ups ? `<div class="flex flex-wrap gap-1">${ups}</div>` : '') + oreHtml + tipHtml;
+      const ups = mkPills(r.plan.lvls), oreInner = _fmtOreHtml(r.plan.ore);
+      const oreHtml = oreInner ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore needed:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${oreInner}</span></div>` : '';
+      const alt = r.plan.altUp, altOre = alt ? _fmtOreHtml(alt.ore) : '';
+      const altHtml = alt ? `<div class="space-y-1.5"><div class="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">Or upgrade equipment ${escapeHtml(alt.goal)}:</div><div class="flex flex-wrap gap-1">${mkPills(alt.lvls)}</div>${altOre ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${altOre}</span></div>` : ''}</div>` : '';
+      const tipHtml = r.plan.tip ? `<div class="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">${escapeHtml(r.plan.tip)}</div>` : '';
+      autoBox.innerHTML = (ups ? `<div class="flex flex-wrap gap-1">${ups}</div>` : '') + oreHtml + tipHtml + altHtml;
       autoBox.classList.toggle('hidden', !autoBox.innerHTML);
     }
   }
