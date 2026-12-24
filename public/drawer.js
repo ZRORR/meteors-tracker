@@ -1788,21 +1788,25 @@ function renderDrawerClans() {
 }
 
 const CALC_BUILDINGS = [
-  { id: 'air_defense', name: 'Air Defense', slug: 'air_defense', hps: [800,850,900,950,1000,1050,1110,1210,1300,1400,1500,1650,1750,1850,1950,2050] },
-  { id: 'air_sweeper', name: 'Air Sweeper', slug: 'air_sweeper', hps: [750,800,850,900,950,1000,1050] },
-  { id: 'inferno', name: 'Inferno Tower', slug: 'inferno_tower', hps: [1500,1800,2100,2400,2700,3000,3300,3700,4000,4400,4700,5000] },
-  { id: 'scattershot', name: 'Scattershot', slug: 'scattershot', hps: [3600,4200,4800,5100,5410,5700,5950] },
-  { id: 'eagle', name: 'Eagle Artillery', slug: 'eagle_artillery', hps: [4000,4400,4800,5200,5600,5900,6200] },
-  { id: 'monolith', name: 'Monolith', slug: 'monolith', hps: [4747,5050,5353,5656,6161] },
-  { id: 'xbow', name: 'X-Bow', slug: 'x_bow', hps: [1500,1900,2300,2700,3100,3400,3700,4000,4200,4400,4700,5000,5300] },
-  { id: 'ricochet', name: 'Ricochet Cannon', slug: 'ricochet_cannon', hps: [5400,5700,6000,6300,6500] },
-  { id: 'multi_archer', name: 'Multi-Archer', slug: 'multi_archer_tower', hps: [5000,5200,5400,5600,5900] },
-  { id: 'multi_gear', name: 'Multi-Gear', slug: 'multi_gear_tower', hps: [5000,5400,5800] },
-  { id: 'firespitter', name: 'Firespitter', slug: 'firespitter', hps: [4700,5000,5300] },
-  { id: 'spell_tower', name: 'Spell Tower', slug: 'spell_tower', hps: [2500,2800,3100] },
-  { id: 'wizard', name: 'Wizard Tower', slug: 'wizard_tower', hps: [620,650,680,730,840,960,1200,1440,1680,2000,2240,2500,2800,3050,3250,3450,3650] },
-  { id: 'hut', name: "Builder's Hut", slug: 'builders_hut', hps: [250,1000,1300,1600,1800,1950,2100,2250] },
-  { id: 'cc', name: 'Clan Castle', slug: 'clan_castle', zapImmune: true, hps: [1000,1400,2000,2600,3000,3400,4000,4400,4800,5200,5400,5600,5800,6000] },
+  { id: 'air_defense', name: 'Air Defense', hps: [800,850,900,950,1000,1050,1110,1210,1300,1400,1500,1650,1750,1850,1950,2000,2150] },
+  { id: 'air_sweeper', name: 'Air Sweeper', hps: [750,800,850,900,950,1000,1050] },
+  { id: 'inferno', name: 'Inferno Tower', scHp: 5300, hps: [1500,1800,2100,2400,2700,3000,3300,3700,4000,4400,4800,5100] },
+  { id: 'scattershot', name: 'Scattershot', hps: [3600,4200,4800,5100,5410,5600,5800] },
+  { id: 'eagle', name: 'Eagle Artillery', hps: [4000,4400,4800,5200,5600,5900,6200] },
+  { id: 'monolith', name: 'Monolith', scHp: 6161, hps: [4747,5050,5353,5656,5959] },
+  { id: 'xbow', name: 'X-Bow', hps: [1500,1900,2300,2700,3100,3400,3700,4000,4200,4400,4700,5000,5300,5450] },
+  { id: 'ricochet', name: 'Ricochet Cannon', hps: [5400,5700,6000,6100,6500] },
+  { id: 'multi_archer', name: 'Multi-Archer Tower', hps: [5000,5200,5400,5500,5900] },
+  { id: 'multi_gear', name: 'Multi-Gear Tower', hps: [4000,4200,4350,4700] },
+  { id: 'firespitter', name: 'Firespitter', scHp: 5550, hps: [4500,5000,5300] },
+  { id: 'revenge', name: 'Revenge Tower', scHp: 6300, hps: [5800,6200] },
+  { id: 'super_wiz', name: 'Super Wizard Tower', scHp: 6450, hps: [6000,6300] },
+  { id: 'spiky', name: 'Spiky Tower', hps: [5959,6363] },
+  { id: 'firecracker', name: 'Firecracker Tower', hps: [6500,6700] },
+  { id: 'spell_tower', name: 'Spell Tower', hps: [2500,2800,3100,3200] },
+  { id: 'hut', name: "Builder's Hut", hps: [250,1000,1300,1600,1800,1900,2000,2100,2200] },
+  { id: 'cc', name: 'Clan Castle', zapImmune: true, hps: [1000,1400,2000,2600,3000,3400,4000,4400,4800,5200,5400,5600,5800,6000,6200] },
+  { id: 'th', name: 'Town Hall', zapImmune: true, hps: [400,800,1600,2000,2400,2800,3300,3900,4600,5500,6800,7500,8200,8900,9600,10000,10400,10800,11200] },
   { id: 'custom', name: 'Custom HP', isCustom: true, hps: [5000] }
 ];
 const CALC_EQ_GEAR = [
@@ -1816,7 +1820,6 @@ const CALC_EQ_GEAR = [
 const CALC_ZAP_DMG = [150,180,210,240,270,320,400,480,560,600,640,680,720,760];
 const CALC_EQ_PCT = [14,17,21,25,29,29,29,29];
 let _calcState = null;
-
 function _getCalcAcctPd() {
   const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
   const tag = String(cur?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase();
@@ -1824,35 +1827,26 @@ function _getCalcAcctPd() {
 }
 function _initCalcStateFromPd(pd, keepTarget = false) {
   const eqLvls = {}, eqOn = { giant_arrow: true };
-  CALC_EQ_GEAR.forEach(g => {
-    const f = (pd?.heroEquipment || []).find(x => x.name === g.apiName);
-    eqLvls[g.id] = f ? Math.max(1, Math.min(g.dmg.length, f.level || 1)) : g.dmg.length;
-  });
-  const za = (pd?.spells || []).find(x => x.name === 'Lightning Spell');
-  const ea = (pd?.spells || []).find(x => x.name === 'Earthquake Spell');
-  const pr = _calcState;
+  CALC_EQ_GEAR.forEach(g => { const f = (pd?.heroEquipment || []).find(x => x.name === g.apiName); eqLvls[g.id] = f ? Math.max(1, Math.min(g.dmg.length, f.level || 1)) : g.dmg.length; });
+  const za = (pd?.spells || []).find(x => x.name === 'Lightning Spell'), ea = (pd?.spells || []).find(x => x.name === 'Earthquake Spell'), pr = _calcState;
   _calcState = {
-    acctTag: pd?.tag || '', bId: keepTarget && pr ? pr.bId : 'air_defense',
-    bLvl: keepTarget && pr ? pr.bLvl : CALC_BUILDINGS[0].hps.length,
-    customHp: keepTarget && pr ? pr.customHp : 5000,
-    eqOn: keepTarget && pr ? pr.eqOn : eqOn, eqLvls,
-    zapCnt: keepTarget && pr ? pr.zapCnt : 0,
+    acctTag: pd?.tag || '', bId: keepTarget && pr ? pr.bId : 'air_defense', bLvl: keepTarget && pr ? pr.bLvl : CALC_BUILDINGS[0].hps.length,
+    supercharge: keepTarget && pr ? Boolean(pr.supercharge) : false, customHp: keepTarget && pr ? pr.customHp : 5000,
+    eqOn: keepTarget && pr ? pr.eqOn : eqOn, eqLvls, zapCnt: keepTarget && pr ? pr.zapCnt : 0,
     zapLvl: za ? Math.max(1, Math.min(CALC_ZAP_DMG.length, za.level || 1)) : CALC_ZAP_DMG.length,
-    eqCnt: keepTarget && pr ? pr.eqCnt : 0,
-    eqLvl: ea ? Math.max(1, Math.min(CALC_EQ_PCT.length, ea.level || 1)) : CALC_EQ_PCT.length
+    eqCnt: keepTarget && pr ? pr.eqCnt : 0, eqLvl: ea ? Math.max(1, Math.min(CALC_EQ_PCT.length, ea.level || 1)) : CALC_EQ_PCT.length
   };
 }
 function _calcOutcome() {
   const b = CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0];
   const bLvl = Math.max(1, Math.min(b.hps.length, _calcState.bLvl || b.hps.length));
-  const hp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : b.hps[bLvl - 1];
+  const hasSc = Boolean(b.scHp && bLvl === b.hps.length), scOn = hasSc && Boolean(_calcState.supercharge);
+  const hp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : (scOn ? b.scHp : b.hps[bLvl - 1]);
   let gearDmg = 0; const parts = [];
   CALC_EQ_GEAR.forEach(g => {
     if (!_calcState.eqOn[g.id]) return;
-    const lv = Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1));
-    const mult = (g.id === 'giant_arrow' && b.id === 'air_defense') ? 2 : 1;
-    gearDmg += g.dmg[lv - 1] * mult;
-    parts.push(mult > 1 ? `${g.name} Lv.${lv} (2×)` : `${g.name} Lv.${lv}`);
+    const lv = Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1)), mult = (g.id === 'giant_arrow' && b.id === 'air_defense') ? 2 : 1;
+    gearDmg += g.dmg[lv - 1] * mult; parts.push(mult > 1 ? `${g.name} Lv.${lv} (2×)` : `${g.name} Lv.${lv}`);
   });
   const zapPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, _calcState.zapLvl)) - 1];
   const zapDmg = b.zapImmune ? 0 : (_calcState.zapCnt * zapPer);
@@ -1863,10 +1857,17 @@ function _calcOutcome() {
   const eqDmg = Math.round(hp * (Math.min(100, eqPctSum) / 100));
   if (_calcState.eqCnt > 0) parts.push(`${_calcState.eqCnt}× EQ`);
   const totalDmg = gearDmg + zapDmg + eqDmg, rem = Math.max(0, hp - totalDmg), pct = hp > 0 ? Math.min(100, Math.round((totalDmg / hp) * 100)) : 0;
-  return { b, bLvl, hp, gearDmg, zapPer, zapDmg, eqPctSum, eqDmg, totalDmg, rem, killed: totalDmg >= hp, pct, parts };
+  return { b, bLvl, hasSc, scOn, hp, gearDmg, zapPer, zapDmg, eqPctSum, eqDmg, totalDmg, rem, killed: totalDmg >= hp, pct, parts };
 }
-function calcSelectBuilding(id) { const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0]; _calcState.bId = b.id; _calcState.bLvl = b.hps.length; renderBreakCalcPage(false); }
+function _calcBldIconHtml(b, lv, cls) {
+  if (b.isCustom) return `<svg class="${cls} text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m9-9H3"/></svg>`;
+  const urls = typeof _buildIconUrls === 'function' ? _buildIconUrls(0, b.name, 'Defense', lv) : [`https://assets.clashk.ing/buildings/home-village/${_slugAsset(b.name)}/level_${lv}.webp`];
+  const fb = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.style.display='none';}";
+  return `<img src="${escapeHtml(urls[0])}" data-fb="${escapeHtml(urls.slice(1).join('|'))}" alt="" onerror="${fb}" class="${cls} object-contain shrink-0" />`;
+}
+function calcSelectBuilding(id) { const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0]; _calcState.bId = b.id; _calcState.bLvl = b.hps.length; _calcState.supercharge = false; renderBreakCalcPage(false); }
 function calcToggleGear(id) { _calcState.eqOn[id] = !_calcState.eqOn[id]; renderBreakCalcPage(false); }
+function calcToggleSupercharge() { _calcState.supercharge = !_calcState.supercharge; renderBreakCalcPage(false); }
 function calcClearCombo() { _calcState.eqOn = {}; _calcState.zapCnt = 0; _calcState.eqCnt = 0; renderBreakCalcPage(false); }
 function calcResetMyLevels() { const { pd } = _getCalcAcctPd(); _initCalcStateFromPd(pd, true); renderBreakCalcPage(false); if (typeof showToast === 'function') showToast(pd ? `Loaded ${pd.name}'s levels` : 'Reset to max levels'); }
 function updateBreakCalcResultsOnly() {
@@ -1875,12 +1876,17 @@ function updateBreakCalcResultsOnly() {
   if (sumEl) {
     const gW = Math.min(100, (r.gearDmg / r.hp) * 100), zW = Math.min(100 - gW, (r.zapDmg / r.hp) * 100), qW = Math.min(100 - gW - zW, (r.eqDmg / r.hp) * 100);
     const chip = (col, lbl, v) => v > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${col}"></span>${lbl} ${v.toLocaleString()}</span>` : '';
-    sumEl.innerHTML = `<div class="flex items-center justify-between gap-2"><div><div class="text-[10px] font-bold uppercase tracking-wider ${r.killed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${r.killed ? 'Destroyed ✓' : `${r.rem.toLocaleString()} HP Left`}</div><div class="font-mono text-lg font-extrabold text-ink dark:text-zinc-100 tabular-nums">${r.totalDmg.toLocaleString()} <span class="text-xs font-semibold text-zinc-400">/ ${r.hp.toLocaleString()} HP</span></div></div><span class="px-2.5 py-1 rounded-full font-mono text-xs font-extrabold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200'}">${r.pct}%</span></div><div class="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full transition-[width] duration-150" style="width:${gW.toFixed(1)}%;background:#f59e0b"></div><div class="h-full transition-[width] duration-150" style="width:${zW.toFixed(1)}%;background:#0ea5e9"></div><div class="h-full transition-[width] duration-150" style="width:${qW.toFixed(1)}%;background:#f97316"></div></div><div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">${[chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg)].filter(Boolean).join('') || 'Select gear or spells'}</div>`;
+    sumEl.innerHTML = `<div class="flex items-center justify-between gap-2"><div><div class="text-[10.5px] font-bold uppercase tracking-wider ${r.killed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${r.killed ? 'Destroyed ✓' : `${r.rem.toLocaleString()} HP Left`}</div><div class="font-mono text-xl font-extrabold text-ink dark:text-zinc-100 tabular-nums mt-0.5">${r.totalDmg.toLocaleString()} <span class="text-xs font-semibold text-zinc-400">/ ${r.hp.toLocaleString()} HP</span></div></div><span class="px-3 py-1 rounded-full font-mono text-xs font-extrabold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200'}">${r.pct}%</span></div><div class="h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full transition-[width] duration-150" style="width:${gW.toFixed(1)}%;background:#f59e0b"></div><div class="h-full transition-[width] duration-150" style="width:${zW.toFixed(1)}%;background:#0ea5e9"></div><div class="h-full transition-[width] duration-150" style="width:${qW.toFixed(1)}%;background:#f97316"></div></div><div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-zinc-500 dark:text-zinc-400">${[chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg)].filter(Boolean).join('') || 'Select gear or spells'}</div>`;
   }
   const bHpEl = document.getElementById('calcBldHpLbl');
-  if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}`;
-  const bImg = document.getElementById('calcBldImg');
-  if (bImg && !r.b.isCustom) bImg.src = `https://assets.clashk.ing/buildings/home-village/${r.b.slug}/level_${r.bLvl}.webp`;
+  if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}${r.scOn ? ' ⚡' : ''}`;
+  const bIcWrap = document.getElementById('calcBldIcWrap');
+  if (bIcWrap && !r.b.isCustom) bIcWrap.innerHTML = _calcBldIconHtml(r.b, r.bLvl, 'w-11 h-11');
+  const scBtn = document.getElementById('calcScBtn');
+  if (scBtn) {
+    scBtn.classList.toggle('hidden', !r.hasSc);
+    scBtn.className = `${r.hasSc ? '' : 'hidden '}px-2 py-0.5 rounded-lg text-[10px] font-bold active:scale-95 ${r.scOn ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300 ring-1 ring-sky-500/40' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'}`;
+  }
   CALC_EQ_GEAR.forEach(g => {
     const lv = Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1)), mult = (g.id === 'giant_arrow' && r.b.id === 'air_defense') ? 2 : 1;
     const dStr = `${(g.dmg[lv - 1] * mult).toLocaleString()}${mult > 1 ? ' (2×)' : ''}`;
@@ -1893,7 +1899,6 @@ function updateBreakCalcResultsOnly() {
   const qLbl = document.getElementById('calcEqSpellLbl');
   if (qLbl) qLbl.textContent = `Lv.${_calcState.eqLvl} • ${r.eqPctSum.toFixed(1)}%`;
 }
-
 function renderBreakCalcPage(checkAccount = false) {
   const sec = document.getElementById('calcSection'); if (!sec) return;
   const { tag, pd } = _getCalcAcctPd();
@@ -1902,31 +1907,31 @@ function renderBreakCalcPage(checkAccount = false) {
   }
   if (!_calcState || (checkAccount && tag && pd && _calcState.acctTag !== pd.tag)) _initCalcStateFromPd(pd, Boolean(_calcState));
   const r = _calcOutcome();
-  const bChips = CALC_BUILDINGS.map(b => `<button type="button" onclick="calcSelectBuilding('${b.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 ${b.id === _calcState.bId ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300'}">${b.isCustom ? '' : `<img src="https://assets.clashk.ing/buildings/home-village/${b.slug}/level_${b.hps.length}.webp" alt="" onerror="this.style.display='none'" class="w-3.5 h-3.5 object-contain shrink-0" />`}<span>${escapeHtml(b.name)}</span></button>`).join('');
+  const bChips = CALC_BUILDINGS.map(b => `<button type="button" onclick="calcSelectBuilding('${b.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-95 ${b.id === _calcState.bId ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300'}">${_calcBldIconHtml(b, b.hps.length, 'w-4 h-4')}<span>${escapeHtml(b.name)}</span></button>`).join('');
   const targetBody = r.b.isCustom
-    ? `<div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Custom HP</span><input type="number" min="1" max="999999" value="${_calcState.customHp}" oninput="_calcState.customHp=Math.max(1,Math.min(999999,parseInt(this.value,10)||1));updateBreakCalcResultsOnly()" class="w-28 px-2.5 py-1 rounded-xl bg-zinc-100/80 dark:bg-zinc-800 border border-line dark:border-zinc-700 font-mono text-xs font-extrabold text-right text-ink dark:text-zinc-100 focus:outline-none" /></div>`
-    : `<div class="flex items-center gap-2.5"><img id="calcBldImg" src="https://assets.clashk.ing/buildings/home-village/${r.b.slug}/level_${r.bLvl}.webp" alt="" onerror="this.style.display='none'" class="w-9 h-9 object-contain shrink-0" /><div class="flex-1 min-w-0 space-y-1"><div class="flex items-center justify-between gap-2 text-[11px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[9.5px] text-rose-500">(Zap Immune)</span>' : ''}</span><span id="calcBldHpLbl" class="font-mono font-bold text-zinc-500 dark:text-zinc-400 shrink-0"></span></div><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div></div>`;
+    ? `<div class="flex items-center justify-between gap-3 pt-1"><span class="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Custom Target HP</span><input type="number" min="1" max="999999" value="${_calcState.customHp}" oninput="_calcState.customHp=Math.max(1,Math.min(999999,parseInt(this.value,10)||1));updateBreakCalcResultsOnly()" class="w-32 px-3 py-1.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800 border border-line dark:border-zinc-700 font-mono text-xs font-extrabold text-right text-ink dark:text-zinc-100 focus:outline-none" /></div>`
+    : `<div class="flex items-center gap-3 pt-1"><span id="calcBldIcWrap" class="shrink-0">${_calcBldIconHtml(r.b, r.bLvl, 'w-11 h-11')}</span><div class="flex-1 min-w-0 space-y-1.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[10px] text-rose-500">(Zap Immune)</span>' : ''}</span><div class="flex items-center gap-1.5 shrink-0"><button id="calcScBtn" type="button" onclick="calcToggleSupercharge()" class="hidden">⚡ SC</button><span id="calcBldHpLbl" class="font-mono font-bold text-zinc-500 dark:text-zinc-400"></span></div></div><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div></div>`;
   const eqTiles = CALC_EQ_GEAR.map(g => {
     const on = Boolean(_calcState.eqOn[g.id]);
-    return `<button type="button" onclick="calcToggleGear('${g.id}')" class="rounded-2xl p-2 text-left flex items-center gap-2 active:scale-[0.97] transition-all ${on ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50/80 dark:bg-zinc-800/40 border border-line/60 dark:border-zinc-800 opacity-75'}"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-6 h-6 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-[11px] font-bold text-ink dark:text-zinc-100 truncate">${g.name}</div><div id="calcEqDmg_${g.id}" class="text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400 truncate"></div></div></button>`;
+    return `<button type="button" onclick="calcToggleGear('${g.id}')" class="rounded-2xl p-2.5 text-left flex items-center gap-2.5 active:scale-[0.97] transition-all ${on ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50/80 dark:bg-zinc-800/40 border border-line/60 dark:border-zinc-800 opacity-80'}"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate">${g.name}</div><div id="calcEqDmg_${g.id}" class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate"></div></div></button>`;
   }).join('');
   const activeSliders = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id]).map(g => {
     const lv = Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1));
-    return `<div class="space-y-0.5"><div id="calcEqSl_${g.id}" class="text-[10.5px] font-semibold text-ink dark:text-zinc-200 truncate"></div><input type="range" min="1" max="${g.dmg.length}" value="${lv}" oninput="_calcState.eqLvls['${g.id}']=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>`;
+    return `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 space-y-1"><div id="calcEqSl_${g.id}" class="text-[11px] font-semibold text-ink dark:text-zinc-200 truncate"></div><input type="range" min="1" max="${g.dmg.length}" value="${lv}" oninput="_calcState.eqLvls['${g.id}']=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>`;
   }).join('');
-  const eqBtns = [0,1,2,3,4].map(n => `<button type="button" onclick="_calcState.eqCnt=${n};renderBreakCalcPage(false)" class="flex-1 py-1 rounded-lg font-mono text-[10.5px] font-bold ${_calcState.eqCnt === n ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-900 text-zinc-500'}">${n}</button>`).join('');
-  sec.innerHTML = `<div class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-start">` +
-    `<div class="lg:col-span-5 lg:sticky lg:top-20 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3.5 sm:p-4 shadow-apple space-y-3">` +
-      `<div class="flex items-center justify-between gap-2"><div class="min-w-0"><h2 class="text-base sm:text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Damage Calculator</h2><p class="text-[10.5px] text-muted dark:text-zinc-400 truncate">${pd ? `${escapeHtml(pd.name)}'s levels` : 'Max levels'}</p></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="calcClearCombo()" class="px-2 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95">Clear</button><button type="button" onclick="calcResetMyLevels()" class="px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[10.5px] font-semibold text-blue-600 dark:text-white active:scale-95">My Levels</button></div></div>` +
-      `<div id="calcResultCard" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-1.5"></div>` +
-      `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2"><div class="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap no-scrollbar pb-0.5">${bChips}</div>${targetBody}</div>` +
+  const eqBtns = [0,1,2,3,4].map(n => `<button type="button" onclick="_calcState.eqCnt=${n};renderBreakCalcPage(false)" class="flex-1 py-1.5 rounded-xl font-mono text-xs font-bold ${_calcState.eqCnt === n ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-900 text-zinc-500'}">${n}</button>`).join('');
+  sec.innerHTML = `<div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">` +
+    `<div class="lg:col-span-5 lg:sticky lg:top-20 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-3.5">` +
+      `<div class="flex items-center justify-between gap-2"><div class="min-w-0"><h2 class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">Damage Calculator</h2><p class="text-[11px] text-muted dark:text-zinc-400 truncate">${pd ? `${escapeHtml(pd.name)}'s levels` : 'Max levels'}</p></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="calcClearCombo()" class="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95">Clear</button><button type="button" onclick="calcResetMyLevels()" class="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-blue-600 dark:text-white active:scale-95">My Levels</button></div></div>` +
+      `<div id="calcResultCard" class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3.5 space-y-2"></div>` +
+      `<div class="pt-2.5 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap no-scrollbar pb-0.5">${bChips}</div>${targetBody}</div>` +
     `</div>` +
-    `<div class="lg:col-span-7 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3.5 sm:p-4 shadow-apple space-y-3">` +
-      `<div class="grid grid-cols-2 gap-2">` +
-        `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-1.5"><div class="flex items-center justify-between gap-1"><div class="flex items-center gap-1.5 min-w-0"><img src="https://assets.clashk.ing/spells/lightning_spell.webp" alt="" class="w-5 h-5 object-contain shrink-0" /><div class="min-w-0"><div class="text-[11px] font-bold text-ink dark:text-zinc-100">Zap</div><div id="calcZapLbl" class="text-[9.5px] font-mono text-zinc-400 truncate"></div></div></div><div class="flex items-center gap-0.5 shrink-0"><button type="button" onclick="_calcState.zapCnt=Math.max(0,_calcState.zapCnt-1);renderBreakCalcPage(false)" class="w-5 h-5 rounded-md bg-white dark:bg-zinc-900 font-bold text-[11px]">−</button><span class="w-4 text-center font-mono text-[11px] font-extrabold">${_calcState.zapCnt}</span><button type="button" onclick="_calcState.zapCnt=Math.min(12,_calcState.zapCnt+1);renderBreakCalcPage(false)" class="w-5 h-5 rounded-md bg-white dark:bg-zinc-900 font-bold text-[11px]">+</button></div></div><input type="range" min="1" max="${CALC_ZAP_DMG.length}" value="${_calcState.zapLvl}" oninput="_calcState.zapLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>` +
-        `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5 space-y-1.5"><div class="flex items-center gap-1.5"><img src="https://assets.clashk.ing/spells/earthquake_spell.webp" alt="" class="w-5 h-5 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-[11px] font-bold text-ink dark:text-zinc-100">EQ <span id="calcEqSpellLbl" class="text-[9.5px] font-mono font-normal text-zinc-400"></span></div></div></div><div class="flex gap-1">${eqBtns}</div><input type="range" min="1" max="${CALC_EQ_PCT.length}" value="${_calcState.eqLvl}" oninput="_calcState.eqLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>` +
-      `</div>` +
-      `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 space-y-2"><div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Hero Equipment</div><div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${eqTiles}</div>${activeSliders ? `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">${activeSliders}</div>` : ''}</div>` +
+    `<div class="lg:col-span-7 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-4 sm:p-5 shadow-apple space-y-4">` +
+      `<div class="space-y-2"><div class="text-[10.5px] font-bold uppercase tracking-wider text-zinc-400">Spells</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">` +
+        `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><img src="https://assets.clashk.ing/spells/lightning_spell.webp" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0"><div class="text-xs font-bold text-ink dark:text-zinc-100">Lightning</div><div id="calcZapLbl" class="text-[10px] font-mono text-zinc-400 truncate"></div></div></div><div class="flex items-center gap-1 shrink-0"><button type="button" onclick="_calcState.zapCnt=Math.max(0,_calcState.zapCnt-1);renderBreakCalcPage(false)" class="w-7 h-7 rounded-xl bg-white dark:bg-zinc-900 font-bold text-xs">−</button><span class="w-5 text-center font-mono text-xs font-extrabold">${_calcState.zapCnt}</span><button type="button" onclick="_calcState.zapCnt=Math.min(12,_calcState.zapCnt+1);renderBreakCalcPage(false)" class="w-7 h-7 rounded-xl bg-white dark:bg-zinc-900 font-bold text-xs">+</button></div></div><input type="range" min="1" max="${CALC_ZAP_DMG.length}" value="${_calcState.zapLvl}" oninput="_calcState.zapLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>` +
+        `<div class="rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-3 space-y-2"><div class="flex items-center gap-2"><img src="https://assets.clashk.ing/spells/earthquake_spell.webp" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-xs font-bold text-ink dark:text-zinc-100">Earthquake <span id="calcEqSpellLbl" class="text-[10px] font-mono font-normal text-zinc-400"></span></div></div></div><div class="flex gap-1.5">${eqBtns}</div><input type="range" min="1" max="${CALC_EQ_PCT.length}" value="${_calcState.eqLvl}" oninput="_calcState.eqLvl=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>` +
+      `</div></div>` +
+      `<div class="pt-2.5 border-t border-line/60 dark:border-zinc-800 space-y-2.5"><div class="text-[10.5px] font-bold uppercase tracking-wider text-zinc-400">Hero Equipment</div><div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${eqTiles}</div>${activeSliders ? `<div class="pt-2 border-t border-line/60 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2">${activeSliders}</div>` : ''}</div>` +
     `</div></div>`;
   updateBreakCalcResultsOnly();
 }
