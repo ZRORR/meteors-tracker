@@ -162,7 +162,7 @@ function syncAppNavigation() {
   document.getElementById('mobileBottomNav')?.remove();
 
   const isMeteors = isSelectedClanMeteors();
-  const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard', isTrk = currentMainView === 'tracker';
+  const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard', isCalc = currentMainView === 'calc', isTrk = currentMainView === 'tracker';
   const hasCoc = hasLinkedCoc();
   if (hdr) {
     let nav = document.getElementById('topCenterNav');
@@ -172,20 +172,18 @@ function syncAppNavigation() {
       const rightTarget = document.getElementById('syncStatusBadge')?.parentElement || hdr.lastElementChild;
       hdr.insertBefore(nav, rightTarget);
     }
-    if (locked) { nav.className = 'hidden'; nav.dataset.key = ''; }
-    else {
-      const key = `${currentMainView}|${isMeteors ? 1 : 0}`;
-      nav.className = 'hidden md:inline-flex lg:hidden items-center p-1 rounded-2xl bg-zinc-100/90 dark:bg-zinc-800/80 border border-line/60 dark:border-zinc-700/60 gap-0.5 shrink-0';
-      if (nav.dataset.key !== key) {
-        nav.dataset.key = key;
-        const cls = on => on
-          ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs'
-          : 'px-3.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-500 dark:text-zinc-400';
-        nav.innerHTML =
-          `<button type="button" onclick="switchMainView('home')" class="${cls(isHome)}">Home</button>` +
-          (hasCoc ? `<button type="button" onclick="switchMainView('clanboard')" class="${cls(isBoard)}">Clanboard</button>` : '') +
-          ((hasCoc && isMeteors) ? `<button type="button" onclick="switchMainView('tracker')" class="${cls(isTrk)}">Giveaway</button>` : '');
-      }
+    const key = `${currentMainView}|${isMeteors ? 1 : 0}|${locked ? 1 : 0}`;
+    nav.className = 'hidden md:inline-flex lg:hidden items-center p-1 rounded-2xl bg-zinc-100/90 dark:bg-zinc-800/80 border border-line/60 dark:border-zinc-700/60 gap-0.5 shrink-0';
+    if (nav.dataset.key !== key) {
+      nav.dataset.key = key;
+      const cls = on => on
+        ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs'
+        : 'px-3.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-500 dark:text-zinc-400';
+      nav.innerHTML =
+        `<button type="button" onclick="switchMainView('home')" class="${cls(isHome)}">Home</button>` +
+        (hasCoc ? `<button type="button" onclick="switchMainView('clanboard')" class="${cls(isBoard)}">Clanboard</button>` : '') +
+        ((hasCoc && isMeteors) ? `<button type="button" onclick="switchMainView('tracker')" class="${cls(isTrk)}">Giveaway</button>` : '') +
+        `<button type="button" onclick="switchMainView('calc')" class="${cls(isCalc)}">Break Calc</button>`;
     }
   }
   if (deskSide && typeof initDesktopSidebar === 'function') initDesktopSidebar();
@@ -276,7 +274,7 @@ function renderGuestHomeHub(animateBody = false) {
 }
 function isDirectTrackerRoute() { return window.location.pathname.indexOf('/giveaway-tracker') === 0 || /[?&](month|player)=/i.test(window.location.search); }
 function syncAuthGateUI() {
-  if (currentMainView === 'tracker' || isDirectTrackerRoute()) return;
+  if (currentMainView === 'tracker' || currentMainView === 'calc' || isDirectTrackerRoute()) return;
   const locked = isAuthGateActive(), hasCoc = hasLinkedCoc();
   const td = document.getElementById('headerTagDesktop'), sb = document.getElementById('syncStatusBadge');
   if (td) { td.classList.add('hidden'); td.classList.toggle('sm:inline-flex', !locked); }
@@ -294,7 +292,7 @@ function syncAuthGateUI() {
   syncAppNavigation();
   if (locked) {
     currentMainView = 'home';
-    ['trackerControlsRow','overviewSection','leaderboardSection','clanboardSection'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+    ['trackerControlsRow','overviewSection','leaderboardSection','clanboardSection','calcSection'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
     document.getElementById('homeSection')?.classList.remove('hidden');
     renderGuestHomeHub(false); setSyncStatus('live', 'Ready');
     const ms = document.getElementById('mobileSyncText'), lu = document.getElementById('lastUpdatedLabel');
@@ -1504,23 +1502,27 @@ async function loadClanHomeInfo(force = false) {
   setHomeLoadingState(false, true);
 }
 async function switchMainView(view, opts = {}) {
-  if ((isAuthGateActive() || !hasLinkedCoc()) && view !== 'home' && !(view === 'tracker' && (opts.allowDirect || isDirectTrackerRoute()))) { syncAuthGateUI(); return; }
-  currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : 'tracker');
+  if ((isAuthGateActive() || !hasLinkedCoc()) && view !== 'home' && view !== 'calc' && !(view === 'tracker' && (opts.allowDirect || isDirectTrackerRoute()))) { syncAuthGateUI(); return; }
+  currentMainView = view === 'home' ? 'home' : (view === 'clanboard' ? 'clanboard' : (view === 'calc' ? 'calc' : 'tracker'));
   if (!opts.skipHistory) window.scrollTo(0, 0);
   const _hs = document.getElementById('headerSubtitle'); if (_hs) _hs.textContent = currentMainView === 'tracker' ? 'Monthly Gold Pass Tracker' : 'Clash of Clans Companion';
   document.getElementById('headerTagMobile')?.classList.toggle('hidden', currentMainView !== 'tracker');
-  const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard';
-  const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection');
-  const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true, wasBoardHidden = boardEl ? boardEl.classList.contains('hidden') : true;
-  homeEl?.classList.toggle('hidden', !isHome); boardEl?.classList.toggle('hidden', !isBoard);
-  document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome || isBoard);
-  if (isHome || isBoard) {
+  const isHome = currentMainView === 'home', isBoard = currentMainView === 'clanboard', isCalc = currentMainView === 'calc';
+  const homeEl = document.getElementById('homeSection'), boardEl = document.getElementById('clanboardSection'), calcEl = document.getElementById('calcSection');
+  const wasHomeHidden = homeEl ? homeEl.classList.contains('hidden') : true, wasBoardHidden = boardEl ? boardEl.classList.contains('hidden') : true, wasCalcHidden = calcEl ? calcEl.classList.contains('hidden') : true;
+  homeEl?.classList.toggle('hidden', !isHome); boardEl?.classList.toggle('hidden', !isBoard); calcEl?.classList.toggle('hidden', !isCalc);
+  document.getElementById('trackerControlsRow')?.classList.toggle('hidden', isHome || isBoard || isCalc);
+  if (isHome || isBoard || isCalc) {
     document.getElementById('overviewSection')?.classList.add('hidden');
     document.getElementById('leaderboardSection')?.classList.add('hidden');
     document.getElementById('demoNoticeBanner')?.classList.add('hidden');
-    if (!opts.skipHistory && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: currentMainView, replace: Boolean(opts.replaceHistory) });
+    if (!opts.skipHistory) {
+      if (isCalc) { try { history[opts.replaceHistory ? 'replaceState' : 'pushState'](null, '', '/?view=calc'); } catch (e) {} }
+      else if (typeof updateUrlMonth === 'function') updateUrlMonth('', { view: currentMainView, replace: Boolean(opts.replaceHistory) });
+    }
     if (isHome) { const homeHubEl = document.getElementById('homeLiveHub'); if (wasHomeHidden || opts.force || !homeHubEl || !homeHubEl.children.length) { if (window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag]) renderClanHomeHub(window.viewedClanCache[window.viewedClanTag]); else if (hasLinkedCoc() && window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); else renderClanHomeHub(null); } if (wasHomeHidden) replaySectionAnimation(homeEl); }
     if (isBoard) { if (!isSelectedClanMeteors() && typeof clanboardTab !== 'undefined' && clanboardTab === 'cg') clanboardTab = 'war'; markViewSeen('clanboard'); if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
+    if (isCalc) { if (typeof renderBreakCalcPage === 'function') renderBreakCalcPage(true); revealSiteFooter(); if (wasCalcHidden) replaySectionAnimation(calcEl); }
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncAppNavigation === 'function') syncAppNavigation();
@@ -1540,6 +1542,7 @@ async function switchTab(tabName, opts = {}) {
   document.getElementById('headerTagMobile')?.classList.remove('hidden');
   document.getElementById('homeSection')?.classList.add('hidden');
   document.getElementById('clanboardSection')?.classList.add('hidden');
+  document.getElementById('calcSection')?.classList.add('hidden');
   document.getElementById('trackerControlsRow')?.classList.remove('hidden');
   const prevTab = currentTab;
   currentTab = tabName;
@@ -1574,6 +1577,7 @@ async function switchTab(tabName, opts = {}) {
 async function onHeaderRefresh() {
   if (typeof getDiscordUser === 'function' && getDiscordUser()?.id && typeof syncWithDiscord === 'function') syncWithDiscord({ merge: false, silent: true });
   const ico = document.getElementById('refreshIcon');
+  if (currentMainView === 'calc' && typeof renderBreakCalcPage === 'function') { renderBreakCalcPage(true); return; }
   if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
     if (ico) ico.classList.add('animate-spin');
     setConnectionBanner(true, 'Refreshing Clanboard...', 'syncing');
@@ -1907,7 +1911,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (typeof handleDiscordOAuthCallback === 'function') await handleDiscordOAuthCallback();
   if (typeof getDiscordUser === 'function' && getDiscordUser()?.id && typeof syncWithDiscord === 'function') syncWithDiscord({ merge: false, silent: true });
 
-  const route = typeof getRouteState === 'function' ? getRouteState() : { view: 'home', monthSlug: '', player: '' };
+  const route = new URLSearchParams(window.location.search).get('view') === 'calc' ? { view: 'calc', monthSlug: '', player: '' } : (typeof getRouteState === 'function' ? getRouteState() : { view: 'home', monthSlug: '', player: '' });
   pendingUrlPlayer = route.player || '';
   if (!navigator.onLine) {
     hasConnectionError = true;
@@ -1920,12 +1924,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (route.view === 'clanboard' && route.cbTab && typeof clanboardTab !== 'undefined') clanboardTab = route.cbTab;
     if (route.view === 'home') { if (route.profile) { window.viewedProfileTag = route.profile; window.viewedProfileName = route.profile; } const initSub = ['home','profile','clan','events'].includes(route.homeTab) ? route.homeTab : (route.clan ? 'clan' : 'home'); if (route.clan) viewClanInHome(route.clan, { replaceHistory: true, subTab: initSub }); else { homeSubTab = initSub; switchMainView('home', { replaceHistory: true }); }
     if (!isAuthGateActive() && window.location.pathname === '/login' && typeof updateUrlMonth === 'function') updateUrlMonth('', { view: 'home', replace: true }); }
-    else switchMainView(route.view === 'clanboard' ? 'clanboard' : 'home', { replaceHistory: true });
+    else switchMainView(route.view === 'clanboard' ? 'clanboard' : (route.view === 'calc' ? 'calc' : 'home'), { replaceHistory: true });
   }
 
   const isDirectTrk = route.view === 'tracker';
   loadVerifiedAccounts();
-  if (!isDirectTrk && (isAuthGateActive() || !hasLinkedCoc())) { syncAuthGateUI(); }
+  if (!isDirectTrk && route.view !== 'calc' && (isAuthGateActive() || !hasLinkedCoc())) { syncAuthGateUI(); }
   else if (hasLinkedCoc()) { loadClanHomeInfo(); }
   if (hasLinkedCoc() && typeof loadNotifHistory === 'function') loadNotifHistory();
   window._overviewPreload = (!hasLinkedCoc() && !isDirectTrk) ? Promise.resolve() : (async () => {
@@ -1976,6 +1980,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 
   window.addEventListener('popstate', () => {
+    if (new URLSearchParams(window.location.search).get('view') === 'calc') { switchMainView('calc', { skipHistory: true }); return; }
     const r = getRouteState();
     if (r.view === 'clanboard') { if (r.cbTab && typeof clanboardTab !== 'undefined') clanboardTab = r.cbTab; switchMainView('clanboard', { skipHistory: true }); } else if (r.view === 'home') { window.viewedProfileTag = r.profile || ''; window.viewedProfileName = r.profile || ''; const tgtSub = ['home','profile','clan','events'].includes(r.homeTab) ? r.homeTab : (r.clan ? 'clan' : 'home'); if (r.clan) viewClanInHome(r.clan, { skipHistory: true, subTab: tgtSub }); else viewClanInHome('#88Q2PUGL', { skipHistory: true, subTab: tgtSub }); }
     else switchTab(resolveTab(r.monthSlug), { skipHistory: true });
