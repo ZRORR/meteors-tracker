@@ -2072,8 +2072,12 @@ function updateBreakCalcResultsOnly(deferBar = false) {
   if (autoBox) {
     if (!r.isAuto || !r.plan || r.plan.status === 'empty') { autoBox.classList.add('hidden'); autoBox.innerHTML = ''; }
     else {
-      const baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
-      const ups = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (r.plan.lvls[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-4 h-4 object-contain shrink-0" /><span>${escapeHtml(g.name)} Lv.${baseLvls[g.id] || 1}→${r.plan.lvls[g.id]}</span></span>`).join('');
+      const baseLvls = _calcState.baseEqLvls || _calcState.eqLvls, caps = _calcThCaps(_calcState.th || 19);
+      const ups = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (r.plan.lvls[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => {
+        const cur = baseLvls[g.id] || 1, tgt = r.plan.lvls[g.id], gMax = g.dmg.length, tCap = Math.min(gMax, Math.max(cur, caps.eqMax(gMax > 18)));
+        const maxTag = tgt >= gMax ? ' (Max)' : (tgt >= tCap ? ` (TH${_calcState.th || 19} Max)` : `/${gMax}`);
+        return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-4 h-4 object-contain shrink-0" /><span>${escapeHtml(g.name)} Lv.${cur}→${tgt}${maxTag}</span></span>`;
+      }).join('');
       const oreInner = _fmtOreHtml(r.plan.ore), oreHtml = oreInner ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore needed:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${oreInner}</span></div>` : '';
       const tipHtml = r.plan.tip ? `<div class="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">${escapeHtml(r.plan.tip)}</div>` : '';
       autoBox.innerHTML = (ups ? `<div class="flex flex-wrap gap-1">${ups}</div>` : '') + oreHtml + tipHtml;
@@ -2090,7 +2094,7 @@ function updateBreakCalcResultsOnly(deferBar = false) {
     const mult = (g.id === 'giant_arrow' && r.b.id === 'air_defense') ? 2 : 1, dStr = `${(g.dmg[effLv - 1] * mult).toLocaleString()}${mult > 1 ? ' (2×)' : ''}`;
     const lbl = document.getElementById(`calcEqDmg_${g.id}`), sl = document.getElementById(`calcEqSl_${g.id}`);
     if (lbl) {
-      if (r.isAuto && _calcState.eqOn[g.id]) { lbl.textContent = effLv > curLv ? `Lv.${curLv}→${effLv} (+${effLv - curLv}) • ${dStr}` : `Lv.${curLv} (OK) • ${dStr}`; lbl.className = `text-[10px] font-mono truncate ${effLv > curLv ? 'font-bold text-amber-600 dark:text-amber-400' : 'font-bold text-emerald-600 dark:text-emerald-400'}`; }
+      if (r.isAuto && _calcState.eqOn[g.id]) { const gMax = g.dmg.length; lbl.textContent = effLv > curLv ? `Lv.${curLv}→${effLv}${effLv >= gMax ? ' (Max)' : `/${gMax}`} • ${dStr}` : `Lv.${curLv}${curLv >= gMax ? ' (Max)' : ' (OK)'} • ${dStr}`; lbl.className = `text-[10px] font-mono truncate ${effLv > curLv ? 'font-bold text-amber-600 dark:text-amber-400' : 'font-bold text-emerald-600 dark:text-emerald-400'}`; }
       else { lbl.textContent = `Lv.${effLv} • ${dStr}`; lbl.className = 'text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate'; }
     }
     if (sl) sl.textContent = `${g.name} Lv.${effLv} • ${dStr}`;
