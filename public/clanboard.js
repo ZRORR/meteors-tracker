@@ -311,6 +311,36 @@ function getPrevWarStarsMap(month, wb, sheetMap) {
   }
   return out;
 }
+let cbSnapInspect = { war: null, raid: null, cg: null }, cbSnapMonth = '';
+function _getSnapMonthList() {
+  const cur = getClanboardMonth(), list = (typeof trackedMonths !== 'undefined' && Array.isArray(trackedMonths) && trackedMonths.length) ? [...trackedMonths].reverse() : [];
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  return list;
+}
+function _getSnapMonth() { return cbSnapMonth || getClanboardMonth(); }
+async function setCbSnapMonth(m, kind) {
+  cbSnapMonth = m; const node = String(m || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const rr = () => kind === 'war' ? renderWarSnapshotsModal() : (kind === 'raid' ? renderRaidSnapshotsModal() : renderCgSnapshotsModal());
+  rr(); const tasks = [];
+  if (typeof COC_VERIFY_URL === 'string' && COC_VERIFY_URL && node) {
+    const q = kind === 'war' ? 'warHistory' : (kind === 'raid' ? 'raidHistory' : 'cgHistory');
+    const c = kind === 'war' ? 'warHistoryCache' : (kind === 'raid' ? 'raidHistoryCache' : 'cgHistoryCache');
+    if (!window[c]?.[node]) tasks.push(fetch(`${COC_VERIFY_URL}?${q}=${encodeURIComponent(node)}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d) { window[c] = window[c] || {}; window[c][node] = d; } }).catch(() => {}));
+  }
+  if (m && !sheetCache[m] && typeof fetchGoogleSheetTab === 'function') tasks.push(fetchGoogleSheetTab(m).then(tbl => { const pl = parseLeaderboardTable(tbl); sheetCache[m] = { type: 'leaderboard', players: pl, isLive: true, emptySheet: !pl.length }; }).catch(() => {}));
+  if (tasks.length) { await Promise.all(tasks); rr(); }
+}
+function _snapMonthSelectHtml(kind) {
+  const list = _getSnapMonthList(), cur = _getSnapMonth();
+  return list.length <= 1 ? '' : `<select aria-label="Snapshot month" onchange="setCbSnapMonth(this.value, '${kind}')" class="px-2 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-line/70 dark:border-zinc-700 text-[11px] font-semibold text-ink dark:text-zinc-100 shrink-0">${list.map(m => `<option value="${escapeHtml(m)}"${m === cur ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('')}</select>`;
+}
+function openSnapOnBoard(tab) {
+  const cur = window._cbActiveSnapPayload?.[tab]; if (!cur) return;
+  cbSnapInspect[tab] = cur;
+  closeModal(tab === 'war' ? 'cbWarSnapshotsModal' : (tab === 'raid' ? 'cbSnapshotsModal' : 'cbCgSnapshotsModal'));
+  if (clanboardTab !== tab) setClanboardTab(tab); else renderClanboard({ animateTab: true });
+}
+function exitSnapInspect(tab) { cbSnapInspect[tab] = null; renderClanboard({ animateTab: true }); }
 let cbWarSnapTab = 'season';
 async function takeWarSnapshot() {
   if (typeof COC_VERIFY_URL !== 'string' || !COC_VERIFY_URL) return;
@@ -344,31 +374,44 @@ function ensureWarSnapshotsModal() {
 function setWarSnapTab(id) { cbWarSnapTab = id; renderWarSnapshotsModal(); }
 function openWarSnapshotsModal() { ensureWarSnapshotsModal(); renderWarSnapshotsModal(); openModalEl('cbWarSnapshotsModal'); }
 function renderWarSnapshotsModal() {
-  const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_'), wh = (window.warHistoryCache && window.warHistoryCache[mNode]) || {};
-  const d = window.clanInfoCache || {}, { rows, map } = getSheetMapForBoard(), wb = d.warBoard || {}, allCur = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
+  const month = _getSnapMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_'), wh = (window.warHistoryCache && window.warHistoryCache[mNode]) || {};
+  const d = window.clanInfoCache || {}, rows = sheetCache[month]?.players || [], map = new Map(rows.map(r => [r.tag.toUpperCase(), r])), wb = d.warBoard || {}, allCur = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   document.getElementById('cbWarSnapSyncBtn')?.classList.toggle('hidden', !canCopyClanboard());
   const nameMap = new Map(); (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag })); rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
   const warsMap = { ...(wh.wars || {}) };
-  if (wb.warType === 'regular' && wb.state && wb.state !== 'notInWar' && wb.startTime) {
+  if (month === getClanboardMonth() && wb.warType === 'regular' && wb.state && wb.state !== 'notInWar' && wb.startTime) {
     const curMems = {}; allCur.forEach(m => { const c = calcWarMemberPts(m, allCur); curMems[cbFbK(m.tag)] = { name: m.name, tag: m.tag, validStars: c.validStars, rawStars: c.rawStars, hits: c.hits.length }; });
     warsMap[wb.startTime.slice(0, 10) + '_' + cbFbK(wb.oppName || 'cur').slice(0, 10)] = { oppName: wb.oppName || 'Current War', startTime: wb.startTime, members: curMems };
   }
   const seasonTotals = new Map();
-  Object.values(warsMap).forEach(w => Object.entries(w.members || {}).forEach(([pk, m]) => { const cur = seasonTotals.get(pk) || { ...(nameMap.get(pk) || { name: m.name || '#' + pk, tag: m.tag || '#' + pk }), stars: 0, wars: 0 }; cur.stars = Number((cur.stars + (Number(m.validStars) || 0)).toFixed(2)); if ((m.validStars || 0) > 0) cur.wars++; seasonTotals.set(pk, cur); }));
+  Object.values(warsMap).forEach(w => Object.entries(w.members || {}).forEach(([pk, m]) => { const cur = seasonTotals.get(pk) || { ...(nameMap.get(pk) || { name: m.name || '#' + pk, tag: m.tag || '#' + pk }), stars: 0, hits: 0, wars: 0 }; cur.stars = Number((cur.stars + (Number(m.validStars) || 0)).toFixed(2)); cur.hits += (Number(m.hits) || 0); if ((m.validStars || 0) > 0) cur.wars++; seasonTotals.set(pk, cur); }));
   const snaps = [{ id: 'season', label: `Season (${Object.keys(warsMap).length} wars)`, items: Array.from(seasonTotals.values()).map(x => ({ ...x, stars: Math.max(x.stars, map.get(String(x.tag || '').toUpperCase())?.warStars || 0), sub: `${x.wars} war${x.wars === 1 ? '' : 's'} • ${(x.stars * 2).toFixed(0)} pts` })) }, { id: 'sheet', label: 'Sheet', items: rows.map(r => ({ name: r.name, tag: r.tag, stars: r.warStars || 0, sub: `${(r.warPts || 0).toFixed(2)} pts` })).filter(x => x.stars > 0) }];
-  Object.entries(warsMap).sort((a, b) => String(b[1].startTime || '').localeCompare(String(a[1].startTime || ''))).forEach(([wk, w]) => snaps.push({ id: `w-${wk}`, label: w.oppName ? `vs ${w.oppName.slice(0, 12)}` : wk.slice(0, 10), items: Object.entries(w.members || {}).map(([pk, m]) => ({ ...(nameMap.get(pk) || { name: m.name || '#' + pk, tag: m.tag || '#' + pk }), stars: Number(m.validStars) || 0, sub: `${m.hits || 0} hits • ${m.rawStars || 0} raw` })) }));
+  Object.entries(warsMap).sort((a, b) => String(b[1].startTime || '').localeCompare(String(a[1].startTime || ''))).forEach(([wk, w]) => snaps.push({ id: `w-${wk}`, label: w.oppName ? `vs ${w.oppName.slice(0, 12)}` : wk.slice(0, 10), fullLabel: `${w.oppName ? 'vs ' + w.oppName : wk} (${String(w.startTime || '').slice(0, 10)})`, items: Object.entries(w.members || {}).map(([pk, m]) => ({ ...(nameMap.get(pk) || { name: m.name || '#' + pk, tag: m.tag || '#' + pk }), stars: Number(m.validStars) || 0, hits: Number(m.hits) || 0, sub: `${m.hits || 0} hits • ${m.rawStars || 0} raw` })) }));
   if (!snaps.some(s => s.id === cbWarSnapTab)) cbWarSnapTab = snaps[0].id;
-  const cur = snaps.find(s => s.id === cbWarSnapTab) || snaps[0], sorted = [...cur.items].filter(x => x.stars > 0).sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name));
+  const cur = snaps.find(s => s.id === cbWarSnapTab) || snaps[0], sorted = [...cur.items].filter(x => x.stars > 0 || (x.hits || 0) > 0).sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name));
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null, meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase(), meIt = meTag ? cur.items.find(x => String(x.tag || '').toUpperCase() === meTag) : null;
+  window._cbActiveSnapPayload = window._cbActiveSnapPayload || {};
+  window._cbActiveSnapPayload.war = { id: cur.id, month, label: cur.fullLabel || cur.label, items: cur.items };
   document.getElementById('cbWarSnapSubtitle').textContent = `${month} • ${sorted.length} players • ${sorted.reduce((s, x) => s + x.stars, 0).toFixed(1)} valid ★`;
-  document.getElementById('cbWarSnapTabs').innerHTML = snaps.map(s => `<button type="button" onclick="setWarSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
-  document.getElementById('cbWarSnapGrid').innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbWarSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="text-[10px] font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">${x.stars}${warStarImg(true, 'w-3 h-3')}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No war stars recorded yet.</div>';
+  document.getElementById('cbWarSnapTabs').innerHTML = _snapMonthSelectHtml('war') + snaps.map(s => `<button type="button" onclick="setWarSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
+  const topBar = `<div class="mb-2.5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"><div class="min-w-0 truncate">${meIt ? `<span class="font-bold text-ink dark:text-zinc-100">You:</span> <span class="font-mono font-extrabold text-amber-600 dark:text-amber-400">${meIt.stars}★ (${(meIt.stars * 2).toFixed(1)} pts)</span>` : `<span class="text-muted dark:text-zinc-400">${escapeHtml(cur.fullLabel || cur.label)}</span>`}</div><button type="button" onclick="openSnapOnBoard('war')" class="px-2.5 py-1 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold shrink-0 active:scale-95">Open Board ›</button></div>`;
+  document.getElementById('cbWarSnapGrid').innerHTML = topBar + (sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbWarSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl p-2.5 ${String(x.tag || '').toUpperCase() === meTag ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><div class="text-[10px] font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">${x.stars}${warStarImg(true, 'w-3 h-3')}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No war stars recorded yet.</div>');
 }
 function fmtWarAtkTime(ms) {
   if (!ms || ms <= 0) return '';
   try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   catch (e) { return ''; }
 }
+function _snapBannerHtml(tab, snap) {
+  return `<div class="rounded-xl bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"><span class="font-semibold text-amber-800 dark:text-amber-200 truncate">Snapshot: ${escapeHtml(snap.label)} (${escapeHtml(snap.month)})</span><button type="button" onclick="exitSnapInspect('${tab}')" class="px-2 py-0.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-bold shrink-0 active:scale-95">← Live</button></div>`;
+}
 function renderWarBoard(d, canCopy) {
+  if (cbSnapInspect.war) {
+    const sp = cbSnapInspect.war, all = [...(sp.items || [])].sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name)), list = all.filter(x => !clanboardSearch || x.name.toLowerCase().includes(clanboardSearch) || String(x.tag || '').toLowerCase().includes(clanboardSearch)), totStars = Number(all.reduce((n, x) => n + (Number(x.stars) || 0), 0).toFixed(2)), totHits = all.reduce((n, x) => n + (Number(x.hits) || 0), 0);
+    const bar = `<div class="space-y-2 text-xs">${_snapBannerHtml('war', sp)}<div class="flex items-center justify-between gap-2"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(sp.label)}</span><button type="button" onclick="openWarSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+    const trs = list.length ? list.map((x, i) => `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3 pr-1 w-8"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${i + 1}</span></td><td class="py-1.5 px-2 min-w-0"><button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(x.name)}</div><div class="text-[10px] font-mono text-zinc-400">${escapeHtml(x.sub)}</div></button></td><td class="py-1.5 pl-2 pr-3 text-right whitespace-nowrap"><span class="inline-flex items-center gap-0.5 font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${x.stars}${warStarImg(x.stars > 0, 'w-3 h-3')}</span><div class="text-[9.5px] font-mono text-amber-600 dark:text-amber-400">${(x.stars * 2).toFixed(1)} pts</div></td></tr>`).join('') : '<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No snapshot stars recorded.</td></tr>';
+    return { title: 'War Snapshot', bar, tbl: `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3 pr-1 w-8">#</th><th class="py-2 px-2">Player</th><th class="py-2 pl-2 pr-3 text-right">War ★</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`, stats: [['Valid Stars', `<span class="inline-flex items-center gap-1">${totStars}${warStarImg(true, 'w-3.5 h-3.5')}</span>`, 'text-ink dark:text-zinc-100'], ['Total Pts', (totStars * 2).toFixed(1), 'text-amber-600 dark:text-amber-400'], ['Hits / Players', totHits ? `${totHits} hits` : `${all.length}`, 'text-ink dark:text-zinc-100']], footer: `Snapshot: ${list.length} of ${all.length} members` };
+  }
   const wb = d.warBoard || {}, w = d.war || {}, all = [...(wb.members || [])].sort((a, b) => a.pos - b.pos);
   const { month, map: sheetMap } = getSheetMapForBoard(), prevWarMap = getPrevWarStarsMap(month, wb, sheetMap);
   const isPrep = wb.state === 'preparation', wt = wb.warType || 'regular', lim = wb.attacksPerMember || (wt === 'cwl' ? 1 : 2);
@@ -674,27 +717,25 @@ function setRaidSnapTab(id) { cbSnapTab = id; renderRaidSnapshotsModal(); }
 function openRaidSnapshotsModal() { ensureRaidSnapshotsModal(); renderRaidSnapshotsModal(); openModalEl('cbSnapshotsModal'); }
 
 function renderRaidSnapshotsModal() {
-  const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
-  const d = window.clanInfoCache || {}, { rows } = getSheetMapForBoard(), base = histMap._baseline || {};
+  const month = _getSnapMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_'), histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
+  const d = window.clanInfoCache || {}, rows = sheetCache[month]?.players || [], base = histMap._baseline || {};
   document.getElementById('cbSnapSyncBtn')?.classList.toggle('hidden', !canCopyClanboard());
-  const nameMap = new Map();
-  (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag }));
-  rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
-
+  const nameMap = new Map(); (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag })); rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
   const snaps = [];
-  if (base.settled?.sheet) snaps.push({ id: 'settled', label: `Settled (${base.settled.wk || 'Sheet'})`, at: base.settled.capturedAt, items: Object.entries(base.settled.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: 'Season Sheet' })) });
-  Object.entries(base.weekends || {}).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, w]) => { if (w?.sheet) snaps.push({ id: `wk-${wk}`, label: `Pre-${wk}`, at: w.capturedAt, items: Object.entries(w.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: w.derivedFromSettled ? 'Derived Prev' : 'Pre-Wknd' })) }); });
-  Object.entries(histMap).filter(([k, v]) => k !== '_baseline' && v?.members?.length).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, rs]) => { snaps.push({ id: `api-${wk}`, label: `Raid ${wk}`, at: rs.endTime ? Date.parse(rs.endTime) : 0, items: (rs.members || []).map(m => ({ name: m.name, tag: m.tag, gold: Number(m.loot) || 0, sub: `${m.attacks || 0}/${m.limit || 6} hits` })) }); });
-
+  if (base.settled?.sheet) snaps.push({ id: 'settled', label: `Settled (${base.settled.wk || 'Sheet'})`, items: Object.entries(base.settled.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: 'Season Sheet' })) });
+  Object.entries(base.weekends || {}).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, w]) => { if (w?.sheet) snaps.push({ id: `wk-${wk}`, label: `Pre-${wk}`, items: Object.entries(w.sheet).map(([k, g]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), gold: Number(g) || 0, sub: w.derivedFromSettled ? 'Derived Prev' : 'Pre-Wknd' })) }); });
+  Object.entries(histMap).filter(([k, v]) => k !== '_baseline' && v?.members?.length).sort((a, b) => b[0].localeCompare(a[0])).forEach(([wk, rs]) => { snaps.push({ id: `api-${wk}`, label: `Raid ${wk}`, items: (rs.members || []).map(m => ({ name: m.name, tag: m.tag, gold: Number(m.loot) || 0, hits: Number(m.attacks) || 0, limit: Number(m.limit) || 6, sub: `${m.attacks || 0}/${m.limit || 6} hits` })) }); });
   const tabsEl = document.getElementById('cbSnapTabs'), gridEl = document.getElementById('cbSnapGrid'), subEl = document.getElementById('cbSnapSubtitle');
-  if (!snaps.length) { if (subEl) subEl.textContent = `${month} • No snapshots`; if (tabsEl) tabsEl.innerHTML = ''; if (gridEl) gridEl.innerHTML = '<div class="py-10 text-center text-xs text-muted">No snapshots saved yet.</div>'; return; }
+  if (!snaps.length) { if (subEl) subEl.textContent = `${month} • No snapshots`; if (tabsEl) tabsEl.innerHTML = _snapMonthSelectHtml('raid'); if (gridEl) gridEl.innerHTML = '<div class="py-10 text-center text-xs text-muted">No snapshots saved yet.</div>'; return; }
   if (!snaps.some(s => s.id === cbSnapTab)) cbSnapTab = snaps[0].id;
-  const cur = snaps.find(s => s.id === cbSnapTab) || snaps[0];
-  const sorted = [...cur.items].filter(x => x.gold > 0).sort((a, b) => b.gold - a.gold || a.name.localeCompare(b.name));
+  const cur = snaps.find(s => s.id === cbSnapTab) || snaps[0], sorted = [...cur.items].filter(x => x.gold > 0).sort((a, b) => b.gold - a.gold || a.name.localeCompare(b.name));
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null, meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase(), meIt = meTag ? cur.items.find(x => String(x.tag || '').toUpperCase() === meTag) : null;
+  window._cbActiveSnapPayload = window._cbActiveSnapPayload || {};
+  window._cbActiveSnapPayload.raid = { id: cur.id, month, label: cur.label, items: cur.items };
   if (subEl) subEl.textContent = `${month} • ${sorted.length} players • ${(sorted.reduce((s, x) => s + x.gold, 0) / 1000).toFixed(0)}k gold`;
-  if (tabsEl) tabsEl.innerHTML = snaps.map(s => `<button type="button" onclick="setRaidSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
-  if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span><span class="font-mono text-zinc-400">${(x.gold / 1250).toFixed(1)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300">${x.gold.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No gold recorded.</div>';
+  if (tabsEl) tabsEl.innerHTML = _snapMonthSelectHtml('raid') + snaps.map(s => `<button type="button" onclick="setRaidSnapTab('${escapeHtml(s.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${s.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(s.label)}</button>`).join('');
+  const topBar = `<div class="mb-2.5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"><div class="min-w-0 truncate">${meIt ? `<span class="font-bold text-ink dark:text-zinc-100">You:</span> <span class="font-mono font-extrabold text-amber-700 dark:text-amber-300">${meIt.gold.toLocaleString()} (${(meIt.gold / 1250).toFixed(2)} pts)</span>` : `<span class="text-muted dark:text-zinc-400">${escapeHtml(cur.label)}</span>`}</div><button type="button" onclick="openSnapOnBoard('raid')" class="px-2.5 py-1 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold shrink-0 active:scale-95">Open Board ›</button></div>`;
+  if (gridEl) gridEl.innerHTML = topBar + (sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl p-2.5 ${String(x.tag || '').toUpperCase() === meTag ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span><span class="font-mono text-zinc-400">${(x.gold / 1250).toFixed(1)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-amber-700 dark:text-amber-300">${x.gold.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No gold recorded.</div>');
 }
 
 const CAPITAL_LEAGUE_XP = {
@@ -712,6 +753,12 @@ function getCapitalLeagueXp(name) {
   return CAPITAL_LEAGUE_XP[k] || 0;
 }
 function renderRaidBoard(d, month, sheetRows, sheetMap, canCopy) {
+  if (cbSnapInspect.raid) {
+    const sp = cbSnapInspect.raid, all = [...(sp.items || [])].sort((a, b) => b.gold - a.gold || a.name.localeCompare(b.name)), list = all.filter(x => !clanboardSearch || x.name.toLowerCase().includes(clanboardSearch) || String(x.tag || '').toLowerCase().includes(clanboardSearch)), totGold = all.reduce((n, x) => n + (Number(x.gold) || 0), 0), done6 = all.filter(x => x.hits && x.hits >= (x.limit || 6)).length;
+    const bar = `<div class="space-y-2 text-xs">${_snapBannerHtml('raid', sp)}<div class="flex items-center justify-between gap-2"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(sp.label)}</span><button type="button" onclick="openRaidSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+    const trs = list.length ? list.map((x, i) => `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3 pr-1 w-8"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${i + 1}</span></td><td class="py-1.5 px-2 min-w-0"><button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(x.name)}</div><div class="text-[10px] font-mono text-zinc-400">${escapeHtml(x.sub)}</div></button></td><td class="py-1.5 pl-2 pr-3 text-right whitespace-nowrap"><span class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${x.gold.toLocaleString()}</span><div class="text-[10px] font-mono text-amber-700 dark:text-amber-400">${(x.gold / 1250).toFixed(2)} pts</div></td></tr>`).join('') : '<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No snapshot raid gold recorded.</td></tr>';
+    return { title: 'Raid Snapshot', bar, tbl: `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3 pr-1 w-8">#</th><th class="py-2 px-2">Raider</th><th class="py-2 pl-2 pr-3 text-right">Gold / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`, stats: [['Total Gold', `${(totGold / 1000).toFixed(0)}k`, 'text-amber-600 dark:text-amber-400'], ['Total Pts', (totGold / 1250).toFixed(1), 'text-ink dark:text-zinc-100'], ['6/6 / Raiders', done6 ? `${done6} done` : `${all.length}`, 'text-emerald-600 dark:text-emerald-400']], footer: `Snapshot: ${list.length} of ${all.length} raiders` };
+  }
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const histMap = (window.raidHistoryCache && window.raidHistoryCache[mNode]) || {};
   const mergedByWk = new Map();
@@ -1053,24 +1100,24 @@ function renderCgRewardsModal() {
   bodyEl.innerHTML = summary + rowsHtml + '<p class="text-[9.5px] text-center text-zinc-400 pt-0.5">CoC API does not expose magic item stash • Scored via your TH/Hero/Lab profile + ◆ sell value.</p>';
 }
 function renderCgSnapshotsModal() {
-  const month = getClanboardMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
-  const d = window.clanInfoCache || {}, { rows } = getSheetMapForBoard();
+  const month = _getSnapMonth(), mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_'), cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
+  const d = window.clanInfoCache || {}, rows = sheetCache[month]?.players || [];
   document.getElementById('cbCgSnapSyncBtn')?.classList.toggle('hidden', !canCopyClanboard());
-  const nameMap = new Map();
-  (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag }));
-  rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
+  const nameMap = new Map(); (d.memberList || []).forEach(m => nameMap.set(cbFbK(m.tag), { name: m.name, tag: m.tag })); rows.forEach(r => nameMap.set(cbFbK(r.tag), { name: r.name, tag: r.tag }));
   const tabs = [
     { id: 'live', label: 'Live CG', items: Object.entries(cgHist.live || {}).map(([k, v]) => ({ ...(nameMap.get(k) || { name: v.name || '#' + k, tag: '#' + k }), val: Number(v.gain) || 0, sub: `Ach ${(v.val || 0).toLocaleString()}` })).filter(x => x.val > 0) },
     { id: 'base', label: 'Pre-CG Baseline', items: Object.entries(cgHist.baseline || {}).map(([k, v]) => ({ ...(nameMap.get(k) || { name: '#' + k, tag: '#' + k }), val: Number(v) || 0, sub: 'Lifetime Base' })).filter(x => x.val > 0) },
     { id: 'sheet', label: 'Sheet', items: rows.map(r => ({ name: r.name, tag: r.tag, val: r.cgRaw || 0, sub: `${(r.cgRaw / 100).toFixed(2)} pts` })).filter(x => x.val > 0) }
   ];
-  const cur = tabs.find(t => t.id === cbCgSnapTab) || tabs[0];
-  const sorted = [...cur.items].sort((a, b) => b.val - a.val || a.name.localeCompare(b.name));
+  const cur = tabs.find(t => t.id === cbCgSnapTab) || tabs[0], sorted = [...cur.items].sort((a, b) => b.val - a.val || a.name.localeCompare(b.name));
+  const curAcc = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null, meTag = (curAcc?.tag || (typeof getPinnedPlayer === 'function' ? getPinnedPlayer()?.tag : '') || '').toUpperCase(), meIt = meTag ? cur.items.find(x => String(x.tag || '').toUpperCase() === meTag) : null;
+  window._cbActiveSnapPayload = window._cbActiveSnapPayload || {};
+  window._cbActiveSnapPayload.cg = { id: cur.id, month, label: cur.label, items: cur.items };
   const subEl = document.getElementById('cbCgSnapSubtitle'), tabsEl = document.getElementById('cbCgSnapTabs'), gridEl = document.getElementById('cbCgSnapGrid');
   if (subEl) subEl.textContent = `${month} • ${sorted.length} players${cgHist.updatedAt ? ' • Synced ' + new Date(cgHist.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`;
-  if (tabsEl) tabsEl.innerHTML = tabs.map(t => `<button type="button" onclick="setCgSnapTab('${t.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${t.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(t.label)}</button>`).join('');
-  if (gridEl) gridEl.innerHTML = sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbCgSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 p-2.5"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">${x.val.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No snapshot data yet. Tap Sync to capture.</div>';
+  if (tabsEl) tabsEl.innerHTML = _snapMonthSelectHtml('cg') + tabs.map(t => `<button type="button" onclick="setCgSnapTab('${t.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${t.id === cur.id ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-line/60 dark:border-zinc-700'}">${escapeHtml(t.label)}</button>`).join('');
+  const topBar = cur.id !== 'base' ? `<div class="mb-2.5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"><div class="min-w-0 truncate">${meIt ? `<span class="font-bold text-ink dark:text-zinc-100">You:</span> <span class="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">${meIt.val.toLocaleString()} (${(meIt.val / 100).toFixed(2)} pts)</span>` : `<span class="text-muted dark:text-zinc-400">${escapeHtml(cur.label)}</span>`}</div><button type="button" onclick="openSnapOnBoard('cg')" class="px-2.5 py-1 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold shrink-0 active:scale-95">Open Board ›</button></div>` : '';
+  if (gridEl) gridEl.innerHTML = topBar + (sorted.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${sorted.map((x, i) => `<button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="closeModal('cbCgSnapshotsModal'); openProfileFromEl(this)" class="w-full text-left rounded-2xl p-2.5 ${String(x.tag || '').toUpperCase() === meTag ? 'bg-blue-50/80 dark:bg-zinc-800 ring-1 ring-blue-500/40' : 'bg-zinc-50 dark:bg-zinc-800/60'}"><div class="flex items-center justify-between gap-1 text-[10px]"><span class="font-bold text-ink dark:text-zinc-100 truncate">${i + 1}. ${escapeHtml(x.name)}</span></div><div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">${x.val.toLocaleString()}</span><span class="text-[9.5px] font-mono text-zinc-400 truncate">${escapeHtml(x.sub)}</span></div></button>`).join('')}</div>` : '<div class="py-10 text-center text-xs text-muted">No snapshot data yet.</div>');
 }
 
 window._cbNextRefreshAt = window._cbNextRefreshAt || {};
@@ -1114,6 +1161,12 @@ async function refreshActiveBoardOnly(tab) {
   }
 }
 function renderCgBoard(month, sheetRows, canCopy) {
+  if (cbSnapInspect.cg) {
+    const sp = cbSnapInspect.cg, all = [...(sp.items || [])].sort((a, b) => b.val - a.val || a.name.localeCompare(b.name)), list = all.filter(x => !clanboardSearch || x.name.toLowerCase().includes(clanboardSearch) || String(x.tag || '').toLowerCase().includes(clanboardSearch)), totCg = all.reduce((n, x) => n + (Number(x.val) || 0), 0);
+    const bar = `<div class="space-y-2 text-xs">${_snapBannerHtml('cg', sp)}<div class="flex items-center justify-between gap-2"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(sp.label)}</span><button type="button" onclick="openCgSnapshotsModal()" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0">Snapshots</button></div></div>`;
+    const trs = list.length ? list.map((x, i) => `<tr class="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/45"><td class="py-1.5 pl-3 pr-1 w-8"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold text-zinc-500">${i + 1}</span></td><td class="py-1.5 px-2 min-w-0"><button type="button" data-ptag="${escapeHtml(x.tag)}" data-pname="${escapeHtml(x.name)}" onclick="openProfileFromEl(this)" class="text-left w-full hover:opacity-80"><div class="font-bold text-xs text-ink dark:text-zinc-100 truncate">${escapeHtml(x.name)}</div><div class="text-[10px] font-mono text-zinc-400">${escapeHtml(x.sub)}</div></button></td><td class="py-1.5 pl-2 pr-3 text-right whitespace-nowrap"><span class="font-mono text-xs font-extrabold text-ink dark:text-zinc-100">${x.val.toLocaleString()}</span><div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">${(x.val / 100).toFixed(2)} pts</div></td></tr>`).join('') : '<tr><td colspan="3" class="py-12 text-center text-xs text-muted">No snapshot CG scores recorded.</td></tr>';
+    return { title: 'CG Snapshot', bar, tbl: `<table class="w-full text-left border-collapse"><thead class="sticky top-0 z-10"><tr class="border-b border-line dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"><th class="py-2 pl-3 pr-1 w-8">#</th><th class="py-2 px-2">Player</th><th class="py-2 pl-2 pr-3 text-right">Score / Pts</th></tr></thead><tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/80">${trs}</tbody></table>`, stats: [['4k+ Bonus', String(all.filter(x => x.val >= 4000).length), 'text-emerald-600 dark:text-emerald-400'], ['10k Maxed', String(all.filter(x => x.val >= 10000).length), 'text-amber-600 dark:text-amber-400'], ['Total CG', totCg.toLocaleString(), 'text-ink dark:text-zinc-100']], footer: `Snapshot: ${list.length} of ${all.length} players` };
+  }
   const mNode = String(month || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const cgHist = (window.cgHistoryCache && window.cgHistoryCache[mNode]) || {};
   const liveMap = cgHist.live || {};
