@@ -1829,8 +1829,9 @@ const CALC_TH_MAPS = {
 };
 const CALC_ORE_STEPS = [[0,0,0],[120,0,0],[240,20,0],[400,0,0],[600,0,0],[840,100,0],[1120,0,0],[1440,0,0],[1800,200,10],[1900,0,0],[2000,0,0],[2100,400,20],[2200,0,0],[2300,0,0],[2400,600,30],[2500,0,0],[2600,0,0],[2700,600,50],[2800,0,0],[2900,0,0],[3000,600,100],[3100,0,0],[3200,0,0],[3300,600,120],[3400,0,0],[3500,0,0],[3600,600,150]];
 let _calcState = null, _calcLastWidths = { g: 0, z: 0, q: 0 };
+let _scAnimPhase = 'off', _scAnimTimer = null;
 function _scBoltsSvg(on, cls = 'w-3.5 h-3.5') {
-  return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="${on ? '#38bdf8' : (typeof isDarkMode === 'function' && isDarkMode() ? '#71717a' : '#d4d4d8')}"><path d="M9.5 2L3.5 12h4.2L6.2 21l7.8-11H9.6L11.5 2H9.5zm8 3L12.8 13.5h3.5L15 21.5l6.5-9.5h-3.6L19.5 5h-2z"/></svg>`;
+  return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="${on ? '#38bdf8' : 'currentColor'}"><path d="M9.5 2L3.5 12.5h4L6 22l6.5-11h-4L9.5 2zm8 0L11.5 12.5h4L14 22l6.5-11h-4L17.5 2z"/></svg>`;
 }
 function _getCalcAcctPd() {
   const cur = typeof getVerifiedCocAccount === 'function' ? getVerifiedCocAccount() : null;
@@ -2025,12 +2026,28 @@ function calcSetMode(mode) {
 }
 function calcToggleAutoSpell(w) { if (_calcState) { if (w === 'zap') _calcState.autoZap = !_calcState.autoZap; if (w === 'eq') _calcState.autoEq = !_calcState.autoEq; renderBreakCalcPage(false); } }
 function calcSelectBuilding(id) {
+  clearTimeout(_scAnimTimer); _scAnimPhase = 'off';
   const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0], { th } = _getCalcAcctPd();
   _calcState.bId = b.id; _calcState.bLvl = _calcDefaultBldLvl(b, th); _calcState.bLvlManual = false; _calcState.supercharge = false;
   renderBreakCalcPage(false);
 }
 function calcToggleGear(id) { _calcState.eqOn[id] = !_calcState.eqOn[id]; renderBreakCalcPage(false); }
-function calcToggleSupercharge() { _calcState.supercharge = !_calcState.supercharge; renderBreakCalcPage(false); }
+function calcToggleSupercharge() {
+  clearTimeout(_scAnimTimer);
+  _calcState.supercharge = !_calcState.supercharge;
+  if (_calcState.supercharge) {
+    _scAnimPhase = 'added';
+    _scAnimTimer = setTimeout(() => {
+      _scAnimPhase = 'icons';
+      const btn = document.getElementById('calcScBtn');
+      if (btn && _calcState?.supercharge) {
+        btn.style.opacity = '0'; btn.style.transform = 'scale(0.88)';
+        setTimeout(() => { updateBreakCalcResultsOnly(); if (btn) { btn.style.opacity = '1'; btn.style.transform = 'scale(1)'; } }, 150);
+      }
+    }, 950);
+  } else { _scAnimPhase = 'off'; }
+  renderBreakCalcPage(false);
+}
 function calcClearCombo() { _calcState.eqOn = {}; _calcState.zapCnt = 0; _calcState.eqCnt = 0; _calcState.autoZap = false; _calcState.autoEq = false; renderBreakCalcPage(false); }
 function calcResetMyLevels() {
   const { pd } = _getCalcAcctPd(), prevMode = _calcState?.mode || 'manual';
@@ -2088,7 +2105,24 @@ function updateBreakCalcResultsOnly(deferBar = false) {
   if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}`;
   if (bMeta) bMeta.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl} • ${r.hp.toLocaleString()}`;
   if (bIc && !r.b.isCustom) bIc.innerHTML = _calcBldIconHtml(r.b, r.bLvl, 'w-10 h-10');
-  if (scBtn) { scBtn.className = `${r.hasSc ? '' : 'hidden '}w-6 h-6 rounded-md inline-flex items-center justify-center shrink-0 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`; scBtn.style.background = r.scOn ? 'rgba(56,189,248,0.12)' : ''; scBtn.innerHTML = _scBoltsSvg(r.scOn, 'w-3.5 h-3.5'); }
+  if (scBtn) {
+    const diff = r.hasSc ? Math.max(0, r.b.scHp - r.b.hps[r.b.hps.length - 1]) : 0;
+    scBtn.style.transition = 'all 220ms cubic-bezier(0.22,1,0.36,1)';
+    if (!r.hasSc) { scBtn.className = 'hidden'; }
+    else if (!r.scOn) {
+      scBtn.className = 'px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95';
+      scBtn.style.background = ''; scBtn.style.color = '';
+      scBtn.innerHTML = `${_scBoltsSvg(false, 'w-3 h-3')}<span>Supercharged?</span>`;
+    } else if (_scAnimPhase === 'added' && diff > 0) {
+      scBtn.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold inline-flex items-center shrink-0';
+      scBtn.style.background = 'rgba(56,189,248,0.14)'; scBtn.style.color = typeof isDarkMode === 'function' && isDarkMode() ? '#38bdf8' : '#0284c7';
+      scBtn.innerHTML = `<span>+${diff.toLocaleString()} HP</span>`;
+    } else {
+      scBtn.className = 'w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 active:scale-95';
+      scBtn.style.background = 'rgba(56,189,248,0.14)'; scBtn.style.color = '#38bdf8';
+      scBtn.innerHTML = _scBoltsSvg(true, 'w-3.5 h-3.5');
+    }
+  }
   CALC_EQ_GEAR.forEach(g => {
     const curLv = Math.max(1, Math.min(g.dmg.length, (_calcState.baseEqLvls?.[g.id] ?? _calcState.eqLvls[g.id]) || 1)), effLv = Math.max(1, Math.min(g.dmg.length, r.effEqLvls[g.id] || 1));
     const mult = (g.id === 'giant_arrow' && r.b.id === 'air_defense') ? 2 : 1, dStr = `${(g.dmg[effLv - 1] * mult).toLocaleString()}${mult > 1 ? ' (2×)' : ''}`;
