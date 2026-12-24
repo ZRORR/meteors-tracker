@@ -1966,10 +1966,19 @@ function _solveAutoPlan(b, hp) {
   if (curGearDmg >= hp && gearList.length) return { status: 'no_spells', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: 'Current equipment destroys it alone — no need for spells!' };
   const spCur = _findBestSpells(hp, curGearDmg, zLv, qLv, allowZ, allowQ);
   if (spCur.ok) {
+    const fmtSaved = (cur, nxt) => {
+      if (nxt.z === 0 && nxt.q === 0) return 'to need 0 spells';
+      const txt = [nxt.z ? `${nxt.z}× Zap` : '', nxt.q ? `${nxt.q}× EQ` : ''].filter(Boolean).join(' + ');
+      const dz = cur.z - nxt.z, dq = cur.q - nxt.q, sv = cur.cost - nxt.cost;
+      if (dz > 0 && dq === 0) return `to save ${dz}× Zap (→ ${txt})`;
+      if (dq > 0 && dz === 0) return `to save ${dq}× EQ (→ ${txt})`;
+      if (dz > 0 && dq > 0) return `to save ${dz}× Zap + ${dq}× EQ (→ ${txt})`;
+      return `for ${txt} (saves ${sv} spell${sv > 1 ? 's' : ''})`;
+    };
     const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, spCur.cost - 1);
     if (spUp) {
       const spTxt = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
-      tips.push(`Upgrade ${spTxt} (TH${th} cap) to save ${spCur.cost - spUp.sp.cost} spell${spCur.cost - spUp.sp.cost > 1 ? 's' : ''}`);
+      tips.push(`Upgrade ${spTxt} (TH${th} cap) ${fmtSaved(spCur, spUp.sp)}`);
     }
     let altUp = null;
     if (gearList.length) {
@@ -1980,7 +1989,7 @@ function _solveAutoPlan(b, hp) {
           let bestS = 0;
           for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(12, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
           const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
-          if (upL.ok && upL.lvlUps > 0) { const sv = spCur.cost - tc; altUp = { lvls: upL.lvls, ore: upL, goal: `to save ${sv} spell${sv > 1 ? 's' : ''}` }; break; }
+          if (upL.ok && upL.lvlUps > 0) { const spAlt = _findBestSpells(hp, upL.dmg, zLv, qLv, allowZ, allowQ); altUp = { lvls: upL.lvls, ore: upL, goal: fmtSaved(spCur, spAlt) }; break; }
         }
       }
     }
