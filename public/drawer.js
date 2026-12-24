@@ -1858,6 +1858,11 @@ function _calcOreCost(isEpic, fromLv, toLv) {
   return { shiny, glowy, starry, weight: shiny + glowy * 15 + starry * 150 };
 }
 function _fmtOreParts(o) { return [o.shiny ? `${o.shiny.toLocaleString()} Shiny` : '', o.glowy ? `${o.glowy.toLocaleString()} Glowy` : '', o.starry ? `${o.starry.toLocaleString()} Starry` : ''].filter(Boolean).join(' • '); }
+const CALC_ORE_ICONS = {'shiny': 'https://assets.clashk.ing/resources/shiny_ore.webp', 'glowy': 'https://assets.clashk.ing/resources/glowy_ore.webp', 'starry': 'https://assets.clashk.ing/resources/starry_ore.webp'};
+function _fmtOreHtml(o) {
+  const mk = (k, lbl, v) => v ? `<span class="inline-flex items-center gap-1"><img src="${CALC_ORE_ICONS[k]}" alt="${lbl}" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden')" class="w-3.5 h-3.5 object-contain shrink-0" /><span class="hidden text-[9.5px] opacity-75">${lbl}</span><span>${v.toLocaleString()}</span></span>` : '';
+  return [mk('shiny', 'Shiny', o.shiny), mk('glowy', 'Glowy', o.glowy), mk('starry', 'Starry', o.starry)].filter(Boolean).join('<span class="opacity-40">•</span>');
+}
 const _ZAP_TH_CAPS = {5:4,6:4,7:4,8:5,9:6,10:7,11:8,12:9,13:9,14:9,15:10,16:11,17:12,18:13,19:14};
 function _calcThCaps(th) {
   const h = Number(th) || 19;
@@ -2068,8 +2073,8 @@ function updateBreakCalcResultsOnly(deferBar = false) {
     if (!r.isAuto || !r.plan || r.plan.status === 'empty') { autoBox.classList.add('hidden'); autoBox.innerHTML = ''; }
     else {
       const baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
-      const ups = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (r.plan.lvls[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold">${escapeHtml(g.name)} Lv.${baseLvls[g.id] || 1}→${r.plan.lvls[g.id]}</span>`).join('');
-      const oreStr = _fmtOreParts(r.plan.ore), oreHtml = oreStr ? `<div class="text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100">Ore needed: <span class="text-blue-600 dark:text-sky-300">${escapeHtml(oreStr)}</span></div>` : '';
+      const ups = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id] && (r.plan.lvls[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-4 h-4 object-contain shrink-0" /><span>${escapeHtml(g.name)} Lv.${baseLvls[g.id] || 1}→${r.plan.lvls[g.id]}</span></span>`).join('');
+      const oreInner = _fmtOreHtml(r.plan.ore), oreHtml = oreInner ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore needed:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${oreInner}</span></div>` : '';
       const tipHtml = r.plan.tip ? `<div class="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">${escapeHtml(r.plan.tip)}</div>` : '';
       autoBox.innerHTML = (ups ? `<div class="flex flex-wrap gap-1">${ups}</div>` : '') + oreHtml + tipHtml;
       autoBox.classList.toggle('hidden', !autoBox.innerHTML);
