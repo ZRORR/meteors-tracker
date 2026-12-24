@@ -1934,10 +1934,10 @@ function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp, th = 19) {
         dfs(i + 1, dSum + d, sh + o.shiny, gl + o.glowy, st + o.starry, wt + o.weight, ups + (lv - bLv), ch);
       }
     };
-    dfs(0, 0, 0, 0, 0, 0, 0, {});
+    dfs(0, 0, 0, 0, 0, 0, 0, { ...baseLvls });
     if (best) return best;
   } else {
-    const lvs = {}; gearList.forEach(g => { lvs[g.id] = baseLvls[g.id] || 1; });
+    const lvs = { ...baseLvls }; gearList.forEach(g => { lvs[g.id] = baseLvls[g.id] || 1; });
     const sumD = () => gearList.reduce((s, g) => s + dmgOf(g, lvs[g.id]), 0);
     while (sumD() < targetHp) {
       let pick = null;
@@ -1957,7 +1957,7 @@ function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp, th = 19) {
       return { ok: true, lvls: lvs, dmg: sumD(), shiny: sh, glowy: gl, starry: st, lvlUps: ups };
     }
   }
-  const maxLvs = {}; let mD = 0, sh = 0, gl = 0, st = 0, ups = 0;
+  const maxLvs = { ...baseLvls }; let mD = 0, sh = 0, gl = 0, st = 0, ups = 0;
   gearList.forEach(g => { const mLv = capOf(g); maxLvs[g.id] = mLv; mD += dmgOf(g, mLv); const o = _calcOreCost(g.dmg.length > 18, baseLvls[g.id] || 1, mLv); sh += o.shiny; gl += o.glowy; st += o.starry; ups += mLv - (baseLvls[g.id] || 1); });
   return { ok: false, lvls: maxLvs, dmg: mD, shiny: sh, glowy: gl, starry: st, lvlUps: ups };
 }
@@ -2176,13 +2176,13 @@ function updateBreakCalcResultsOnly(deferBar = false) {
       scBtn.style.background = 'rgba(56,189,248,0.14)'; scBtn.style.color = typeof isDarkMode === 'function' && isDarkMode() ? '#38bdf8' : '#0284c7';
       scBtn.innerHTML = `<span>+${diff.toLocaleString()} HP</span>`;
     } else {
-      scBtn.className = 'w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 active:scale-95';
-      scBtn.style.background = 'rgba(56,189,248,0.14)'; scBtn.style.color = '#38bdf8';
+      scBtn.className = 'w-5 h-5 inline-flex items-center justify-center shrink-0';
+      scBtn.style.background = ''; scBtn.style.color = '#38bdf8';
       scBtn.innerHTML = _scBoltsSvg(true, 'w-3.5 h-3.5');
     }
   }
   CALC_EQ_GEAR.forEach(g => {
-    const curLv = Math.max(1, Math.min(g.dmg.length, (_calcState.baseEqLvls?.[g.id] ?? _calcState.eqLvls[g.id]) || 1)), effLv = Math.max(1, Math.min(g.dmg.length, r.effEqLvls[g.id] || 1));
+    const curLv = Math.max(1, Math.min(g.dmg.length, (_calcState.baseEqLvls?.[g.id] ?? _calcState.eqLvls[g.id]) || 1)), effLv = Math.max(1, Math.min(g.dmg.length, r.effEqLvls[g.id] || curLv));
     const mult = (g.id === 'giant_arrow' && r.b.id === 'air_defense') ? 2 : 1, dStr = `${(g.dmg[effLv - 1] * mult).toLocaleString()}${mult > 1 ? ' (2×)' : ''}`;
     const lbl = document.getElementById(`calcEqDmg_${g.id}`), sl = document.getElementById(`calcEqSl_${g.id}`);
     if (lbl) {
