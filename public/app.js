@@ -427,11 +427,22 @@ function getAnyOtherAccountUnread(activeTag) {
   const list = typeof getVerifiedAccountsList === 'function' ? getVerifiedAccountsList() : [];
   return list.some(a => { const t = String(a?.tag || '').toUpperCase(); return t && t !== cur && getUnreadCountForAccount(t, false) > 0; });
 }
-function getClanboardSig() {
-  const d = window.clanInfoCache; if (!d) return '';
+function getClanboardBoardSigs() {
+  const d = window.clanInfoCache; if (!d) return { war: '', raid: '', cg: '' };
   const w = d.war || {}, wb = d.warBoard || {}, r = d.raid || {};
   const wbHits = (wb.members || []).reduce((n, m) => n + (m.attacks || []).length, 0);
-  return [wb.state || w.state, wb.oppName || w.opp?.name || '', wb.startTime || '', w.clan?.stars || 0, w.opp?.stars || 0, wbHits, r.state || '', r.loot || 0, r.raids || 0].join(':');
+  const war = [wb.state || w.state, wb.oppName || w.opp?.name || '', wb.startTime || '', w.clan?.stars || 0, w.opp?.stars || 0, wbHits].join(':');
+  const raid = [r.state || '', r.loot || 0, r.raids || 0].join(':');
+  const m = typeof getClanboardMonth === 'function' ? getClanboardMonth() : '';
+  const cgNode = String(m || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cgLive = (cgNode && window.cgHistoryCache?.[cgNode]?.live) || {};
+  const cgSum = Object.values(cgLive).reduce((n, x) => n + (Number(x?.gain) || 0), 0);
+  const cg = cgSum > 0 ? String(cgSum) : '';
+  return { war, raid, cg };
+}
+function getClanboardSig() {
+  const b = getClanboardBoardSigs();
+  return b.war || b.raid ? `${b.war}:${b.raid}` : '';
 }
 function getTrackerSig() {
   const ov = (overviewSummaries || []).map(s => s.month + ':' + s.topSpot + ':' + s.points).join('|');
@@ -460,20 +471,44 @@ function getMissedNotifSig() {
 }
 function markViewSeen(kind) {
   const s = _readSeenMap();
-  if (kind === 'clanboard') { const sig = getClanboardSig(); if (sig) s.cbSig = sig; }
+  if (kind === 'clanboard') {
+    const b = getClanboardBoardSigs(), curT = typeof clanboardTab !== 'undefined' ? clanboardTab : 'war';
+    if (curT === 'war' && b.war) s.cbWarSig = b.war;
+    if (curT === 'raid' && b.raid) s.cbRaidSig = b.raid;
+    if (curT === 'cg' && b.cg) s.cbCgSig = b.cg;
+    const sig = getClanboardSig(); if (sig) s.cbSig = sig;
+  }
   if (kind === 'tracker') { const sig = getTrackerSig(); if (sig) s.trkSig = sig; }
   if (kind === 'settings') { s.notifSig = getMissedNotifSig(); }
   _writeSeenMap(s); syncUnreadIndicators();
 }
 function syncUnreadIndicators() {
   const isGuest = typeof isAuthGateActive === 'function' && isAuthGateActive();
-  const s = _readSeenMap(), cbSig = isGuest ? '' : getClanboardSig(), trkSig = isGuest ? '' : getTrackerSig(), notifSig = isGuest ? '' : getMissedNotifSig();
+  const s = _readSeenMap(), cbSigs = isGuest ? { war: '', raid: '', cg: '' } : getClanboardBoardSigs(), cbSig = isGuest ? '' : getClanboardSig(), trkSig = isGuest ? '' : getTrackerSig(), notifSig = isGuest ? '' : getMissedNotifSig();
   if (cbSig && s.cbSig === undefined) s.cbSig = cbSig;
+  if (cbSigs.war && s.cbWarSig === undefined) s.cbWarSig = cbSigs.war;
+  if (cbSigs.raid && s.cbRaidSig === undefined) s.cbRaidSig = cbSigs.raid;
+  if (cbSigs.cg && s.cbCgSig === undefined) s.cbCgSig = cbSigs.cg;
   if (trkSig && (s.trkSig === undefined || (!String(s.trkSig).includes('#') && trkSig.includes('#') && currentMainView !== 'tracker'))) s.trkSig = trkSig;
-  if (currentMainView === 'clanboard' && cbSig) s.cbSig = cbSig;
+  const curCbT = typeof clanboardTab !== 'undefined' ? clanboardTab : 'war';
+  if (currentMainView === 'clanboard') {
+    if (curCbT === 'war' && cbSigs.war) s.cbWarSig = cbSigs.war;
+    if (curCbT === 'raid' && cbSigs.raid) s.cbRaidSig = cbSigs.raid;
+    if (curCbT === 'cg' && cbSigs.cg) s.cbCgSig = cbSigs.cg;
+    if (cbSig) s.cbSig = cbSig;
+  }
   if (currentMainView === 'tracker' && trkSig) s.trkSig = trkSig;
   _writeSeenMap(s);
-  const cbNew = Boolean(cbSig && s.cbSig && cbSig !== s.cbSig && currentMainView !== 'clanboard');
+  const cbBoardNew = {
+    war: Boolean(cbSigs.war && s.cbWarSig && cbSigs.war !== s.cbWarSig && !(currentMainView === 'clanboard' && curCbT === 'war')),
+    raid: Boolean(cbSigs.raid && s.cbRaidSig && cbSigs.raid !== s.cbRaidSig && !(currentMainView === 'clanboard' && curCbT === 'raid')),
+    cg: Boolean(cbSigs.cg && s.cbCgSig && cbSigs.cg !== s.cbCgSig && !(currentMainView === 'clanboard' && curCbT === 'cg'))
+  };
+  const cbNew = cbBoardNew.war || cbBoardNew.raid || cbBoardNew.cg;
+  ['war', 'raid', 'cg'].forEach(k => {
+    document.querySelector(`#drawerClanboardSub [data-cb-nav="${k}"] .cb-sub-new`)?.classList.toggle('hidden', !cbBoardNew[k]);
+    document.querySelector(`#cbMobileTabs [data-cb-tab="${k}"] .cb-tab-dot`)?.classList.toggle('hidden', !cbBoardNew[k]);
+  });
   const trkNew = Boolean(trkSig && s.trkSig && trkSig !== s.trkSig && currentMainView !== 'tracker');
   const setNew = Boolean(notifSig && notifSig !== (s.notifSig || ''));
   const curTag = getActiveWatchTag(), curInClan = !curTag || isAcctInClan(curTag);

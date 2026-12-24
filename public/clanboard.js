@@ -178,6 +178,7 @@ function setClanboardTab(t, opts = {}) {
   if (!opts.skipUrl && typeof updateUrlMonth === 'function') {
     updateUrlMonth('', { view: 'clanboard', cbTab: t, replace: Boolean(opts.replace) });
   }
+  if (typeof markViewSeen === 'function') markViewSeen('clanboard');
   if (typeof syncDrawerControls === 'function') syncDrawerControls();
   window.scrollTo(0, 0);
   renderClanboard({ animateTab: true });
@@ -490,9 +491,9 @@ function renderWarBoard(d, canCopy) {
     const chip = (lbl, done) => `<span class="rounded-lg px-1.5 py-1 text-center font-mono text-[9.5px] font-bold ${done ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}">${lbl}</span>`;
     const oreRow = (lbl, o, cls) => `<div class="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-2 py-1.5 text-center space-y-0.5"><div class="text-[9px] font-bold uppercase ${cls}">${lbl}</div><div class="font-mono text-[10px] font-extrabold text-ink dark:text-zinc-100 tabular-nums inline-flex items-center justify-center gap-1">${oreIconHtml(0, 'w-3 h-3')}${o[0].toLocaleString()}</div><div class="font-mono text-[9px] text-zinc-500 dark:text-zinc-400 tabular-nums flex items-center justify-center gap-1.5"><span class="inline-flex items-center gap-0.5">${oreIconHtml(1, 'w-2.5 h-2.5')}${o[1]}</span><span class="inline-flex items-center gap-0.5">${oreIconHtml(2, 'w-2.5 h-2.5')}${o[2]}</span></div></div>`;
     extraStatHtml = `<div class="col-span-3 rounded-2xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3 shadow-apple space-y-2">` +
-      `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100 inline-flex items-center gap-1.5">${xpIconHtml('w-4 h-4')}War Rewards</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">${xpBadge}</span></div>` +
+      `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100">War Rewards</span><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">${xpBadge}</span></div>` +
       `<div class="grid grid-cols-4 gap-1">${chip(`Bases +${wx.baseXp}`, wx.clearedCount > 0)}${chip(`40% +10`, wx.xp40 > 0)}${chip(`60% +25`, wx.xp60 > 0)}${chip(`Win +50`, wx.didWin)}</div>` +
-      `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${escapeHtml(oreTitle)} (Est.)</span><span class="inline-flex items-center gap-1">Max ${xpIconHtml('w-3 h-3')}${wx.maxWinXp}</span></div>` +
+      `<div class="flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400"><span>${escapeHtml(oreTitle)} (Est.)</span><span>Max ${wx.maxWinXp}</span></div>` +
       `<div class="grid grid-cols-3 gap-1.5">${oreRow('Win 100%', showOre.win, 'text-emerald-600 dark:text-emerald-400')}${oreRow('Draw 75%', showOre.draw, 'text-amber-600 dark:text-amber-400')}${oreRow('Loss 50%', showOre.loss, 'text-rose-500 dark:text-rose-400')}</div>` +
       `<button type="button" onclick="openWarRewardsModal()" class="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-ink dark:text-zinc-100 active:scale-[0.99] transition-all"><span>Clan XP &amp; Roster Ore Details</span><span class="font-bold text-blue-600 dark:text-white">Details ›</span></button>` +
     `</div>`;
@@ -523,7 +524,10 @@ function oreIconHtml(idx, cls = 'w-3 h-3') {
 function getWarBaseXpByTh(th) {
   if (!th || th < 1) return 0;
   if (th <= 5) return 1;
-  if (th >= 15) return 11;
+  if (th >= 13) return 11;
+  if (th === 12) return 10;
+  if (th === 11) return 9;
+  if (th === 10) return 7;
   return th - 4;
 }
 function calcAttackOre(defTh, stars, dest) {
@@ -1241,7 +1245,7 @@ function renderClanboard(opts = {}) {
       <div class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
         <div class="rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-3.5 sm:p-4 shadow-apple space-y-2.5">
           <div class="flex items-center justify-between gap-2"><h2 id="cbBoardTitle" class="text-lg font-extrabold tracking-tight text-ink dark:text-zinc-100">War Board</h2><span id="cbMonthPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span></div>
-          <div id="cbMobileTabs" class="lg:hidden inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${mTabCls('war')}">War</button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${mTabCls('raid')}">Raid</button>${isMeteors ? `<button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${mTabCls('cg')}">CG</button>` : ''}</div>
+          <div id="cbMobileTabs" class="lg:hidden inline-flex p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800 w-full"><button type="button" data-cb-tab="war" onclick="setClanboardTab('war')" class="${mTabCls('war')}">War<span class="cb-tab-dot hidden w-1.5 h-1.5 rounded-full bg-rose-500 ml-1 inline-block align-middle"></span></button><button type="button" data-cb-tab="raid" onclick="setClanboardTab('raid')" class="${mTabCls('raid')}">Raid<span class="cb-tab-dot hidden w-1.5 h-1.5 rounded-full bg-rose-500 ml-1 inline-block align-middle"></span></button>${isMeteors ? `<button type="button" data-cb-tab="cg" onclick="setClanboardTab('cg')" class="${mTabCls('cg')}">CG<span class="cb-tab-dot hidden w-1.5 h-1.5 rounded-full bg-rose-500 ml-1 inline-block align-middle"></span></button>` : ''}</div>
           <div class="relative"><svg class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="cbSearchInput" type="text" value="${escapeHtml(clanboardSearch)}" oninput="onClanboardSearch(this.value)" placeholder="Filter player name or #Tag..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/80 text-xs text-ink dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none" /><button id="cbSearchClearBtn" type="button" onclick="clearClanboardSearch()" class="${clanboardSearch ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">✕</button></div>
           <div id="cbSubBar"></div>
         </div>
