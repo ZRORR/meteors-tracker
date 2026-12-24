@@ -1969,11 +1969,7 @@ function _solveAutoPlan(b, hp) {
     const fmtSaved = (cur, nxt) => {
       if (nxt.z === 0 && nxt.q === 0) return 'to need 0 spells';
       const txt = [nxt.z ? `${nxt.z}× Zap` : '', nxt.q ? `${nxt.q}× EQ` : ''].filter(Boolean).join(' + ');
-      const dz = cur.z - nxt.z, dq = cur.q - nxt.q, sv = cur.cost - nxt.cost;
-      if (dz > 0 && dq === 0) return `to save ${dz}× Zap (→ ${txt})`;
-      if (dq > 0 && dz === 0) return `to save ${dq}× EQ (→ ${txt})`;
-      if (dz > 0 && dq > 0) return `to save ${dz}× Zap + ${dq}× EQ (→ ${txt})`;
-      return `for ${txt} (saves ${sv} spell${sv > 1 ? 's' : ''})`;
+      return `for ${nxt.cost} spell${nxt.cost > 1 ? 's' : ''} (${cur.cost}→${nxt.cost}: ${txt})`;
     };
     const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, spCur.cost - 1);
     if (spUp) {
@@ -1985,7 +1981,7 @@ function _solveAutoPlan(b, hp) {
       const up0 = _findMinOreUpgrade(b.id, gearList, baseLvls, hp, th);
       if (up0.ok && up0.lvlUps > 0) altUp = { lvls: up0.lvls, ore: up0, goal: 'to need 0 spells' };
       else if (spCur.cost > 1) {
-        for (let tc = spCur.cost - 1; tc >= 1; tc--) {
+        for (let tc = 1; tc < spCur.cost; tc++) {
           let bestS = 0;
           for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(12, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
           const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
@@ -2076,7 +2072,7 @@ function updateBreakCalcResultsOnly(deferBar = false) {
       const sp = [r.plan.z ? `${r.plan.z}× Zap` : '', r.plan.q ? `${r.plan.q}× EQ` : ''].filter(Boolean).join(' + ');
       if (r.plan.status === 'empty') { stText = 'Tap Equipment or Spells below'; stCls = 'text-zinc-400'; }
       else if (r.plan.status === 'no_spells') { stText = 'Enough! No need for spells ✓'; stCls = 'text-emerald-600 dark:text-emerald-400'; }
-      else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { stText = `Current Gear OK • Needs ${sp}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
+      else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { const nSp = r.plan.z + r.plan.q; stText = `Current Gear OK • Needs ${sp}${nSp > 1 ? ` (${nSp} spells)` : ''}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
       else if (r.plan.status === 'upgrade_sp') { stText = `Needs Spell Lv Up • ${sp}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Gear Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else { stText = `Short by ${r.rem.toLocaleString()} HP`; stCls = 'text-rose-500'; }
