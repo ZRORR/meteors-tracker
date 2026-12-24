@@ -1865,6 +1865,12 @@ function _fmtOreHtml(o) {
   return [mk('shiny', 'Shiny', o.shiny), mk('glowy', 'Glowy', o.glowy), mk('starry', 'Starry', o.starry)].filter(Boolean).join('<span class="opacity-40">•</span>');
 }
 const _ZAP_TH_CAPS = {5:4,6:4,7:4,8:5,9:6,10:7,11:8,12:9,13:9,14:9,15:10,16:11,17:12,18:13,19:14};
+const _OWN_SPELL_CAPS = {5:2,6:4,7:6,8:7,9:9};
+const _CC_SPELL_CAPS = {8:1,9:1,10:1,11:2,12:2,13:2,14:3,15:3,16:3,17:3,18:4,19:4};
+function _calcSpellCaps(th) {
+  const h = Number(th) || 19, own = h >= 10 ? 11 : (_OWN_SPELL_CAPS[h] || 0), cc = h >= 18 ? 4 : (_CC_SPELL_CAPS[h] || 0);
+  return { own, cc, total: own + cc };
+}
 function _calcThCaps(th) {
   const h = Number(th) || 19;
   return {
@@ -1887,16 +1893,19 @@ function _initCalcStateFromPd(pd, keepTarget = false) {
     eqCnt: keepTarget && pr ? pr.eqCnt : 0, eqLvl: baseEqLvl, baseEqLvl, autoZap: keepTarget && pr ? Boolean(pr.autoZap) : false, autoEq: keepTarget && pr ? Boolean(pr.autoEq) : false
   };
 }
-function _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ) {
-  let best = null; const maxQ = allowQ ? 4 : 0, maxZ = allowZ ? 12 : 0, zPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, zLv)) - 1];
+function _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ, maxTotal = 15) {
+  let best = null, maxFail = { z: 0, q: 0, zDmg: 0, qDmg: 0, tot: -1 };
+  const maxQ = allowQ ? Math.min(4, maxTotal) : 0, maxZ = allowZ ? Math.min(15, maxTotal) : 0;
+  const zPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, zLv)) - 1];
   for (let q = 0; q <= maxQ; q++) {
-    const qDmg = Math.round(hp * (_calcEqPctSum(qLv, q) / 100));
-    for (let z = 0; z <= maxZ; z++) {
-      const zDmg = z * zPer;
-      if (gearDmg + qDmg + zDmg >= hp) { const cost = z + q; if (!best || cost < best.cost || (cost === best.cost && q > best.q)) best = { ok: true, z, q, zDmg, qDmg, cost }; break; }
+    const qDmg = Math.round(hp * (_calcEqPctSum(qLv, q) / 100)), zLim = Math.min(maxZ, maxTotal - q);
+    for (let z = 0; z <= zLim; z++) {
+      const zDmg = z * zPer, tot = qDmg + zDmg;
+      if (tot > maxFail.tot) maxFail = { z, q, zDmg, qDmg, tot };
+      if (gearDmg + tot >= hp) { const cost = z + q; if (!best || cost < best.cost || (cost === best.cost && q > best.q)) best = { ok: true, z, q, zDmg, qDmg, cost }; break; }
     }
   }
-  return best || { ok: false, z: maxZ, q: maxQ, zDmg: maxZ * zPer, qDmg: Math.round(hp * (_calcEqPctSum(qLv, maxQ) / 100)), cost: maxZ + maxQ };
+  return best || { ok: false, z: maxFail.z, q: maxFail.q, zDmg: maxFail.zDmg, qDmg: maxFail.qDmg, cost: maxFail.z + maxFail.q };
 }
 function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp, th = 19) {
   if (targetHp <= 0) return { ok: true, lvls: { ...baseLvls }, dmg: 0, shiny: 0, glowy: 0, starry: 0, lvlUps: 0 };
@@ -1956,7 +1965,8 @@ function _findSpellUpgrade(hp, gearDmg, zBase, qBase, zCap, qCap, allowZ, allowQ
   return best;
 }
 function _solveAutoPlan(b, hp) {
-  const th = _calcState.th || 19, caps = _calcThCaps(th), gearList = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id]), baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
+  const th = _calcState.th || 19, caps = _calcThCaps(th), spCaps = _calcSpellCaps(th), maxSp = spCaps.total;
+  const gearList = CALC_EQ_GEAR.filter(g => _calcState.eqOn[g.id]), baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
   const allowZ = Boolean(_calcState.autoZap) && !b.zapImmune, allowQ = Boolean(_calcState.autoEq);
   const zLv = _calcState.baseZapLvl || _calcState.zapLvl, qLv = Math.min(5, _calcState.baseEqLvl || _calcState.eqLvl);
   const zCap = Math.max(zLv, caps.zap), qCap = Math.max(qLv, caps.eq);
@@ -1964,14 +1974,14 @@ function _solveAutoPlan(b, hp) {
   const curGearDmg = gearList.reduce((s, g) => s + dmgOf(g, baseLvls[g.id] || 1), 0);
   if (!gearList.length && !allowZ && !allowQ) return { status: 'empty', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: '' };
   if (curGearDmg >= hp && gearList.length) return { status: 'no_spells', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: 'Current equipment destroys it alone — no need for spells!' };
-  const spCur = _findBestSpells(hp, curGearDmg, zLv, qLv, allowZ, allowQ);
+  const spCur = _findBestSpells(hp, curGearDmg, zLv, qLv, allowZ, allowQ, maxSp);
   if (spCur.ok) {
     const fmtSaved = (cur, nxt) => {
       if (nxt.z === 0 && nxt.q === 0) return 'to need 0 spells';
       const txt = [nxt.z ? `${nxt.z}× Zap` : '', nxt.q ? `${nxt.q}× EQ` : ''].filter(Boolean).join(' + ');
       return `for ${nxt.cost} spell${nxt.cost > 1 ? 's' : ''} (${cur.cost}→${nxt.cost}: ${txt})`;
     };
-    const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, spCur.cost - 1);
+    const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, Math.min(maxSp, spCur.cost - 1));
     if (spUp) {
       const spTxt = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
       tips.push(`Upgrade ${spTxt} (TH${th} cap) ${fmtSaved(spCur, spUp.sp)}`);
@@ -1983,27 +1993,27 @@ function _solveAutoPlan(b, hp) {
       else if (spCur.cost > 1) {
         for (let tc = 1; tc < spCur.cost; tc++) {
           let bestS = 0;
-          for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(12, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
+          for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(maxSp, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
           const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
-          if (upL.ok && upL.lvlUps > 0) { const spAlt = _findBestSpells(hp, upL.dmg, zLv, qLv, allowZ, allowQ); altUp = { lvls: upL.lvls, ore: upL, goal: fmtSaved(spCur, spAlt) }; break; }
+          if (upL.ok && upL.lvlUps > 0) { const spAlt = _findBestSpells(hp, upL.dmg, zLv, qLv, allowZ, allowQ, maxSp); altUp = { lvls: upL.lvls, ore: upL, goal: fmtSaved(spCur, spAlt) }; break; }
         }
       }
     }
     return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: tips.join(' • '), altUp };
   }
-  const spUpOnly = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, 16);
+  const spUpOnly = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, maxSp);
   if (spUpOnly) {
-    const p = [spUpOnly.zLv > zLv ? `Zap Lv.${zLv}→${spUpOnly.zLv}` : '', spUpOnly.qLv > qLv ? `EQ Lv.${qLv}→${spUpOnly.qLv}` : ''].filter(Boolean).join(' + ');
-    return { status: 'upgrade_sp', lvls: { ...baseLvls }, z: spUpOnly.sp.z, q: spUpOnly.sp.q, zLv: spUpOnly.zLv, qLv: spUpOnly.qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: `Adjusted within TH${th} cap: ${p}` };
+    const spTxt = [spUpOnly.zLv > zLv ? `Zap Lv.${zLv}→${spUpOnly.zLv}` : '', spUpOnly.qLv > qLv ? `EQ Lv.${qLv}→${spUpOnly.qLv}` : ''].filter(Boolean).join(' + ');
+    return { status: 'upgrade_sp', lvls: { ...baseLvls }, z: spUpOnly.sp.z, q: spUpOnly.sp.q, zLv: spUpOnly.zLv, qLv: spUpOnly.qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: `Adjusted within TH${th} cap: ${spTxt}` };
   }
-  const spCap = _findBestSpells(hp, curGearDmg, zCap, qCap, allowZ, allowQ);
+  const spCap = _findBestSpells(hp, curGearDmg, zCap, qCap, allowZ, allowQ, maxSp);
   const upCur = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCur.zDmg - spCur.qDmg), th);
   const upCap = upCur.ok ? upCur : _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCap.zDmg - spCap.qDmg), th);
   if (upCap.ok) {
-    const spFin = _findSpellUpgrade(hp, upCap.dmg, zLv, qLv, zCap, qCap, allowZ, allowQ, 16) || { zLv, qLv, sp: _findBestSpells(hp, upCap.dmg, zLv, qLv, allowZ, allowQ) };
+    const spFin = _findSpellUpgrade(hp, upCap.dmg, zLv, qLv, zCap, qCap, allowZ, allowQ, maxSp) || { zLv, qLv, sp: _findBestSpells(hp, upCap.dmg, zLv, qLv, allowZ, allowQ, maxSp) };
     return { status: 'upgrade_eq', lvls: upCap.lvls, z: spFin.sp.z, q: spFin.sp.q, zLv: spFin.zLv, qLv: spFin.qLv, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: spFin.sp.cost === 0 && (allowZ || allowQ) ? 'No need for spells at this level!' : `Capped at TH${th} max levels` };
   }
-  return { status: 'impossible', lvls: upCap.lvls, z: spCap.z, q: spCap.q, zLv: zCap, qLv: qCap, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: b.zapImmune && _calcState.autoZap && !allowQ && !gearList.length ? `Target is Zap-immune — tap Equipment or Earthquake` : `Not enough even at TH${th} cap — add Equipment or Spells` };
+  return { status: 'impossible', lvls: upCap.lvls, z: spCap.z, q: spCap.q, zLv: zCap, qLv: qCap, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: b.zapImmune && _calcState.autoZap && !allowQ && !gearList.length ? 'Target is Zap-immune — tap Equipment or Earthquake' : `Not enough at TH${th} cap (${maxSp} spells max) — add Equipment or Spells` };
 }
 function _calcOutcome() {
   const b = CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0];
@@ -2072,7 +2082,7 @@ function updateBreakCalcResultsOnly(deferBar = false) {
       const sp = [r.plan.z ? `${r.plan.z}× Zap` : '', r.plan.q ? `${r.plan.q}× EQ` : ''].filter(Boolean).join(' + ');
       if (r.plan.status === 'empty') { stText = 'Tap Equipment or Spells below'; stCls = 'text-zinc-400'; }
       else if (r.plan.status === 'no_spells') { stText = 'Enough! No need for spells ✓'; stCls = 'text-emerald-600 dark:text-emerald-400'; }
-      else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { const nSp = r.plan.z + r.plan.q; stText = `Current Gear OK • Needs ${sp}${nSp > 1 ? ` (${nSp} spells)` : ''}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
+      else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { const nSp = r.plan.z + r.plan.q, sc = _calcSpellCaps(_calcState.th); stText = `Current Gear OK • Needs ${sp}${nSp > 1 ? ` (${nSp} spells${nSp > sc.own ? ', CC included' : ''})` : ''}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
       else if (r.plan.status === 'upgrade_sp') { stText = `Needs Spell Lv Up • ${sp}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Gear Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
       else { stText = `Short by ${r.rem.toLocaleString()} HP`; stCls = 'text-rose-500'; }
@@ -2090,7 +2100,12 @@ function updateBreakCalcResultsOnly(deferBar = false) {
     _calcLastWidths = { g: gW, z: zW, q: qW };
   }
   const chEl = document.getElementById('calcChipsRow');
-  if (chEl) { const chip = (c, l, v) => v > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${c}"></span>${l} ${v.toLocaleString()}</span>` : ''; chEl.innerHTML = [chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg)].filter(Boolean).join('') || 'Select gear or spells'; }
+  if (chEl) {
+    const chip = (c, l, v) => v > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${c}"></span>${l} ${v.toLocaleString()}</span>` : '';
+    const spUsed = r.zapCnt + r.eqCnt, sc = _calcSpellCaps(_calcState.th);
+    const ccBadge = spUsed > sc.own ? (spUsed <= sc.total ? `<span class="px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-sky-300 text-[9.5px] font-bold">CC included (${spUsed - sc.own}/${sc.cc})</span>` : `<span class="px-1.5 py-0.5 rounded-full bg-rose-500/10 text-rose-500 text-[9.5px] font-bold">Over TH${_calcState.th} cap (${spUsed}/${sc.total})</span>`) : '';
+    chEl.innerHTML = ([chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg),ccBadge].filter(Boolean).join('')) || 'Select gear or spells';
+  }
   const autoBox = document.getElementById('calcAutoBox');
   if (autoBox) {
     if (!r.isAuto || !r.plan || r.plan.status === 'empty') { autoBox.classList.add('hidden'); autoBox.innerHTML = ''; }
