@@ -1831,7 +1831,7 @@ const CALC_TH_MAPS = {
 };
 const CALC_ORE_STEPS = [[0,0,0],[120,0,0],[240,20,0],[400,0,0],[600,0,0],[840,100,0],[1120,0,0],[1440,0,0],[1800,200,10],[1900,0,0],[2000,0,0],[2100,400,20],[2200,0,0],[2300,0,0],[2400,600,30],[2500,0,0],[2600,0,0],[2700,600,50],[2800,0,0],[2900,0,0],[3000,600,100],[3100,0,0],[3200,0,0],[3300,600,120],[3400,0,0],[3500,0,0],[3600,600,150]];
 let _calcState = null, _calcLastWidths = { g: 0, z: 0, q: 0 };
-let _scAnimPhase = 'off', _scAnimTimer = null;
+let _scAnimPhase = 'off', _scAnimTimer = null, _scPourRaf = null, _scAnimHp = null, _scPourRem = 0;
 function _scBoltsSvg(on, cls = 'w-3.5 h-3.5') {
   return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="${on ? '#38bdf8' : 'currentColor'}"><path d="M9.5 2L3.5 12.5h4L6 22l6.5-11h-4L9.5 2zm8 0L11.5 12.5h4L14 22l6.5-11h-4L17.5 2z"/></svg>`;
 }
@@ -2050,7 +2050,8 @@ function _calcOutcome() {
   const b = CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0];
   const bLvl = Math.max(1, Math.min(b.hps.length, _calcState.bLvl || b.hps.length));
   const hasSc = Boolean(b.scHp && bLvl === b.hps.length), scOn = hasSc && Boolean(_calcState.supercharge);
-  const hp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : (scOn ? b.scHp : b.hps[bLvl - 1]);
+  const _baseHp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : (scOn ? b.scHp : b.hps[bLvl - 1]);
+  const hp = (!b.isCustom && _scAnimHp !== null) ? _scAnimHp : _baseHp;
   const isAuto = _calcState.mode === 'auto', plan = isAuto ? _solveAutoPlan(b, hp) : null;
   const effEqLvls = isAuto ? plan.lvls : _calcState.eqLvls, zapLvl = isAuto ? (plan.zLv || _calcState.baseZapLvl || _calcState.zapLvl) : _calcState.zapLvl, zapCnt = isAuto ? plan.z : _calcState.zapCnt;
   const eqLvl = isAuto ? Math.min(5, plan.qLv || _calcState.baseEqLvl || _calcState.eqLvl) : _calcState.eqLvl, eqCnt = isAuto ? plan.q : _calcState.eqCnt;
@@ -2074,27 +2075,42 @@ function calcSetMode(mode) {
 }
 function calcToggleAutoSpell(w) { if (_calcState) { if (w === 'zap') _calcState.autoZap = !_calcState.autoZap; if (w === 'eq') _calcState.autoEq = !_calcState.autoEq; renderBreakCalcPage(false); } }
 function calcSelectBuilding(id) {
-  clearTimeout(_scAnimTimer); _scAnimPhase = 'off';
+  clearTimeout(_scAnimTimer); cancelAnimationFrame(_scPourRaf); _scAnimPhase = 'off'; _scAnimHp = null; _scPourRem = 0;
   const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0], { th } = _getCalcAcctPd();
   _calcState.bId = b.id; _calcState.bLvl = _calcDefaultBldLvl(b, th); _calcState.bLvlManual = false; _calcState.supercharge = false;
   renderBreakCalcPage(false);
 }
 function calcToggleGear(id) { _calcState.eqOn[id] = !_calcState.eqOn[id]; renderBreakCalcPage(false); }
 function calcToggleSupercharge() {
-  clearTimeout(_scAnimTimer);
+  const b = CALC_BUILDINGS.find(x => x.id === _calcState?.bId);
+  if (!b || !b.scHp) return;
+  clearTimeout(_scAnimTimer); cancelAnimationFrame(_scPourRaf);
+  const baseHp = b.hps[b.hps.length - 1], diff = Math.max(0, b.scHp - baseHp);
+  const prevHp = _scAnimHp !== null ? _scAnimHp : (_calcState.supercharge ? b.scHp : baseHp);
   _calcState.supercharge = !_calcState.supercharge;
-  if (_calcState.supercharge) {
-    _scAnimPhase = 'added';
-    _scAnimTimer = setTimeout(() => {
-      _scAnimPhase = 'icons';
-      const btn = document.getElementById('calcScBtn');
-      if (btn && _calcState?.supercharge) {
-        btn.style.opacity = '0'; btn.style.transform = 'scale(0.88)';
-        setTimeout(() => { updateBreakCalcResultsOnly(); if (btn) { btn.style.opacity = '1'; btn.style.transform = 'scale(1)'; } }, 150);
-      }
-    }, 950);
-  } else { _scAnimPhase = 'off'; }
-  renderBreakCalcPage(false);
+  const targetHp = _calcState.supercharge ? b.scHp : baseHp, dur = _calcState.supercharge ? 620 : 420, t0 = performance.now();
+  _scAnimPhase = _calcState.supercharge ? 'added' : 'off';
+  const btn = document.getElementById('calcScBtn');
+  if (btn?.animate) btn.animate([{ transform: 'scale(0.86)', opacity: 0.65 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+  const step = (now) => {
+    const raw = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - raw, 3);
+    _scAnimHp = Math.round(prevHp + (targetHp - prevHp) * e);
+    _scPourRem = _calcState.supercharge ? Math.max(0, Math.round(diff * (1 - e))) : 0;
+    updateBreakCalcResultsOnly();
+    if (raw < 1) { _scPourRaf = requestAnimationFrame(step); return; }
+    _scPourRaf = null; _scAnimHp = null; _scPourRem = 0; updateBreakCalcResultsOnly();
+    if (_calcState.supercharge) {
+      _scAnimTimer = setTimeout(() => {
+        _scAnimPhase = 'icons';
+        const b2 = document.getElementById('calcScBtn');
+        if (b2 && _calcState?.supercharge) {
+          b2.style.opacity = '0'; b2.style.transform = 'scale(0.85)';
+          setTimeout(() => { updateBreakCalcResultsOnly(); const b3 = document.getElementById('calcScBtn'); if (b3) { b3.style.opacity = '1'; b3.style.transform = 'scale(1)'; } }, 140);
+        }
+      }, 220);
+    }
+  };
+  _scPourRaf = requestAnimationFrame(step);
 }
 function calcClearCombo() { _calcState.eqOn = {}; _calcState.zapCnt = 0; _calcState.eqCnt = 0; _calcState.autoZap = false; _calcState.autoEq = false; renderBreakCalcPage(false); }
 function calcResetMyLevels() {
@@ -2128,6 +2144,321 @@ function updateBreakCalcResultsOnly(deferBar = false) {
   if (pEl) { pEl.className = `px-2.5 py-0.5 rounded-full font-mono text-xs font-bold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`; pEl.textContent = `${r.pct}%`; }
   if (!deferBar) {
     const bg = document.getElementById('calcBarGear'), bz = document.getElementById('calcBarZap'), bq = document.getElementById('calcBarEq');
+    const tr = _scAnimHp !== null ? 'none' : 'width 400ms cubic-bezier(0.22,1,0.36,1)';
+    [bg, bz, bq].forEach(el => { if (el) el.style.transition = tr; });
+    if (bg) bg.style.width = `${gW.toFixed(1)}%`; if (bz) bz.style.width = `${zW.toFixed(1)}%`; if (bq) bq.style.width = `${qW.toFixed(1)}%`;
+    _calcLastWidths = { g: gW, z: zW, q: qW };
+  }
+  const chEl = document.getElementById('calcChipsRow');
+  if (chEl) {
+    const chip = (c, l, v) => v > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${c}"></span>${l} ${v.toLocaleString()}</span>` : '';
+    const spUsed = r.zapCnt + r.eqCnt, sc = _calcSpellCaps(_calcState.th);
+    const ccBadge = spUsed > sc.own ? (spUsed <= sc.total ? `<span class="px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-sky-300 text-[9.5px] font-bold">CC included (${spUsed - sc.own}/${sc.cc})</span>` : `<span class="px-1.5 py-0.5 rounded-full bg-rose-500/10 text-rose-500 text-[9.5px] font-bold">Over TH${_calcState.th} cap (${spUsed}/${sc.total})</span>`) : '';
+    const effPct = sc.total > 0 ? Math.max(0, Math.round(((sc.total - spUsed) / sc.total) * 100)) : 0;
+    const effBadge = (spUsed >= Math.max(4, Math.ceil(sc.total * 0.4)) && spUsed <= sc.total) ? `<span class="px-1.5 py-0.5 rounded-full ${effPct < 30 ? 'bg-rose-500/10 text-rose-500' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'} text-[9.5px] font-bold">${effPct}% efficient</span>` : '';
+    chEl.innerHTML = ([chip('#f59e0b','Gear',r.gearDmg),chip('#0ea5e9','Zap',r.zapDmg),chip('#f97316','EQ',r.eqDmg),ccBadge,effBadge].filter(Boolean).join('')) || 'Select gear or spells';
+  }
+  const autoBox = document.getElementById('calcAutoBox');
+  if (autoBox) {
+    if (!r.isAuto || !r.plan || r.plan.status === 'empty') { autoBox.classList.add('hidden'); autoBox.innerHTML = ''; }
+    else {
+      const baseLvls = _calcState.baseEqLvls || _calcState.eqLvls, caps = _calcThCaps(_calcState.th || 19);
+      const mkPills = (lvMap) => CALC_EQ_GEAR.filter(g => g.minTh <= (_calcState.th || 19) && _calcState.eqOn[g.id] && (lvMap[g.id] || 1) > (baseLvls[g.id] || 1)).map(g => {
+        const cur = baseLvls[g.id] || 1, tgt = lvMap[g.id], gMax = g.dmg.length, tCap = Math.min(gMax, Math.max(cur, caps.eqMax(gMax > 18)));
+        const maxTag = tgt >= gMax ? ' (Max)' : (tgt >= tCap ? ` (TH${_calcState.th || 19} Max)` : `/${gMax}`);
+        return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-mono font-bold"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-4 h-4 object-contain shrink-0" /><span>${escapeHtml(g.name)} Lv.${cur}→${tgt}${maxTag}</span></span>`;
+      }).join('');
+      const ups = mkPills(r.plan.lvls), oreInner = _fmtOreHtml(r.plan.ore);
+      const oreHtml = oreInner ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore needed:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${oreInner}</span></div>` : '';
+      const alt = r.plan.altUp, altOre = alt ? _fmtOreHtml(alt.ore) : '';
+      const altHtml = alt ? `<div class="space-y-1.5"><div class="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">Or upgrade equipment ${escapeHtml(alt.goal)}:</div><div class="flex flex-wrap gap-1">${mkPills(alt.lvls)}</div>${altOre ? `<div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono font-bold text-ink dark:text-zinc-100"><span>Ore:</span><span class="inline-flex flex-wrap items-center gap-2 text-blue-600 dark:text-sky-300">${altOre}</span></div>` : ''}</div>` : '';
+      const tipHtml = r.plan.tip ? `<div class="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">${escapeHtml(r.plan.tip)}</div>` : '';
+      autoBox.innerHTML = (ups ? `<div class="flex flex-wrap gap-1">${ups}</div>` : '') + oreHtml + tipHtml + altHtml;
+      autoBox.classList.toggle('hidden', !autoBox.innerHTML);
+    }
+  }
+  const bHpEl = document.getElementById('calcBldHpLbl'), bMeta = document.getElementById(`calcBldCardMeta_${r.b.id}`), bIc = document.getElementById('calcBldIcWrap'), scBtn = document.getElementById('calcScBtn');
+  if (bHpEl) bHpEl.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl}/${r.b.hps.length} • ${r.hp.toLocaleString()}`;
+  if (bMeta) bMeta.textContent = r.b.isCustom ? `${r.hp.toLocaleString()} HP` : `Lv.${r.bLvl} • ${r.hp.toLocaleString()}`;
+  if (bIc && !r.b.isCustom) bIc.innerHTML = _calcBldIconHtml(r.b, r.bLvl, 'w-10 h-10');
+  if (scBtn) {
+    scBtn.style.transition = 'all 200ms cubic-bezier(0.22,1,0.36,1)';
+    if (!r.hasSc) { scBtn.className = 'hidden'; }
+    else if (!r.scOn) {
+      scBtn.className = 'px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[9.5px] font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95';
+      scBtn.style.background = ''; scBtn.style.color = '';
+      scBtn.innerHTML = `${_scBoltsSvg(false, 'w-3 h-3')}<span>Supercharged?</span>`;
+    } else if (_scAnimPhase === 'added') {
+      scBtn.className = 'px-1.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold inline-flex items-center shrink-0 tabular-nums';
+      scBtn.style.background = 'rgba(56,189,248,0.14)'; scBtn.style.color = typeof isDarkMode === 'function' && isDarkMode() ? '#38bdf8' : '#0284c7';
+      scBtn.innerHTML = `<span>+${_scPourRem.toLocaleString()} HP</span>`;
+    } else {
+      scBtn.className = 'w-5 h-5 inline-flex items-center justify-center shrink-0';
+      scBtn.style.background = ''; scBtn.style.color = '#38bdf8';
+      scBtn.innerHTML = _scBoltsSvg(true, 'w-3.5 h-3.5');
+    }
+  }
+  CALC_EQ_GEAR.forEach(g => {
+    const f = (pd?.heroEquipment || []).find(x => x.name === g.apiName);
+    const lv = f ? Math.max(1, Math.min(g.dmg.length, f.level || 1)) : (pd ? 1 : g.dmg.length);
+    baseEqLvls[g.id] = lv; eqLvls[g.id] = lv;
+    if (g.minTh > th) eqOn[g.id] = false;
+  });
+  const za = (pd?.spells || []).find(x => x.name === 'Lightning Spell'), ea = (pd?.spells || []).find(x => x.name === 'Earthquake Spell');
+  const baseZapLvl = za ? Math.max(1, Math.min(CALC_ZAP_DMG.length, za.level || 1)) : (pd ? 1 : CALC_ZAP_DMG.length);
+  const baseEqLvl = ea ? Math.max(1, Math.min(CALC_EQ_PCT.length, ea.level || 1)) : (pd ? 1 : CALC_EQ_PCT.length);
+  const bId = keepTarget && pr ? pr.bId : 'air_defense', b = CALC_BUILDINGS.find(x => x.id === bId) || CALC_BUILDINGS[0], man = keepTarget && pr && pr.bLvlManual && !swAcct;
+  _calcState = {
+    acctTag: pd?.tag || '', th, mode: keepTarget && pr ? pr.mode : 'manual', autoMode: keepTarget && pr ? (pr.autoMode || 'default') : 'default',
+    bId, bLvl: man ? pr.bLvl : _calcDefaultBldLvl(b, th), bLvlManual: Boolean(man), supercharge: keepTarget && pr && !swAcct ? Boolean(pr.supercharge) : false, customHp: keepTarget && pr ? pr.customHp : 5000,
+    eqOn, eqLvls, baseEqLvls, zapCnt: keepTarget && pr ? pr.zapCnt : 0, zapLvl: baseZapLvl, baseZapLvl,
+    eqCnt: keepTarget && pr ? pr.eqCnt : 0, eqLvl: baseEqLvl, baseEqLvl, autoZap: keepTarget && pr ? Boolean(pr.autoZap) : false, autoEq: keepTarget && pr ? Boolean(pr.autoEq) : false
+  };
+}
+function _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ, maxTotal = 15) {
+  let best = null, maxFail = { z: 0, q: 0, zDmg: 0, qDmg: 0, tot: -1 };
+  const maxQ = allowQ ? Math.min(4, maxTotal) : 0, maxZ = allowZ ? Math.min(15, maxTotal) : 0;
+  const zPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, zLv)) - 1];
+  for (let q = 0; q <= maxQ; q++) {
+    const qDmg = Math.round(hp * (_calcEqPctSum(qLv, q) / 100)), zLim = Math.min(maxZ, maxTotal - q);
+    for (let z = 0; z <= zLim; z++) {
+      const zDmg = z * zPer, tot = qDmg + zDmg;
+      if (tot > maxFail.tot) maxFail = { z, q, zDmg, qDmg, tot };
+      if (gearDmg + tot >= hp) { const cost = z + q; if (!best || cost < best.cost || (cost === best.cost && q > best.q)) best = { ok: true, z, q, zDmg, qDmg, cost }; break; }
+    }
+  }
+  return best || { ok: false, z: maxFail.z, q: maxFail.q, zDmg: maxFail.zDmg, qDmg: maxFail.qDmg, cost: maxFail.z + maxFail.q };
+}
+function _findMinOreUpgrade(bId, gearList, baseLvls, targetHp, th = 19) {
+  if (targetHp <= 0) return { ok: true, lvls: { ...baseLvls }, dmg: 0, shiny: 0, glowy: 0, starry: 0, lvlUps: 0 };
+  if (!gearList.length) return { ok: false, lvls: {}, dmg: 0, shiny: 0, glowy: 0, starry: 0, lvlUps: 0 };
+  const caps = _calcThCaps(th), dmgOf = (g, lv) => g.dmg[lv - 1] * (g.id === 'giant_arrow' && bId === 'air_defense' ? 2 : 1);
+  const capOf = g => Math.min(g.dmg.length, Math.max(baseLvls[g.id] || 1, caps.eqMax(g.dmg.length > 18)));
+  if (gearList.length <= 3) {
+    let best = null;
+    const dfs = (i, dSum, sh, gl, st, wt, ups, ch) => {
+      if (best && wt >= best.wt) return;
+      if (dSum >= targetHp) { best = { ok: true, lvls: { ...ch }, dmg: dSum, shiny: sh, glowy: gl, starry: st, wt, lvlUps: ups }; return; }
+      if (i >= gearList.length) return;
+      const g = gearList[i], bLv = baseLvls[g.id] || 1, mLv = capOf(g), isEp = g.dmg.length > 18; let prevD = -1;
+      for (let lv = bLv; lv <= mLv; lv++) {
+        const d = dmgOf(g, lv); if (lv > bLv && d === prevD) continue; prevD = d;
+        const o = _calcOreCost(isEp, bLv, lv); ch[g.id] = lv;
+        dfs(i + 1, dSum + d, sh + o.shiny, gl + o.glowy, st + o.starry, wt + o.weight, ups + (lv - bLv), ch);
+      }
+    };
+    dfs(0, 0, 0, 0, 0, 0, 0, { ...baseLvls });
+    if (best) return best;
+  } else {
+    const lvs = { ...baseLvls }; gearList.forEach(g => { lvs[g.id] = baseLvls[g.id] || 1; });
+    const sumD = () => gearList.reduce((s, g) => s + dmgOf(g, lvs[g.id]), 0);
+    while (sumD() < targetHp) {
+      let pick = null;
+      gearList.forEach(g => {
+        const cur = lvs[g.id], curD = dmgOf(g, cur), mLv = capOf(g), isEp = g.dmg.length > 18;
+        for (let nx = cur + 1; nx <= mLv; nx++) {
+          const gain = dmgOf(g, nx) - curD; if (gain <= 0) continue;
+          const sc = gain / Math.max(1, _calcOreCost(isEp, cur, nx).weight);
+          if (!pick || sc > pick.sc) pick = { id: g.id, nx, sc }; break;
+        }
+      });
+      if (!pick) break; lvs[pick.id] = pick.nx;
+    }
+    if (sumD() >= targetHp) {
+      let sh = 0, gl = 0, st = 0, ups = 0;
+      gearList.forEach(g => { const o = _calcOreCost(g.dmg.length > 18, baseLvls[g.id] || 1, lvs[g.id]); sh += o.shiny; gl += o.glowy; st += o.starry; ups += lvs[g.id] - (baseLvls[g.id] || 1); });
+      return { ok: true, lvls: lvs, dmg: sumD(), shiny: sh, glowy: gl, starry: st, lvlUps: ups };
+    }
+  }
+  const maxLvs = { ...baseLvls }; let mD = 0, sh = 0, gl = 0, st = 0, ups = 0;
+  gearList.forEach(g => { const mLv = capOf(g); maxLvs[g.id] = mLv; mD += dmgOf(g, mLv); const o = _calcOreCost(g.dmg.length > 18, baseLvls[g.id] || 1, mLv); sh += o.shiny; gl += o.glowy; st += o.starry; ups += mLv - (baseLvls[g.id] || 1); });
+  return { ok: false, lvls: maxLvs, dmg: mD, shiny: sh, glowy: gl, starry: st, lvlUps: ups };
+}
+function _findSpellUpgrade(hp, gearDmg, zBase, qBase, zCap, qCap, allowZ, allowQ, maxCost) {
+  let best = null;
+  for (let zLv = zBase; zLv <= (allowZ ? zCap : zBase); zLv++) {
+    for (let qLv = qBase; qLv <= (allowQ ? qCap : qBase); qLv++) {
+      const sp = _findBestSpells(hp, gearDmg, zLv, qLv, allowZ, allowQ);
+      if (!sp.ok || sp.cost > maxCost) continue;
+      const ups = (zLv - zBase) + (qLv - qBase);
+      if (!best || sp.cost < best.sp.cost || (sp.cost === best.sp.cost && ups < best.ups)) best = { zLv, qLv, sp, ups };
+    }
+  }
+  return best;
+}
+function _solveAutoPlan(b, hp) {
+  const th = _calcState.th || 19, caps = _calcThCaps(th), spCaps = _calcSpellCaps(th), maxSp = spCaps.total;
+  const gearList = CALC_EQ_GEAR.filter(g => g.minTh <= th && _calcState.eqOn[g.id]), baseLvls = _calcState.baseEqLvls || _calcState.eqLvls;
+  const allowZ = Boolean(_calcState.autoZap) && !b.zapImmune, allowQ = Boolean(_calcState.autoEq);
+  const zLv = _calcState.baseZapLvl || _calcState.zapLvl, qLv = Math.min(5, _calcState.baseEqLvl || _calcState.eqLvl);
+  const zCap = Math.max(zLv, caps.zap), qCap = Math.max(qLv, caps.eq);
+  const dmgOf = (g, lv) => g.dmg[lv - 1] * (g.id === 'giant_arrow' && b.id === 'air_defense' ? 2 : 1);
+  const curGearDmg = gearList.reduce((s, g) => s + dmgOf(g, baseLvls[g.id] || 1), 0);
+  if (!gearList.length && !allowZ && !allowQ) return { status: 'empty', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: '' };
+  if (curGearDmg >= hp && gearList.length) return { status: 'no_spells', lvls: { ...baseLvls }, z: 0, q: 0, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: 'Current equipment destroys it alone — no need for spells!' };
+  if (_calcState.autoMode === 'efficient') {
+    let maxGearDmg = 0;
+    gearList.forEach(g => { maxGearDmg += dmgOf(g, Math.min(g.dmg.length, Math.max(baseLvls[g.id] || 1, caps.eqMax(g.dmg.length > 18)))); });
+    const bestCap = _findBestSpells(hp, maxGearDmg, zCap, qCap, allowZ, allowQ, maxSp);
+    if (bestCap.ok) {
+      const minC = bestCap.cost;
+      const spCurMin = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, minC);
+      if (spCurMin && spCurMin.sp.cost === minC) {
+        const upSp = [spCurMin.zLv > zLv ? `Zap Lv.${zLv}→${spCurMin.zLv}` : '', spCurMin.qLv > qLv ? `EQ Lv.${qLv}→${spCurMin.qLv}` : ''].filter(Boolean).join(' + ');
+        if (upSp) return { status: 'upgrade_sp', lvls: { ...baseLvls }, z: spCurMin.sp.z, q: spCurMin.sp.q, zLv: spCurMin.zLv, qLv: spCurMin.qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: `Efficient TH${th} min spells: ${upSp}` };
+        return { status: minC === 0 ? 'no_spells' : (gearList.length ? 'cur_with_spells' : 'spells_only'), lvls: { ...baseLvls }, z: spCurMin.sp.z, q: spCurMin.sp.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: minC === 0 ? 'Already destroys it with 0 spells!' : `Already at TH${th} minimum spell count` };
+      }
+      let maxS = 0;
+      for (let q = 0; q <= (allowQ ? Math.min(4, minC) : 0); q++) { const z = allowZ ? Math.min(maxSp, minC - q) : 0; maxS = Math.max(maxS, Math.round(hp * (_calcEqPctSum(qCap, q) / 100)) + z * CALC_ZAP_DMG[zCap - 1]); }
+      const upEff = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - maxS), th);
+      if (upEff.ok) {
+        const spFin = _findSpellUpgrade(hp, upEff.dmg, zLv, qLv, zCap, qCap, allowZ, allowQ, minC) || { zLv: zCap, qLv: qCap, sp: bestCap };
+        const upSp = [spFin.zLv > zLv ? `Zap Lv.${zLv}→${spFin.zLv}` : '', spFin.qLv > qLv ? `EQ Lv.${qLv}→${spFin.qLv}` : ''].filter(Boolean).join(' + ');
+        return { status: 'upgrade_eq', lvls: upEff.lvls, z: spFin.sp.z, q: spFin.sp.q, zLv: spFin.zLv, qLv: spFin.qLv, lvlUps: upEff.lvlUps, ore: { shiny: upEff.shiny, glowy: upEff.glowy, starry: upEff.starry }, tip: minC === 0 ? 'Upgraded within TH cap — no need for spells!' : `Efficient TH${th} min spells${upSp ? ` (${upSp})` : ''}` };
+      }
+    }
+  }
+  const spCur = _findBestSpells(hp, curGearDmg, zLv, qLv, allowZ, allowQ, maxSp);
+  if (spCur.ok) {
+    const fmtSaved = (cur, nxt) => {
+      if (nxt.z === 0 && nxt.q === 0) return 'to need 0 spells';
+      const txt = [nxt.z ? `${nxt.z}× Zap` : '', nxt.q ? `${nxt.q}× EQ` : ''].filter(Boolean).join(' + ');
+      return `for ${nxt.cost} spell${nxt.cost > 1 ? 's' : ''} (${cur.cost}→${nxt.cost}: ${txt})`;
+    };
+    const tips = [], spUp = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, Math.min(maxSp, spCur.cost - 1));
+    if (spUp) {
+      const spTxt = [spUp.zLv > zLv ? `Zap Lv.${zLv}→${spUp.zLv}` : '', spUp.qLv > qLv ? `EQ Lv.${qLv}→${spUp.qLv}` : ''].filter(Boolean).join(' + ');
+      tips.push(`Upgrade ${spTxt} (TH${th} cap) ${fmtSaved(spCur, spUp.sp)}`);
+    }
+    let altUp = null;
+    if (gearList.length) {
+      const up0 = _findMinOreUpgrade(b.id, gearList, baseLvls, hp, th);
+      if (up0.ok && up0.lvlUps > 0) altUp = { lvls: up0.lvls, ore: up0, goal: 'to need 0 spells' };
+      else if (spCur.cost > 1) {
+        for (let tc = 1; tc < spCur.cost; tc++) {
+          let bestS = 0;
+          for (let q = 0; q <= (allowQ ? Math.min(4, tc) : 0); q++) { const z = allowZ ? Math.min(maxSp, tc - q) : 0; bestS = Math.max(bestS, Math.round(hp * (_calcEqPctSum(qLv, q) / 100)) + z * CALC_ZAP_DMG[zLv - 1]); }
+          const upL = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - bestS), th);
+          if (upL.ok && upL.lvlUps > 0) { const spAlt = _findBestSpells(hp, upL.dmg, zLv, qLv, allowZ, allowQ, maxSp); altUp = { lvls: upL.lvls, ore: upL, goal: fmtSaved(spCur, spAlt) }; break; }
+        }
+      }
+    }
+    return { status: gearList.length ? 'cur_with_spells' : 'spells_only', lvls: { ...baseLvls }, z: spCur.z, q: spCur.q, zLv, qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: tips.join(' • '), altUp };
+  }
+  const spUpOnly = _findSpellUpgrade(hp, curGearDmg, zLv, qLv, zCap, qCap, allowZ, allowQ, maxSp);
+  if (spUpOnly) {
+    const spTxt = [spUpOnly.zLv > zLv ? `Zap Lv.${zLv}→${spUpOnly.zLv}` : '', spUpOnly.qLv > qLv ? `EQ Lv.${qLv}→${spUpOnly.qLv}` : ''].filter(Boolean).join(' + ');
+    return { status: 'upgrade_sp', lvls: { ...baseLvls }, z: spUpOnly.sp.z, q: spUpOnly.sp.q, zLv: spUpOnly.zLv, qLv: spUpOnly.qLv, lvlUps: 0, ore: { shiny:0, glowy:0, starry:0 }, tip: `Adjusted within TH${th} cap: ${spTxt}` };
+  }
+  const spCap = _findBestSpells(hp, curGearDmg, zCap, qCap, allowZ, allowQ, maxSp);
+  const upCur = _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCur.zDmg - spCur.qDmg), th);
+  const upCap = upCur.ok ? upCur : _findMinOreUpgrade(b.id, gearList, baseLvls, Math.max(0, hp - spCap.zDmg - spCap.qDmg), th);
+  if (upCap.ok) {
+    const spFin = _findSpellUpgrade(hp, upCap.dmg, zLv, qLv, zCap, qCap, allowZ, allowQ, maxSp) || { zLv, qLv, sp: _findBestSpells(hp, upCap.dmg, zLv, qLv, allowZ, allowQ, maxSp) };
+    return { status: 'upgrade_eq', lvls: upCap.lvls, z: spFin.sp.z, q: spFin.sp.q, zLv: spFin.zLv, qLv: spFin.qLv, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: spFin.sp.cost === 0 && (allowZ || allowQ) ? 'No need for spells at this level!' : `Capped at TH${th} max levels` };
+  }
+  return { status: 'impossible', lvls: upCap.lvls, z: spCap.z, q: spCap.q, zLv: zCap, qLv: qCap, lvlUps: upCap.lvlUps, ore: { shiny: upCap.shiny, glowy: upCap.glowy, starry: upCap.starry }, tip: b.zapImmune && _calcState.autoZap && !allowQ && !gearList.length ? 'Target is Zap-immune — tap Equipment or Earthquake' : `Not enough at TH${th} cap (${maxSp} spells max) — add Equipment or Spells` };
+}
+function _calcOutcome() {
+  const b = CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0];
+  const bLvl = Math.max(1, Math.min(b.hps.length, _calcState.bLvl || b.hps.length));
+  const hasSc = Boolean(b.scHp && bLvl === b.hps.length), scOn = hasSc && Boolean(_calcState.supercharge);
+  const _baseHp = b.isCustom ? Math.max(1, Math.min(999999, Number(_calcState.customHp) || 1)) : (scOn ? b.scHp : b.hps[bLvl - 1]);
+  const hp = (!b.isCustom && _scAnimHp !== null) ? _scAnimHp : _baseHp;
+  const isAuto = _calcState.mode === 'auto', plan = isAuto ? _solveAutoPlan(b, hp) : null;
+  const effEqLvls = isAuto ? plan.lvls : _calcState.eqLvls, zapLvl = isAuto ? (plan.zLv || _calcState.baseZapLvl || _calcState.zapLvl) : _calcState.zapLvl, zapCnt = isAuto ? plan.z : _calcState.zapCnt;
+  const eqLvl = isAuto ? Math.min(5, plan.qLv || _calcState.baseEqLvl || _calcState.eqLvl) : _calcState.eqLvl, eqCnt = isAuto ? plan.q : _calcState.eqCnt;
+  let gearDmg = 0;
+  CALC_EQ_GEAR.forEach(g => { if (g.minTh <= (_calcState.th || 19) && _calcState.eqOn[g.id]) gearDmg += g.dmg[Math.max(1, Math.min(g.dmg.length, effEqLvls[g.id] || 1)) - 1] * (g.id === 'giant_arrow' && b.id === 'air_defense' ? 2 : 1); });
+  const zapPer = CALC_ZAP_DMG[Math.max(1, Math.min(CALC_ZAP_DMG.length, zapLvl)) - 1], zapDmg = b.zapImmune ? 0 : (zapCnt * zapPer);
+  const eqPctSum = _calcEqPctSum(eqLvl, eqCnt), eqDmg = Math.round(hp * (eqPctSum / 100)), totalDmg = gearDmg + zapDmg + eqDmg;
+  return { b, bLvl, hasSc, scOn, hp, isAuto, plan, effEqLvls, gearDmg, zapLvl, zapCnt, zapPer, zapDmg, eqLvl, eqCnt, eqPctSum, eqDmg, totalDmg, rem: Math.max(0, hp - totalDmg), killed: totalDmg >= hp, pct: hp > 0 ? Math.min(100, Math.round((totalDmg / hp) * 100)) : 0 };
+}
+function _calcBldIconHtml(b, lv, cls) {
+  if (b.isCustom) return `<svg class="${cls} text-zinc-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m9-9H3"/></svg>`;
+  const urls = typeof _buildIconUrls === 'function' ? _buildIconUrls(0, b.name, 'Defense', lv) : [`https://assets.clashk.ing/buildings/home-village/${_slugAsset(b.name)}/level_${lv}.webp`];
+  const fb = "var f=this.dataset.fb?this.dataset.fb.split('|'):[];if(f.length){var n=f.shift();this.dataset.fb=f.join('|');this.src=n;}else{this.style.display='none';}";
+  return `<img src="${escapeHtml(urls[0])}" data-fb="${escapeHtml(urls.slice(1).join('|'))}" alt="" onerror="${fb}" class="${cls} object-contain shrink-0" />`;
+}
+function calcSetAutoMode(m) { if (_calcState && _calcState.autoMode !== m) { _calcState.autoMode = m; renderBreakCalcPage(false); } }
+function calcSetMode(mode) {
+  if (!_calcState || _calcState.mode === mode) return;
+  if (mode === 'auto') { _calcState.autoZap = _calcState.zapCnt > 0 || _calcState.autoZap; _calcState.autoEq = _calcState.eqCnt > 0 || _calcState.autoEq; }
+  _calcState.mode = mode; renderBreakCalcPage(false);
+}
+function calcToggleAutoSpell(w) { if (_calcState) { if (w === 'zap') _calcState.autoZap = !_calcState.autoZap; if (w === 'eq') _calcState.autoEq = !_calcState.autoEq; renderBreakCalcPage(false); } }
+function calcSelectBuilding(id) {
+  clearTimeout(_scAnimTimer); cancelAnimationFrame(_scPourRaf); _scAnimPhase = 'off'; _scAnimHp = null; _scPourRem = 0;
+  const b = CALC_BUILDINGS.find(x => x.id === id) || CALC_BUILDINGS[0], { th } = _getCalcAcctPd();
+  _calcState.bId = b.id; _calcState.bLvl = _calcDefaultBldLvl(b, th); _calcState.bLvlManual = false; _calcState.supercharge = false;
+  renderBreakCalcPage(false);
+}
+function calcToggleGear(id) { _calcState.eqOn[id] = !_calcState.eqOn[id]; renderBreakCalcPage(false); }
+function calcToggleSupercharge() {
+  const b = CALC_BUILDINGS.find(x => x.id === _calcState?.bId);
+  if (!b || !b.scHp) return;
+  clearTimeout(_scAnimTimer); cancelAnimationFrame(_scPourRaf);
+  const baseHp = b.hps[b.hps.length - 1], diff = Math.max(0, b.scHp - baseHp);
+  const prevHp = _scAnimHp !== null ? _scAnimHp : (_calcState.supercharge ? b.scHp : baseHp);
+  _calcState.supercharge = !_calcState.supercharge;
+  const targetHp = _calcState.supercharge ? b.scHp : baseHp, dur = _calcState.supercharge ? 620 : 420, t0 = performance.now();
+  _scAnimPhase = _calcState.supercharge ? 'added' : 'off';
+  const btn = document.getElementById('calcScBtn');
+  if (btn?.animate) btn.animate([{ transform: 'scale(0.86)', opacity: 0.65 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+  const step = (now) => {
+    const raw = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - raw, 3);
+    _scAnimHp = Math.round(prevHp + (targetHp - prevHp) * e);
+    _scPourRem = _calcState.supercharge ? Math.max(0, Math.round(diff * (1 - e))) : 0;
+    updateBreakCalcResultsOnly();
+    if (raw < 1) { _scPourRaf = requestAnimationFrame(step); return; }
+    _scPourRaf = null; _scAnimHp = null; _scPourRem = 0; updateBreakCalcResultsOnly();
+    if (_calcState.supercharge) {
+      _scAnimTimer = setTimeout(() => {
+        _scAnimPhase = 'icons';
+        const b2 = document.getElementById('calcScBtn');
+        if (b2 && _calcState?.supercharge) {
+          b2.style.opacity = '0'; b2.style.transform = 'scale(0.85)';
+          setTimeout(() => { updateBreakCalcResultsOnly(); const b3 = document.getElementById('calcScBtn'); if (b3) { b3.style.opacity = '1'; b3.style.transform = 'scale(1)'; } }, 140);
+        }
+      }, 220);
+    }
+  };
+  _scPourRaf = requestAnimationFrame(step);
+}
+function calcClearCombo() { _calcState.eqOn = {}; _calcState.zapCnt = 0; _calcState.eqCnt = 0; _calcState.autoZap = false; _calcState.autoEq = false; renderBreakCalcPage(false); }
+function calcResetMyLevels() {
+  const { pd } = _getCalcAcctPd(), prevMode = _calcState?.mode || 'manual';
+  _calcState.bLvlManual = false; _initCalcStateFromPd(pd, true); _calcState.mode = prevMode;
+  _calcState.bLvl = _calcDefaultBldLvl(CALC_BUILDINGS.find(x => x.id === _calcState.bId) || CALC_BUILDINGS[0], _calcState.th);
+  renderBreakCalcPage(false);
+  if (typeof showToast === 'function') showToast(pd ? `Loaded ${pd.name}'s TH${_calcState.th} levels` : 'Reset to max levels');
+}
+function updateBreakCalcResultsOnly(deferBar = false) {
+  if (!_calcState) return;
+  const r = _calcOutcome(), gW = Math.min(100, (r.gearDmg / r.hp) * 100), zW = Math.min(100 - gW, (r.zapDmg / r.hp) * 100), qW = Math.min(100 - gW - zW, (r.eqDmg / r.hp) * 100);
+  const stEl = document.getElementById('calcStatusLbl'), dEl = document.getElementById('calcDmgText'), hEl = document.getElementById('calcHpText'), pEl = document.getElementById('calcPctBadge');
+  if (stEl) {
+    let stText = r.killed ? 'Destroyed ✓' : `${r.rem.toLocaleString()} HP Left`, stCls = r.killed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400';
+    if (r.isAuto && r.plan) {
+      const sp = [r.plan.z ? `${r.plan.z}× Zap` : '', r.plan.q ? `${r.plan.q}× EQ` : ''].filter(Boolean).join(' + ');
+      if (r.plan.status === 'empty') { stText = 'Tap Equipment or Spells below'; stCls = 'text-zinc-400'; }
+      else if (r.plan.status === 'no_spells') { stText = 'Enough! No need for spells ✓'; stCls = 'text-emerald-600 dark:text-emerald-400'; }
+      else if (r.plan.status === 'cur_with_spells' || r.plan.status === 'spells_only') { const nSp = r.plan.z + r.plan.q, sc = _calcSpellCaps(_calcState.th); stText = `Current Gear OK • Needs ${sp}${nSp > 1 ? ` (${nSp} spells${nSp > sc.own ? ', CC included' : ''})` : ''}`; stCls = 'text-emerald-600 dark:text-emerald-400'; }
+      else if (r.plan.status === 'upgrade_sp') { stText = `Needs Spell Lv Up • ${sp}`; stCls = 'text-amber-600 dark:text-amber-400'; }
+      else if (r.plan.status === 'upgrade_eq') { stText = `Needs +${r.plan.lvlUps} Gear Lv${sp ? ` + ${sp}` : ' • No spells'}`; stCls = 'text-amber-600 dark:text-amber-400'; }
+      else { stText = `Short by ${r.rem.toLocaleString()} HP`; stCls = 'text-rose-500'; }
+    }
+    stEl.className = `text-[10.5px] font-bold uppercase tracking-wider ${stCls}`; stEl.textContent = stText;
+  }
+  if (dEl) dEl.textContent = r.totalDmg.toLocaleString();
+  if (hEl) hEl.textContent = `/ ${r.hp.toLocaleString()} HP`;
+  const ovEl = document.getElementById('calcOverkillLbl');
+  if (ovEl) { const ov = r.totalDmg - r.hp; ovEl.textContent = ov > 0 ? `-${ov.toLocaleString()}` : ''; ovEl.classList.toggle('hidden', ov <= 0); }
+  if (pEl) { pEl.className = `px-2.5 py-0.5 rounded-full font-mono text-xs font-bold ${r.killed ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'}`; pEl.textContent = `${r.pct}%`; }
+  if (!deferBar) {
+    const bg = document.getElementById('calcBarGear'), bz = document.getElementById('calcBarZap'), bq = document.getElementById('calcBarEq');
+    const tr = _scAnimHp !== null ? 'none' : 'width 400ms cubic-bezier(0.22,1,0.36,1)';
+    [bg, bz, bq].forEach(el => { if (el) el.style.transition = tr; });
     if (bg) bg.style.width = `${gW.toFixed(1)}%`; if (bz) bz.style.width = `${zW.toFixed(1)}%`; if (bq) bq.style.width = `${qW.toFixed(1)}%`;
     _calcLastWidths = { g: gW, z: zW, q: qW };
   }
@@ -2212,8 +2543,7 @@ function renderBreakCalcPage(checkAccount = false) {
   }).join('');
   const targetBody = r.b.isCustom
     ? `<div class="flex items-center justify-between gap-3 pt-1"><span class="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Custom Target HP</span><input type="number" min="1" max="999999" value="${_calcState.customHp}" oninput="_calcState.customHp=Math.max(1,Math.min(999999,parseInt(this.value,10)||1));updateBreakCalcResultsOnly()" class="w-32 px-3 py-1.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800 font-mono text-xs font-extrabold text-right text-ink dark:text-zinc-100 focus:outline-none" /></div>`
-    : `<div class="flex items-center gap-3 pt-1"><span id="calcBldIcWrap" class="shrink-0">${_calcBldIconHtml(r.b, r.bLvl, 'w-10 h-10')}</span><div class="flex-1 min-w-0 space-y-1.5"><div class="flex items-center justify-between gap-2 text-xs"><span class="font-bold text-ink dark:text-zinc-100 truncate">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[10px] font-medium text-rose-500">• Zap Immune</span>' : ''}</span><span id="calcBldHpLbl" class="font-mono font-bold text-zinc-500 dark:text-zinc-400 shrink-0"></span></div><div class="flex items-center gap-2"><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);_calcState.bLvlManual=true;updateBreakCalcResultsOnly()" class="flex-1 min-w-0 accent-blue-600 dark:accent-zinc-100" /><button id="calcScBtn" type="button" onclick="calcToggleSupercharge()" title="Supercharge" aria-label="Toggle Supercharge" class="hidden"></button></div></div></div>`;
-  const spCaps = _calcSpellCaps(th);
+    : `<div class="flex items-center gap-3 pt-1"><span id="calcBldIcWrap" class="shrink-0">${_calcBldIconHtml(r.b, r.bLvl, 'w-10 h-10')}</span><div class="flex-1 min-w-0 space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs"><span class="font-bold text-ink dark:text-zinc-100 whitespace-nowrap">${escapeHtml(r.b.name)}${r.b.zapImmune ? ' <span class="text-[10px] font-medium text-rose-500">• Zap Immune</span>' : ''}</span><div class="flex items-center gap-1.5 shrink-0 ml-auto"><button id="calcScBtn" type="button" onclick="calcToggleSupercharge()" title="Supercharge" aria-label="Toggle Supercharge" class="hidden"></button><span id="calcBldHpLbl" class="font-mono text-[11px] font-bold text-zinc-500 dark:text-zinc-400 tabular-nums"></span></div></div><input type="range" min="1" max="${r.b.hps.length}" value="${r.bLvl}" oninput="_calcState.bLvl=Number(this.value);_calcState.bLvlManual=true;updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div></div>`;
   const eqTiles = CALC_EQ_GEAR.filter(g => g.minTh <= th).map(g => `<button type="button" onclick="calcToggleGear('${g.id}')" class="rounded-2xl px-2.5 py-2 text-left flex items-center gap-2.5 active:scale-[0.97] transition-colors ${_calcState.eqOn[g.id] ? 'bg-blue-500/10 ring-1 ring-blue-500/40' : 'bg-zinc-100/60 dark:bg-zinc-800/45 opacity-75 hover:opacity-100'}"><img src="https://assets.clashk.ing/equipment/${g.slug}.webp" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://assets.clashk.ing/equipment/${g.slug}/icon.webp';}" alt="" class="w-7 h-7 object-contain shrink-0" /><div class="min-w-0 flex-1"><div class="text-xs font-bold text-ink dark:text-zinc-100 truncate">${g.name}</div><div id="calcEqDmg_${g.id}" class="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate"></div></div></button>`).join('');
   const activeSliders = isAuto ? '' : CALC_EQ_GEAR.filter(g => g.minTh <= th && _calcState.eqOn[g.id]).map(g => `<div class="py-1.5 space-y-1"><div id="calcEqSl_${g.id}" class="text-[11px] font-semibold text-ink dark:text-zinc-200 truncate"></div><input type="range" min="1" max="${g.dmg.length}" value="${Math.max(1, Math.min(g.dmg.length, _calcState.eqLvls[g.id] || 1))}" oninput="_calcState.eqLvls['${g.id}']=Number(this.value);updateBreakCalcResultsOnly()" class="w-full accent-blue-600 dark:accent-zinc-100" /></div>`).join('');
   const eqBtns = [0,1,2,3,4].map(n => `<button type="button" onclick="_calcState.eqCnt=${n};renderBreakCalcPage(false)" style="width:2rem;height:1.75rem" class="rounded-lg font-mono text-xs font-bold flex items-center justify-center transition-colors ${_calcState.eqCnt === n ? 'bg-white dark:bg-zinc-900 text-ink dark:text-zinc-100 shadow-xs' : 'text-zinc-500'}">${n}</button>`).join('');
