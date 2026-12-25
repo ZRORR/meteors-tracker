@@ -183,10 +183,11 @@ function syncAppNavigation() {
         `<button type="button" onclick="switchMainView('home')" class="${cls(isHome)}">Home</button>` +
         (hasCoc ? `<button type="button" onclick="switchMainView('clanboard')" class="${cls(isBoard)}">Clanboard</button>` : '') +
         ((hasCoc && isMeteors) ? `<button type="button" onclick="switchMainView('tracker')" class="${cls(isTrk)}">Giveaway</button>` : '') +
-        `<button type="button" onclick="switchMainView('calc')" class="${cls(isCalc)}">ZapQuake</button>`;
+        `<button type="button" onclick="switchMainView('calc')" class="${cls(isCalc)}">StrikeLab</button>`;
     }
   }
   if (deskSide && typeof initDesktopSidebar === 'function') initDesktopSidebar();
+  else if (window.innerWidth >= 1024) { const sd = document.getElementById('sideDrawer'); if (sd) { sd.classList.remove('is-open'); sd.classList.add('hidden'); } }
 }
 function buildAboutClashFlareHtml() {
   const cds = typeof getNotifCountdowns === 'function' ? getNotifCountdowns() : null;
@@ -1522,7 +1523,7 @@ async function switchMainView(view, opts = {}) {
     }
     if (isHome) { if (isAuthGateActive()) { syncAuthGateUI(); if (typeof applySplitView === 'function') applySplitView(false); if (wasHomeHidden) replaySectionAnimation(homeEl); return; } const homeHubEl = document.getElementById('homeLiveHub'); if (wasHomeHidden || opts.force || !homeHubEl || !homeHubEl.children.length) { if (window.viewedClanTag && window.viewedClanTag !== '#88Q2PUGL' && window.viewedClanCache?.[window.viewedClanTag]) renderClanHomeHub(window.viewedClanCache[window.viewedClanTag]); else if (hasLinkedCoc() && window.clanInfoCache) renderClanHomeHub(window.clanInfoCache); else renderClanHomeHub(null); } if (wasHomeHidden) replaySectionAnimation(homeEl); }
     if (isBoard) { if (!isSelectedClanMeteors() && typeof clanboardTab !== 'undefined' && clanboardTab === 'cg') clanboardTab = 'war'; markViewSeen('clanboard'); if (typeof initClanboardView === 'function') initClanboardView(); if (wasBoardHidden) replaySectionAnimation(boardEl); }
-    if (isCalc) { if (typeof renderBreakCalcPage === 'function') renderBreakCalcPage(true); revealSiteFooter(); if (wasCalcHidden) replaySectionAnimation(calcEl); }
+    if (isCalc) { const _hb = document.getElementById('headerBrandText'); if (_hb) _hb.textContent = 'ClashFlare'; if (typeof renderBreakCalcPage === 'function') renderBreakCalcPage(true); revealSiteFooter(); if (wasCalcHidden) replaySectionAnimation(calcEl); }
     if (typeof applySplitView === 'function') applySplitView(false);
     if (typeof updateMobileBackToTop === 'function') updateMobileBackToTop();
     if (typeof syncAppNavigation === 'function') syncAppNavigation();
