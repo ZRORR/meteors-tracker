@@ -183,7 +183,7 @@ function syncAppNavigation() {
         `<button type="button" onclick="switchMainView('home')" class="${cls(isHome)}">Home</button>` +
         (hasCoc ? `<button type="button" onclick="switchMainView('clanboard')" class="${cls(isBoard)}">Clanboard</button>` : '') +
         ((hasCoc && isMeteors) ? `<button type="button" onclick="switchMainView('tracker')" class="${cls(isTrk)}">Giveaway</button>` : '') +
-        `<button type="button" onclick="switchMainView('calc')" class="${cls(isCalc)}">StrikeLab</button>`;
+        `<button type="button" onclick="switchMainView('calc')" class="${cls(isCalc)}">Breaker</button>`;
     }
   }
   if (deskSide && typeof initDesktopSidebar === 'function') initDesktopSidebar();
@@ -248,9 +248,10 @@ function renderGuestHomeHub(animateBody = false) {
 
   hub.innerHTML =
     `<div class="min-h-[68dvh] w-full flex flex-col items-center justify-center py-4">` +
-    `<div class="w-full max-w-sm min-w-0 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 auth-gate-card space-y-4 overflow-hidden">` +
-    `<div class="text-center space-y-1.5">` +
-    `<span role="img" aria-label="ClashFlare" style="background-image:url('/icon-192.png?v=2');" class="w-12 h-12 mx-auto rounded-2xl border border-black/5 dark:border-white/10 shadow-xs bg-cover bg-center block"></span>` +
+    `<div class="relative w-full max-w-sm min-w-0 rounded-3xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-800 p-5 sm:p-6 auth-gate-card space-y-4 overflow-hidden">` +
+    `<img src="https://assets.clashk.ing/buildings/home-village/town_hall/level_19.webp" alt="" aria-hidden="true" class="pointer-events-none select-none absolute inset-x-0 top-0 w-full h-36 object-cover opacity-20 dark:opacity-25" style="-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);" />` +
+    `<div class="relative z-10 text-center space-y-1.5">` +
+    `<div class="flex items-center justify-center gap-3 pb-0.5"><img src="https://assets.clashk.ing/spells/lightning_spell.webp" alt="" class="w-6 h-6 object-contain opacity-80" /><span role="img" aria-label="ClashFlare" style="background-image:url('/icon-192.png?v=2');" class="w-12 h-12 mx-auto rounded-2xl border border-black/5 dark:border-white/10 shadow-xs bg-cover bg-center block"></span><img src="https://assets.clashk.ing/equipment/giant_arrow.webp" alt="" class="w-6 h-6 object-contain opacity-80" /></div>` +
     `<h2 class="text-xl font-extrabold tracking-tight text-ink dark:text-zinc-100 pt-1">${stepTwo ? 'Link your CoC account' : 'Welcome to ClashFlare'}</h2>` +
     `<p class="text-xs text-muted dark:text-zinc-400">${stepTwo ? `Discord linked as <strong>@${escapeHtml(du.username || 'User')}</strong>. Verify your Player Tag.` : 'Sign in with Discord or link a Clash of Clans tag.'}</p>` +
     `</div>` +
@@ -259,7 +260,7 @@ function renderGuestHomeHub(animateBody = false) {
       : `<button type="button" onclick="startDiscordOAuth()" class="w-full py-2.5 px-4 rounded-2xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.985]">${dIco}<span>Continue with Discord</span></button>` +
         `<div class="relative flex items-center"><div class="flex-grow border-t border-line dark:border-zinc-800"></div><span class="shrink mx-3 text-[10.5px] font-medium text-zinc-400">or link with CoC</span><div class="flex-grow border-t border-line dark:border-zinc-800"></div></div>`
     ) +
-    `<form id="gateCocForm" onsubmit="submitGateCocSignup(event)" class="rounded-2xl bg-zinc-50/90 dark:bg-zinc-800/45 border border-line/70 dark:border-zinc-800 p-3 space-y-2">` +
+    `<form id="gateCocForm" onsubmit="submitGateCocSignup(event)" class="relative z-10 space-y-2">` +
     `<input id="gateCocInput" type="text" placeholder="Player #Tag (e.g. #2PU...)" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans focus:outline-none focus:border-blue-500" />` +
     `<input id="gateCocApiToken" type="text" placeholder="In-game API Token" autocomplete="off" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-line dark:border-zinc-700 text-xs font-mono text-ink dark:text-zinc-100 placeholder:font-sans focus:outline-none focus:border-blue-500" />` +
     `<div class="flex flex-wrap items-center justify-between gap-1 px-0.5 text-[10px] text-zinc-400"><span>More Settings → API Token</span><button type="button" onclick="startNotifCocVerify('gateCocInput', 'gateCocError')" class="font-semibold text-blue-600 dark:text-white hover:underline shrink-0">Via Notif ›</button></div>` +
@@ -1578,7 +1579,20 @@ async function switchTab(tabName, opts = {}) {
 async function onHeaderRefresh() {
   if (typeof getDiscordUser === 'function' && getDiscordUser()?.id && typeof syncWithDiscord === 'function') syncWithDiscord({ merge: false, silent: true });
   const ico = document.getElementById('refreshIcon');
-  if (currentMainView === 'calc' && typeof renderBreakCalcPage === 'function') { renderBreakCalcPage(true); return; }
+  if (currentMainView === 'calc' && typeof renderBreakCalcPage === 'function') {
+    setConnectionBanner(true, 'Refreshing...', 'syncing');
+    try {
+      const { tag } = typeof _getCalcAcctPd === 'function' ? _getCalcAcctPd() : { tag: '' };
+      if (tag && typeof fetchCocPlayerDetails === 'function') {
+        const pd = await fetchCocPlayerDetails(tag, true);
+        if (pd && typeof _initCalcStateFromPd === 'function') _initCalcStateFromPd(pd, true);
+      }
+      renderBreakCalcPage(false);
+      setConnectionBanner(false, 'Connected & Live', 'ok');
+      if (typeof showToast === 'function') showToast('Refreshed levels');
+    } catch (e) { setConnectionBanner(true, 'Connection error', 'error'); }
+    return;
+  }
   if (currentMainView === 'clanboard' && typeof initClanboardView === 'function') {
     if (ico) ico.classList.add('animate-spin');
     setConnectionBanner(true, 'Refreshing Clanboard...', 'syncing');
